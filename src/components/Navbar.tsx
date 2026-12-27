@@ -16,7 +16,7 @@ import {
   Layers,
   KeyRound
 } from 'lucide-react';
-import seasideLogo from '../assets/brand/seaside-logo.png';
+import seasideLogo from '../assets/brand/seaside-logo-full.png';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { PersonAvatar } from './ui/Visuals';
 
@@ -173,9 +173,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
   };
 
   return (
-    <header className="print:hidden sticky top-0 z-40 bg-white border-b border-slate-200 shadow-xs">
+    <header className="print:hidden sticky top-0 z-40 bg-white border-b border-slate-200 border-t-4 border-t-[#D02010] shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between gap-4 sm:gap-8 h-16">
+        <div className="flex items-center justify-between gap-4 sm:gap-8 h-[68px]">
           
           {/* Zone 1: Single text element wordmark */}
           <div className="flex items-center gap-2 sm:gap-3">
@@ -192,11 +192,12 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
               onClick={() => handleNavSelect(role === 'student' ? 'student-portal' : 'leaderboard')}
               className="flex items-center gap-2.5 text-left text-lg sm:text-xl font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0 hover:opacity-90 transition-opacity"
             >
-              <img src={seasideLogo} alt="The Seaside Schools" className="h-8 sm:h-9 w-auto object-contain hidden sm:block" />
-              <span className="w-8 h-8 rounded-xl bg-gradient-to-br from-[#0040A0] to-[#003080] text-white flex items-center justify-center font-bold text-sm tracking-wider shadow-md ring-2 ring-blue-100">
-                P
+              <img src={seasideLogo} alt="The Seaside Schools" className="h-12 w-auto object-contain" />
+              <span aria-hidden="true" className="hidden sm:block h-7 w-px bg-slate-300" />
+              <span className="flex flex-col leading-none">
+                <span className="font-display font-bold text-[#0040A0] tracking-wide text-lg">PULSE</span>
+                <span className="hidden sm:block text-[10px] font-medium text-slate-500 mt-0.5">Parents &amp; School Together</span>
               </span>
-              <span className="font-bold text-[#0040A0] tracking-tight">PULSE</span>
             </button>
           </div>
 

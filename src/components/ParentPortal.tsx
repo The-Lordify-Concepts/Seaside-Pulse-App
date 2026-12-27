@@ -21,6 +21,8 @@ import { EmptyState } from './ui/AppStates';
 import { needsConfirmationFrom } from '../../shared/messages';
 import { effectivePoints } from '../../shared/points';
 import { Lock } from 'lucide-react';
+import { FamilyWeekCard } from './FamilyWeekCard';
+import { InstallPrompt } from './InstallPrompt';
 
 export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> = ({ onNavigateToCommunications }) => {
   const { currentUser } = useAuth();
@@ -99,6 +101,19 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
 
   return (
     <div className="space-y-6 sm:space-y-8">
+      {(role === 'parent' || role === 'student') && (
+        <>
+          <FamilyWeekCard
+            family={currentFamily}
+            activities={familyActivities}
+            firstName={(currentUser?.name || '').replace(/^(Mr|Mrs|Ms|Dr|Chief|Engr|Pastor)\.?\s+/i, '').split(' ')[0]}
+            pendingCount={pendingActionMessages.length}
+            onOpenMessages={onNavigateToCommunications}
+          />
+          <InstallPrompt />
+        </>
+      )}
+
       {/* Family Hero Header */}
       <div className="relative overflow-hidden bg-gradient-to-br from-white via-blue-50/40 to-red-50/20 rounded-2xl border border-slate-200 p-4 sm:p-6 md:p-8 shadow-sm">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
@@ -164,8 +179,12 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
           </div>
         </div>
 
-        {/* 80% Student / 20% Parent Score Ratio Bar */}
-        <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-slate-100">
+        <details className="mt-5 pt-4 border-t border-slate-100 group">
+          <summary className="cursor-pointer text-xs font-semibold text-indigo-700 list-none flex items-center gap-1.5 select-none">
+            <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" /> Where your points come from
+          </summary>
+          <div className="mt-3">
+        <div>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-1 mb-2">
             <span className="font-semibold text-slate-800">
               Where your points come from · designed mix is 80% student habits / 20% parent participation
@@ -199,6 +218,8 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
             </span>
           </div>
         </div>
+          </div>
+        </details>
       </div>
 
       {(role === 'parent' || role === 'student') && (

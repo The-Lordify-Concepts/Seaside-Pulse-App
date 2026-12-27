@@ -77,7 +77,7 @@ const AuthenticatedApp: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 via-blue-50/20 to-slate-50 flex flex-col font-sans">
+    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
       {/* Top Bar with user session profile and role navigation */}
       <Navbar
         currentTab={currentTab}
@@ -88,39 +88,11 @@ const AuthenticatedApp: React.FC = () => {
         }}
       />
 
-      {/* Role Notice & Perspective Helper */}
-      <div className="print:hidden bg-slate-900 text-slate-300 border-b border-slate-800 text-[11px] sm:text-xs py-2 px-3 sm:px-4">
-        <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
-          <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
-            <span className="font-semibold text-white">Active Session:</span>
-            {role === 'parent' && (
-              <span className="text-slate-200">
-                {currentUser.name} · Parent Account ({currentUser.linkedEntities.children?.map(c => c.name).join(', ')})
-              </span>
-            )}
-            {role === 'student' && (
-              <span className="text-slate-200">
-                {currentUser.name} · {currentUser.linkedEntities.className} ({currentFamily?.displayTitle})
-              </span>
-            )}
-            {role === 'teacher' && (
-              <span className="text-slate-200">
-                {currentUser.name} · Assigned to {currentUser.linkedEntities.assignedClasses?.join(', ')}
-              </span>
-            )}
-            {role === 'admin' && (
-              <span className="text-slate-200">
-                {currentUser.name} · Full School Administrative Authority
-              </span>
-            )}
-          </div>
-          <div className="text-slate-400 flex flex-wrap items-center gap-2 sm:gap-3">
-            <span>The Seaside Schools</span>
-            <span aria-hidden="true">·</span>
-            <span>{mode === 'demo' ? 'Demo mode · sample data on this device only' : 'Designed mix: 80% student / 20% parent'}</span>
-          </div>
+      {mode === 'demo' && (
+        <div className="print:hidden bg-amber-50 text-amber-900 border-b border-amber-200 text-xs py-1.5 px-3 text-center">
+          Demo mode · sample data stored on this device only
         </div>
-      </div>
+      )}
 
       {/* Main View Container with role-protected view rendering */}
       <main id="main" className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 pb-24 xl:pb-8 space-y-6 sm:space-y-8">
@@ -261,8 +233,8 @@ const AuthenticatedApp: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 text-[11px] sm:text-xs">
-            <span>80% Student Habits</span>
-            <span>20% Parent Participation</span>
+            <span>Private Family Ranks</span>
+            <span>Fair, Open Points</span>
             <span>Zero Public Shaming</span>
             <span>Role-Based Access Control</span>
           </div>

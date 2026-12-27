@@ -15,7 +15,7 @@ import {
   HelpCircle,
   KeyRound
 } from 'lucide-react';
-import seasideLogo from '../assets/brand/seaside-logo.png';
+import seasideLogo from '../assets/brand/seaside-logo-full.png';
 import { ConfettiDots, AchievementBadge } from './ui/Visuals';
 
 export const LoginPage: React.FC = () => {
@@ -112,7 +112,7 @@ export const LoginPage: React.FC = () => {
           <img
             src={seasideLogo}
             alt="The Seaside Schools"
-            className="h-14 sm:h-16 w-auto object-contain drop-shadow-sm"
+            className="h-24 sm:h-28 w-auto object-contain"
           />
         </div>
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0040A0]">

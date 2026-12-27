@@ -330,11 +330,22 @@ export const ConfettiDots: React.FC<{ className?: string }> = ({ className = '' 
 );
 
 /** Animated celebration confetti for Top 3 podium */
+let confettiPlayed = false;
+
+/** Celebration burst. Plays once per visit (not on every tab switch) and
+ *  never for people who ask their device for reduced motion. */
 export const AnimatedConfetti: React.FC<{
   active?: boolean;
   durationMs?: number;
   className?: string;
-}> = ({ active = true, durationMs = 4500, className = '' }) => {
+}> = ({ active: activeProp = true, durationMs = 3000, className = '' }) => {
+  const reduce = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+  const [first] = useState(() => {
+    if (confettiPlayed) return false;
+    confettiPlayed = true;
+    return true;
+  });
+  const active = activeProp && first && !reduce;
   const [show, setShow] = useState(active);
 
   useEffect(() => {
@@ -349,7 +360,7 @@ export const AnimatedConfetti: React.FC<{
 
   if (!show) return null;
 
-  const pieces = Array.from({ length: 36 }, (_, i) => {
+  const pieces = Array.from({ length: 20 }, (_, i) => {
     const colors = ['#D4A017', '#0040A0', '#D02010', '#22c55e', '#f59e0b', '#38bdf8', '#e11d48', '#a855f7'];
     const left = (i * 2.7 + (i % 5) * 3) % 100;
     const delay = (i % 12) * 0.12;

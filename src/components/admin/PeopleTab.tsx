@@ -2,6 +2,7 @@ import React, { useState } from 'react';
 import { Link2, Plus, UserCog, Users } from 'lucide-react';
 import { usePulse, type RunResult } from '../../context/PulseContext';
 import { EmptyState } from '../ui/AppStates';
+import { EditableAvatar } from '../PhotoDialog';
 import { Btn, Card, Field, Pill, inputCls } from './ui';
 
 type Sub = 'families' | 'students' | 'parents' | 'staff' | 'accounts';
@@ -93,7 +94,7 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
               <div className="overflow-x-auto"><table className="w-full text-xs min-w-[560px]"><thead><tr className="text-left text-slate-500 border-b border-slate-100"><th className="py-2 pr-3 font-medium">Student</th><th className="py-2 pr-3 font-medium">Class</th><th className="py-2 pr-3 font-medium">Family</th><th className="py-2 pr-3 font-medium">Status</th><th /></tr></thead>
                 <tbody>{students.filter((s) => match(s.name, s.className, famName(s.familyId))).map((s) => (
                   <tr key={s.id} className="border-b border-slate-50">
-                    <td className="py-2 pr-3 font-medium text-slate-800">{s.name}</td>
+                    <td className="py-2 pr-3 font-medium text-slate-800"><span className="inline-flex items-center gap-2"><EditableAvatar name={s.name} avatarKey={`student:${s.id}`} size="sm" role="student" editable />{s.name}</span></td>
                     <td className="py-2 pr-3"><select aria-label={`Class for ${s.name}`} value={s.className} onChange={(e) => run('updateStudent', { id: s.id, className: e.target.value })} className="p-1.5 rounded-md border border-slate-200 text-xs">{[...new Set([s.className, ...activeClasses.map((c) => c.name)])].map((n) => <option key={n}>{n}</option>)}</select></td>
                     <td className="py-2 pr-3 text-slate-600">{famName(s.familyId)}</td>
                     <td className="py-2 pr-3">{s.isActive === false ? <Pill tone="slate">Inactive</Pill> : <Pill tone="green">Active</Pill>}</td>
@@ -119,7 +120,7 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
               <ul className="divide-y divide-slate-100">
                 {parents.filter((p) => match(p.name, p.email, famName(p.familyId))).map((p) => (
                   <li key={p.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <div><div className="font-semibold text-slate-900">{p.name}</div><div className="text-slate-500">{p.email || 'No email'}</div></div>
+                    <div className="flex items-center gap-3"><EditableAvatar name={p.name} avatarKey={`parent:${p.id}`} size="sm" role="parent" rounded="full" editable /><div><div className="font-semibold text-slate-900">{p.name}</div><div className="text-slate-500">{p.email || 'No email'}</div></div></div>
                     <label className="flex items-center gap-2 text-slate-600"><Link2 className="w-3.5 h-3.5" /><span className="sr-only">Linked family for {p.name}</span>
                       <select value={p.familyId} onChange={(e) => run('linkParent', { parentId: p.id, familyId: e.target.value })} className="p-1.5 rounded-md border border-slate-200 text-xs max-w-[220px]">{families.map((f) => <option key={f.id} value={f.id}>{f.displayTitle}</option>)}</select></label>
                   </li>))}
@@ -143,7 +144,7 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
               <ul className="divide-y divide-slate-100">
                 {teachers.filter((t) => match(t.name, t.email)).map((t) => (
                   <li key={t.id} className="py-3 text-xs space-y-2">
-                    <div className="font-semibold text-slate-900">{t.name} <span className="font-normal text-slate-500">{t.email}</span></div>
+                    <div className="font-semibold text-slate-900 flex items-center gap-3"><EditableAvatar name={t.name} avatarKey={`teacher:${t.id}`} size="sm" role="teacher" rounded="full" editable /><span>{t.name} <span className="font-normal text-slate-500">{t.email}</span></span></div>
                     <div className="flex flex-wrap gap-2">
                       {activeClasses.map((c) => {
                         const on = t.assignedClasses.includes(c.name);

@@ -24,7 +24,9 @@ import {
   Compass,
   Check
 } from 'lucide-react';
-import { RankMedal, BadgeWall, ConfettiDots, AchievementBadge, PersonAvatar } from './ui/Visuals';
+import { RankMedal, BadgeWall, ConfettiDots, AchievementBadge } from './ui/Visuals';
+import { EditableAvatar } from './PhotoDialog';
+import { avatarKeyForUser } from '../../shared/avatars';
 
 interface StudentDashboardProps {
   onNavigateToPoints: () => void;
@@ -137,12 +139,13 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
           <div className="flex items-start gap-4 sm:gap-5">
             {/* Student photo or placeholder */}
-            <PersonAvatar
+            <EditableAvatar
               name={studentName}
-              photoUrl={currentUser?.photoUrl}
+              avatarKey={avatarKeyForUser(currentUser as never)}
               size="xl"
               role="student"
               rounded="2xl"
+              editable={currentUser?.role === 'student'}
               className="border-2 border-white/30"
             />
 

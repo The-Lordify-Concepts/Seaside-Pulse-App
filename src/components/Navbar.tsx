@@ -19,6 +19,9 @@ import {
 import seasideLogo from '../assets/brand/seaside-logo-full.png';
 import { ChangePasswordModal } from './ChangePasswordModal';
 import { PersonAvatar } from './ui/Visuals';
+import { PhotoDialog } from './PhotoDialog';
+import { avatarKeyForUser } from '../../shared/avatars';
+import { Camera } from 'lucide-react';
 
 interface NavbarProps {
   currentTab: string;
@@ -33,6 +36,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [photoOpen, setPhotoOpen] = useState(false);
+  const myPhotoKey = avatarKeyForUser(currentUser as never);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
   // Close dropdown on outside click
@@ -269,6 +274,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                 <PersonAvatar
                   name={currentUser?.name || 'User'}
                   photoUrl={currentUser?.photoUrl}
+                  avatarKey={myPhotoKey}
                   size="xs"
                   role={role === 'teacher' ? 'teacher' : role === 'student' ? 'student' : role === 'admin' ? 'admin' : 'parent'}
                   rounded="xl"
@@ -367,6 +373,16 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                       <KeyRound className="w-3.5 h-3.5 text-[#0040A0]" />
                       <span>Change password</span>
                     </button>
+                    {myPhotoKey && (
+                      <button
+                        type="button"
+                        onClick={() => { setUserDropdownOpen(false); setPhotoOpen(true); }}
+                        className="w-full flex items-center gap-2 px-3 py-2 text-slate-700 hover:bg-slate-50 rounded-lg font-medium transition-colors"
+                      >
+                        <Camera className="w-3.5 h-3.5 text-[#0040A0]" />
+                        <span>My photo</span>
+                      </button>
+                    )}
                   </div>
 
                   {/* Sign Out Action */}
@@ -507,6 +523,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
         </ul>
       </nav>
 
+      {photoOpen && myPhotoKey && (
+        <PhotoDialog avatarKey={myPhotoKey} name={currentUser?.name || 'You'} role={role === 'teacher' ? 'teacher' : role === 'student' ? 'student' : role === 'admin' ? 'admin' : 'parent'} onClose={() => setPhotoOpen(false)} />
+      )}
       <ChangePasswordModal
         open={changePasswordOpen}
         onClose={() => setChangePasswordOpen(false)}

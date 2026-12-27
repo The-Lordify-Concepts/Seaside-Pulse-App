@@ -55,7 +55,7 @@ export const FamilyWeekCard: React.FC<{
           <ul className="mt-4 grid gap-2.5 sm:grid-cols-2">
             {kids.map(({ child, points, best }) => (
               <li key={child.id} className="flex items-center gap-3 rounded-xl bg-white/10 px-3.5 py-3">
-                <PersonAvatar name={child.name} size="sm" role="student" rounded="xl" />
+                <PersonAvatar name={child.name} avatarKey={`student:${child.id}`} size="sm" role="student" rounded="xl" />
                 <div className="min-w-0 flex-1">
                   <div className="font-semibold text-sm truncate">{child.name}</div>
                   <div className="text-xs text-indigo-100 truncate">

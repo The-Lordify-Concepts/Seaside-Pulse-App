@@ -46,23 +46,39 @@ function sslConfig(): pg.PoolConfig['ssl'] {
   return ca ? { ca: ca.replace(/\\n/g, '\n'), rejectUnauthorized: true } : { rejectUnauthorized: true };
 }
 
-/** TLS settings come from DATABASE_SSL / DATABASE_CA_CERT, so any ?sslmode= in the URL is dropped
- *  (otherwise the driver would let it override the CA certificate). */
-function cleanUrl(url: string): string {
-  try {
-    const u = new URL(url);
-    u.searchParams.delete('sslmode');
-    u.searchParams.delete('sslrootcert');
-    return u.toString();
-  } catch {
-    return url;
+/** Builds the connection settings from DATABASE_URL without ever printing it (it holds the password).
+ *  Passwords that contain @ # / ? : and similar characters are accepted as pasted. */
+function connectionConfig(raw: string): pg.PoolConfig {
+  const text = raw.trim().replace(/^["']|["']$/g, '');
+  // The tolerant parser comes first: it splits at the LAST "@", so a password containing @ # / ? :
+  // works exactly as pasted (a standard URL parser would cut the password short at the first # / ?).
+  const m = text.match(/^postgres(?:ql)?:\/\/([^:/?#]+):(.*)@([^@/?#]+?)(?::(\d+))?\/([^?]*)(?:\?.*)?$/);
+  if (!m) {
+    try {
+      const u = new URL(text);
+      u.searchParams.delete('sslmode'); // TLS comes from DATABASE_SSL / DATABASE_CA_CERT below
+      u.searchParams.delete('sslrootcert');
+      return { connectionString: u.toString() };
+    } catch {
+      throw new Error(
+        'DATABASE_URL is not a valid Postgres address. It should look like ' +
+        'postgresql://USER:PASSWORD@HOST:5432/postgres . Check for leftover [ ] brackets, spaces, ' +
+        'or a missing part, then save it again in the host environment settings.'
+      );
+    }
   }
+  const [, user, password, host, port, database] = m;
+  return { user: decodeURIComponentSafe(user), password: decodeURIComponentSafe(password), host, port: port ? Number(port) : 5432, database: database || 'postgres' };
+}
+
+function decodeURIComponentSafe(v: string): string {
+  try { return decodeURIComponent(v); } catch { return v; }
 }
 
 function getPool(): pg.Pool {
   if (!pool) {
     // Connection details are parsed from DATABASE_URL; never log it (it contains the password).
-    pool = new pg.Pool({ connectionString: cleanUrl(DATABASE_URL), ssl: sslConfig(), max: 3, connectionTimeoutMillis: 15000 });
+    pool = new pg.Pool({ ...connectionConfig(DATABASE_URL), ssl: sslConfig(), max: 3, connectionTimeoutMillis: 15000 });
     pool.on('error', (e) => console.error('Database connection error:', e.message));
   }
   return pool;

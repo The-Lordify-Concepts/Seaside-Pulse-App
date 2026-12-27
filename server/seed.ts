@@ -5,6 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { hashPassword } from './lib/password.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.DATA_DIR
@@ -178,7 +179,6 @@ const users = [
     role: 'admin',
     linkedEntities: {},
     avatarInitials: 'KS',
-    // Demo hash for local testing only — production should disable demo accounts
     passwordHash:
       'scrypt:a2108a2ad1aaa1f123ad6d830e36d574:b82094a55083bc7ba68ec54fac36c241a669cd84ea8df4ab97eb7960c9cc7090bd0e62e77f49616b06b328c4776614e3cf27c93c2d75d50d6c1a5310c18af7ed'
   },
@@ -189,7 +189,6 @@ const users = [
     role: 'admin',
     linkedEntities: {},
     avatarInitials: 'IC',
-    // Temporary password: SeasideAdmin2026!  — change after first login
     passwordHash:
       'scrypt:a2108a2ad1aaa1f123ad6d830e36d574:b82094a55083bc7ba68ec54fac36c241a669cd84ea8df4ab97eb7960c9cc7090bd0e62e77f49616b06b328c4776614e3cf27c93c2d75d50d6c1a5310c18af7ed'
   },
@@ -303,6 +302,26 @@ const auditLogs = [
     ipHash: 'a3f9c2'
   }
 ];
+
+// ---- Production hardening ---------------------------------------------------
+// The sample accounts below share one password hash that lives in a public repo.
+// On a live server none of them may sign in. The only way in is the administrator
+// password you set yourself in the ADMIN_INITIAL_PASSWORD environment variable.
+if (process.env.NODE_ENV === 'production') {
+  const loose = users as unknown as Record<string, unknown>[];
+  loose.forEach((u) => {
+    delete u.passwordHash;
+  });
+  const initial = process.env.ADMIN_INITIAL_PASSWORD || '';
+  const admin = loose.find((u) => u.id === 'user-admin-ifeanyi');
+  if (admin && initial.length >= 12) {
+    admin.passwordHash = hashPassword(initial);
+    admin.mustChangePassword = true;
+    console.log('Administrator password set from ADMIN_INITIAL_PASSWORD.');
+  } else {
+    console.warn('WARNING: ADMIN_INITIAL_PASSWORD (12+ characters) is not set, so nobody can sign in. Set it in the host environment and redeploy.');
+  }
+}
 
 const db = {
   users,

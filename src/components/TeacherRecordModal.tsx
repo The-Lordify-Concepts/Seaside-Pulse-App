@@ -365,7 +365,7 @@ export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, 
               <span>Automated Transparency Guarantee</span>
             </div>
             <p className="text-slate-600 text-[11px] sm:text-xs leading-relaxed">
-              Upon submission, points are immediately calculated using the {rule.currentWeight}% weight rules, added to the parent's Impact Score, and logged into the immutable audit trail.
+              When you submit, the points are added to the family's score under this category{rule.maxPointsPerEntry ? ` (guideline: up to ${rule.maxPointsPerEntry} points per entry)` : ''}. Your name, the student, the category and the time are recorded, and unusually large awards are sent to an administrator for review.
             </p>
           </div>
 

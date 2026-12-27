@@ -13,12 +13,18 @@ import { PointRecordsView } from './components/PointRecordsView';
 import { CorrectionsQueue } from './components/CorrectionsQueue';
 import { RulesAndWeightsModal } from './components/RulesAndWeightsModal';
 import { AuditLogModal } from './components/AuditLogModal';
+import { AdminHub } from './components/AdminHub';
+import { ReportsView } from './components/ReportsView';
+import { FairFormula } from './components/FairFormula';
+import { OnboardingBanner } from './components/OnboardingBanner';
+import { ChangePasswordModal } from './components/ChangePasswordModal';
+import { ErrorScreen, LoadingScreen } from './components/ui/AppStates';
 import { TeacherRecordModal } from './components/TeacherRecordModal';
 import { X, CheckCircle2, AlertTriangle, Info, ShieldCheck, ShieldAlert, ArrowLeft } from 'lucide-react';
 
 const AuthenticatedApp: React.FC = () => {
-  const { currentUser, isAuthenticated } = useAuth();
-  const { toasts, removeToast, currentFamily } = usePulse();
+  const { currentUser, isAuthenticated, logout, updateUserAccount } = useAuth();
+  const { toasts, removeToast, currentFamily, loadState, loadError, reload, mode } = usePulse();
 
   const role = currentUser?.role || 'parent';
 
@@ -59,13 +65,13 @@ const AuthenticatedApp: React.FC = () => {
   const isTabAllowed = (tab: string, userRole: string): boolean => {
     if (userRole === 'admin') return true;
     if (userRole === 'teacher') {
-      return ['my-classes', 'leaderboard', 'point-records', 'communications', 'corrections', 'parent-portal'].includes(tab);
+      return ['my-classes', 'leaderboard', 'point-records', 'communications', 'corrections', 'parent-portal', 'reports', 'fair-formula'].includes(tab);
     }
     if (userRole === 'parent') {
-      return ['parent-portal', 'leaderboard', 'point-records', 'communications', 'corrections'].includes(tab);
+      return ['parent-portal', 'leaderboard', 'point-records', 'communications', 'corrections', 'fair-formula'].includes(tab);
     }
     if (userRole === 'student') {
-      return ['student-portal', 'point-records', 'communications', 'student-profile'].includes(tab);
+      return ['student-portal', 'point-records', 'communications', 'student-profile', 'fair-formula'].includes(tab);
     }
     return false;
   };
@@ -83,7 +89,7 @@ const AuthenticatedApp: React.FC = () => {
       />
 
       {/* Role Notice & Perspective Helper */}
-      <div className="bg-slate-900 text-slate-300 border-b border-slate-800 text-[11px] sm:text-xs py-2 px-3 sm:px-4">
+      <div className="print:hidden bg-slate-900 text-slate-300 border-b border-slate-800 text-[11px] sm:text-xs py-2 px-3 sm:px-4">
         <div className="max-w-7xl mx-auto flex flex-col sm:flex-row sm:items-center justify-between gap-1.5 sm:gap-2">
           <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
             <span className="font-semibold text-white">Active Session:</span>
@@ -111,14 +117,18 @@ const AuthenticatedApp: React.FC = () => {
           <div className="text-slate-400 flex flex-wrap items-center gap-2 sm:gap-3">
             <span>The Seaside Schools</span>
             <span aria-hidden="true">·</span>
-            <span>Weighted 80% Student / 20% Parent</span>
+            <span>{mode === 'demo' ? 'Demo mode · sample data on this device only' : 'Designed mix: 80% student / 20% parent'}</span>
           </div>
         </div>
       </div>
 
       {/* Main View Container with role-protected view rendering */}
-      <main className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-6 sm:space-y-8">
-        {!isTabAllowed(currentTab, role) ? (
+      <main id="main" className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 pb-24 xl:pb-8 space-y-6 sm:space-y-8">
+        {loadState === 'loading' ? (
+          <LoadingScreen />
+        ) : loadState === 'error' ? (
+          <ErrorScreen message={loadError} onRetry={reload} onSignOut={logout} />
+        ) : !isTabAllowed(currentTab, role) ? (
           <div className="bg-white rounded-xl border border-slate-200 p-8 shadow-xs text-center max-w-lg mx-auto my-12 space-y-4">
             <div className="w-12 h-12 rounded-full bg-rose-50 text-rose-600 flex items-center justify-center mx-auto">
               <ShieldAlert className="w-6 h-6" />
@@ -139,6 +149,7 @@ const AuthenticatedApp: React.FC = () => {
           </div>
         ) : (
           <>
+            <OnboardingBanner onGo={setCurrentTab} />
             {currentTab === 'student-portal' && (
               <StudentDashboard 
                 onNavigateToPoints={() => setCurrentTab('point-records')}
@@ -180,6 +191,9 @@ const AuthenticatedApp: React.FC = () => {
             {currentTab === 'corrections' && <CorrectionsQueue />}
             {currentTab === 'rules' && <RulesAndWeightsModal />}
             {currentTab === 'audit-logs' && <AuditLogModal />}
+            {currentTab === 'admin' && <AdminHub />}
+            {currentTab === 'reports' && <ReportsView />}
+            {currentTab === 'fair-formula' && <FairFormula />}
           </>
         )}
       </main>
@@ -196,8 +210,16 @@ const AuthenticatedApp: React.FC = () => {
         />
       )}
 
+      {/* First sign-in with a temporary password */}
+      <ChangePasswordModal
+        open={Boolean(currentUser.mustChangePassword) && mode === 'api'}
+        forced
+        onClose={() => undefined}
+        onChanged={() => updateUserAccount({ mustChangePassword: false })}
+      />
+
       {/* Toast Notification Stack */}
-      <div className="fixed bottom-3 sm:bottom-6 right-3 sm:right-6 left-3 sm:left-auto z-50 space-y-2 sm:space-y-3 sm:max-w-sm pointer-events-none">
+      <div className="print:hidden fixed bottom-20 xl:bottom-6 right-3 sm:right-6 left-3 sm:left-auto z-50 space-y-2 sm:space-y-3 sm:max-w-sm pointer-events-none">
         {toasts.map((toast) => (
           <div
             key={toast.id}
@@ -230,7 +252,7 @@ const AuthenticatedApp: React.FC = () => {
       </div>
 
       {/* Clean Educational Footer */}
-      <footer className="mt-auto bg-white border-t border-slate-200 py-6 sm:py-8 text-xs text-slate-500">
+      <footer className="print:hidden mt-auto bg-white border-t border-slate-200 py-6 sm:py-8 text-xs text-slate-500">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left">
           <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
             <span className="font-bold text-slate-900 text-sm tracking-tight">PULSE</span>

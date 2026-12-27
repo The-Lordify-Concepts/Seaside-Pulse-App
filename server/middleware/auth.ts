@@ -61,9 +61,13 @@ export function requireAuth(req: AuthedRequest, res: Response, next: NextFunctio
     res.status(401).json({ error: 'User not found' });
     return;
   }
+  if (user.isActive === false) {
+    res.status(401).json({ error: 'This account has been deactivated. Please contact the school office.' });
+    return;
+  }
 
-  const { passwordHash: _ph, ...safeUser } = user as Record<string, unknown>;
-  req.user = safeUser as AuthUser;
+  const { passwordHash: _ph, ...safeUser } = user;
+  req.user = safeUser as unknown as AuthUser;
   req.token = token;
   next();
 }
@@ -76,8 +80,9 @@ export function optionalAuth(req: AuthedRequest, _res: Response, next: NextFunct
     const session = db.sessions.find((s) => s.token === token && new Date(s.expiresAt) > new Date());
     if (session) {
       const user = db.users.find((u) => u.id === session.userId);
-      if (user) {
-        req.user = user as AuthUser;
+      if (user && user.isActive !== false) {
+        const { passwordHash: _ph, ...safeUser } = user;
+        req.user = safeUser as unknown as AuthUser;
         req.token = token;
       }
     }

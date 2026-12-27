@@ -32,7 +32,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
   const isStaff = role === 'admin' || role === 'teacher';
   const assignedClasses = currentUser?.linkedEntities.assignedClasses || [];
 
-  const { rankedFamilies, topThree, currentUserRank, categoryWinner } = getLeaderboardData(timeframe, category);
+  const { rankedFamilies, topThree, currentUserRank, categoryWinner, publicEnabled, scoresHidden } = getLeaderboardData(timeframe, category);
 
   // For teachers, filter cohort to families with children in their assigned classes if teacherFilterCohort is true
   const visibleCohort = (role === 'teacher' && teacherFilterCohort)
@@ -44,7 +44,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
       id: 'overall', 
       label: 'Overall Impact', 
       icon: <Trophy className="w-4 h-4 text-amber-500 shrink-0" />,
-      desc: 'Combined 80% student positive habits + 20% parent engagement'
+      desc: 'Student habits and parent participation combined'
     },
     { 
       id: 'punctuality', 
@@ -238,6 +238,14 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
           </span>
         </div>
 
+        {topThree.length === 0 && (
+          <div className="rounded-xl border border-dashed border-slate-300 bg-slate-50 p-6 text-center text-xs text-slate-600" role="status">
+            {!publicEnabled
+              ? 'The school has not published a public leaderboard. You can still see your own family\'s private standing above.'
+              : 'No families on the board yet. Points awarded this term will appear here, and a new term starts with a clean slate.'}
+          </div>
+        )}
+
         {/* Podium Grid — reorder visual so 2nd | 1st | 3rd on desktop */}
         <div className="relative">
           {topThree.length > 0 && <AnimatedConfetti active key={timeframe + '-' + category} />}
@@ -255,6 +263,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
                     title={item.family.displayTitle}
                     subtitle={item.family.parentNames}
                     score={item.score}
+                    hideScore={scoresHidden}
                     elevate={rank === 1}
                     footerLeft={
                       <>
@@ -264,6 +273,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
                     }
                     footerRight={timeframe === 'weekly' ? 'Weekly Lead' : 'Term Impact'}
                   >
+                    {item.family.children.length > 0 && (<>
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-slate-500 shrink-0">Children:</span>
                       <span className="font-medium text-slate-800 text-right">
@@ -273,9 +283,10 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
                     <div className="flex items-start justify-between gap-2">
                       <span className="text-slate-500 shrink-0">Classes:</span>
                       <span className="text-slate-700 text-right">
-                        {item.family.children.map((c) => c.className).join(', ')}
+                        {item.family.children.map((c) => c.className).filter(Boolean).join(', ')}
                       </span>
                     </div>
+                    </>)}
                     {rank === 1 && (
                       <div className="pt-2 flex flex-wrap gap-2 justify-end">
                         <AchievementBadge kind="champion" size="sm" showLabel={false} />
@@ -303,10 +314,10 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
                 {currentCategoryInfo.label} · Category Champion
               </div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
-                {categoryWinner.family.displayTitle} ({categoryWinner.family.parentNames})
+                {categoryWinner.family.displayTitle}{categoryWinner.family.parentNames ? ` (${categoryWinner.family.parentNames})` : ''}
               </h3>
               <p className="text-xs text-slate-600 mt-0.5">
-                Children: {categoryWinner.family.children.map((c) => c.name).join(', ')} · Total {currentCategoryInfo.label} score: <span className="font-mono font-bold tabular-nums text-indigo-900">{categoryWinner.score} pts</span>
+                {categoryWinner.family.children.length > 0 && <>Children: {categoryWinner.family.children.map((c) => c.name).join(', ')}{scoresHidden ? '' : ' · '}</>}{!scoresHidden && <>Total {currentCategoryInfo.label} score: <span className="font-mono font-bold tabular-nums text-indigo-900">{categoryWinner.score} pts</span></>}
               </p>
             </div>
           </div>

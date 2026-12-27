@@ -34,18 +34,28 @@ With the Vite proxy, local requests to `/api` are forwarded to port 3001.
 | Method | Path | Auth | Description |
 |--------|------|------|-------------|
 | GET | `/api/health` | no | Health + seed status |
-| POST | `/api/auth/login` | no | `{ email, password? }` |
-| POST | `/api/auth/demo` | no | `{ userId }` demo login |
+| POST | `/api/auth/login` | no | `{ email, password }` |
+| POST | `/api/auth/demo` | no | `{ userId }`. Disabled when `NODE_ENV=production` unless `ALLOW_DEMO_LOGIN=true` |
 | GET | `/api/auth/me` | yes | Current user |
 | POST | `/api/auth/logout` | yes | Revoke session |
-| GET | `/api/pulse/bootstrap` | yes | Full app state |
-| GET | `/api/pulse/leaderboard?timeframe=` | yes | Ranked families |
-| POST | `/api/pulse/points` | teacher/admin | Award points |
-| POST | `/api/pulse/messages` | staff | Send message |
-| POST | `/api/pulse/messages/:id/acknowledge` | parent | Ack + optional points |
-| POST | `/api/pulse/corrections` | parent | Request correction |
-| POST | `/api/pulse/corrections/:id/resolve` | staff | Resolve correction |
-| PUT | `/api/pulse/rules` | admin | Update category weights |
+| POST | `/api/auth/change-password` | yes | `{ currentPassword, newPassword }` (10+ characters) |
+| GET | `/api/pulse/bootstrap` | yes | Everything the signed-in person may see, already scoped on the server |
+| POST | `/api/pulse/action` | yes | `{ action, args }`. The single write path |
+
+`/bootstrap` is built per user. A parent receives only their own family; other families' children, parents and ranks are never sent to the browser. The public leaderboard contains only the top families, anonymised, and the admin-only fields (review flags, override history, accounts) are removed for everyone else.
+
+`/action` runs one named action against the rules in `shared/engine.ts` and returns `{ ok, message, data?, credentials?, state }`. Permissions are enforced there, not in the UI. Actions: `awardPoints`, `batchAwardPoints`, `submitCorrection`, `resolveCorrection`, `overridePoints`, `reviewFlag`, `sendMessage`, `replyToMessage`, `markRead`, `acknowledgeMessage`, `updateWeights`, `updateSettings`, `startTerm`, `archiveTerm`, `logView`, `addStudent`, `updateStudent`, `setStudentActive`, `addFamily`, `updateFamily`, `addParent`, `linkParent`, `addTeacher`, `assignTeacher`, `setAccountActive`, `createClass`, `archiveClass`, `importStudents`, `triggerAlert`.
+
+New accounts created by an administrator get a one-time temporary password (returned once in `credentials`) and must choose their own at first sign-in.
+
+The same engine runs in the browser for demo mode, so demo and live behave the same way.
+
+### Tests
+
+```bash
+npm test          # rules engine, privacy scoping, messages, reports
+npm run lint      # type check
+```
 
 Sessions use Bearer tokens (`pulse_api_token_v1` in localStorage).
 
@@ -65,4 +75,4 @@ Sessions use Bearer tokens (`pulse_api_token_v1` in localStorage).
 | Teacher | marcus.reed@seasideschools.edu | user-teacher-reed |
 | Admin | katherine.shaw@seasideschools.edu | user-admin-shaw |
 
-Password is not enforced in demo mode yet.
+These accounts are for demo mode (sample data in the browser only). A live server with `NODE_ENV=production` does not allow demo sign-in.

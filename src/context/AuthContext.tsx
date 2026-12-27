@@ -2,15 +2,19 @@ import React, { createContext, useContext, useState, useEffect } from 'react';
 import { UserAccount, UserRole } from '../types/pulse';
 import { INITIAL_USERS } from '../data/mockData';
 import { canManageUsers } from '../utils/permissions';
-import { api, isApiConfigured, setStoredToken, getStoredToken } from '../lib/api';
+import { api, ApiError, isApiConfigured, setStoredToken, getStoredToken } from '../lib/api';
 
 interface AuthContextType {
   currentUser: UserAccount | null;
   isAuthenticated: boolean;
   users: UserAccount[];
-  login: (email: string, password?: string) => { success: boolean; error?: string };
-  loginAsDemoUser: (userId: string) => void;
+  login: (email: string, password?: string) => Promise<{ success: boolean; error?: string }>;
+  loginAsDemoUser: (userId: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
+  /** Demo mode only: keeps the sign-in list in step with accounts created by the admin tools. */
+  syncUsers: (users: UserAccount[]) => void;
+  /** True when sign-in is handled by the real school server */
+  serverMode: boolean;
   requestPasswordReset: (email: string) => { success: boolean; message: string };
   updateUserAccount: (updated: Partial<UserAccount>) => void;
   assignTeacherClasses: (userId: string, classNames: string[]) => { success: boolean; message: string };
@@ -34,6 +38,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const [currentUser, setCurrentUser] = useState<UserAccount | null>(() => {
     try {
+      if (isApiConfigured() && !getStoredToken()) return null; // a server session needs a token
       const saved = localStorage.getItem(AUTH_STORAGE_KEY);
       return saved ? JSON.parse(saved) : null;
     } catch {
@@ -53,80 +58,90 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     localStorage.setItem(USERS_STORAGE_KEY, JSON.stringify(users));
   }, [users]);
 
+  const serverMode = isApiConfigured();
+
   const applyLocalUser = (found: UserAccount) => {
-    const updatedUser = {
-      ...found,
-      lastLoginAt: new Date().toISOString()
-    };
+    const updatedUser = { ...found, lastLoginAt: new Date().toISOString() };
     setCurrentUser(updatedUser);
     setUsers((prev) => prev.map((u) => (u.id === found.id ? updatedUser : u)));
     return updatedUser;
   };
 
-  const login = (email: string, _password?: string): { success: boolean; error?: string } => {
+  const startServerSession = (res: { token: string; user: Record<string, unknown> }) => {
+    setStoredToken(res.token);
+    setCurrentUser(res.user as unknown as UserAccount);
+  };
+
+  const errorText = (e: unknown) =>
+    e instanceof ApiError && e.status !== 0 && e.status < 500
+      ? e.message
+      : 'We could not reach the school system. Please check your connection and try again.';
+
+  const login = async (email: string, password?: string): Promise<{ success: boolean; error?: string }> => {
     const cleanEmail = email.trim().toLowerCase();
-    const found = users.find((u) => u.email.toLowerCase() === cleanEmail);
+    if (serverMode) {
+      try {
+        startServerSession(await api.login(cleanEmail, password));
+        return { success: true };
+      } catch (e) {
+        return { success: false, error: errorText(e) };
+      }
+    }
+    const found = users.find((u) => u.email.toLowerCase() === cleanEmail && u.isActive !== false);
     if (!found) {
       return {
         success: false,
         error: 'No active school account found with this email address. Please check spelling or contact the school office.'
       };
     }
-
-    // Immediate local session so UI navigates without waiting on network
     applyLocalUser(found);
-
-    // Establish server session when API is configured (token enables PulseContext bootstrap + mutations)
-    if (isApiConfigured()) {
-      api
-        .login(cleanEmail, _password)
-        .then((res) => {
-          setStoredToken(res.token);
-          if (res.user) setCurrentUser(res.user as UserAccount);
-        })
-        .catch(() => {
-          /* offline / API down — local mock session remains */
-        });
-    } else {
-      setStoredToken(null);
-    }
-
     return { success: true };
   };
 
-  const loginAsDemoUser = (userId: string) => {
-    const found = users.find((u) => u.id === userId);
-    if (!found) return;
-
-    applyLocalUser(found);
-
-    if (isApiConfigured()) {
-      api
-        .loginDemo(userId)
-        .then((res) => {
-          setStoredToken(res.token);
-          // Re-set user after token so PulseContext bootstrap sees an active session
-          if (res.user) setCurrentUser(res.user as UserAccount);
-          else setCurrentUser((prev) => (prev ? { ...prev } : prev));
-        })
-        .catch(() => {
-          /* keep local mock session */
-        });
-    } else {
-      setStoredToken(null);
+  const loginAsDemoUser = async (userId: string): Promise<{ success: boolean; error?: string }> => {
+    if (serverMode) {
+      try {
+        startServerSession(await api.loginDemo(userId));
+        return { success: true };
+      } catch (e) {
+        return {
+          success: false,
+          error:
+            e instanceof ApiError && e.status === 403
+              ? 'Demo sign-in is switched off for the live school system. Please use your school email and password.'
+              : errorText(e)
+        };
+      }
     }
+    const found = users.find((u) => u.id === userId);
+    if (!found) return { success: false, error: 'That demo account is not available.' };
+    applyLocalUser(found);
+    return { success: true };
   };
 
   const logout = () => {
-    if (isApiConfigured() && getStoredToken()) {
-      api.logout().catch(() => undefined);
+    if (serverMode) {
+      if (getStoredToken()) api.logout().catch(() => undefined);
       setStoredToken(null);
     }
     setCurrentUser(null);
   };
 
+  const syncUsers = (next: UserAccount[]) => {
+    if (serverMode) return;
+    setUsers((next as (UserAccount & { passwordHash?: string })[]).map(({ passwordHash: _p, ...u }) => u as UserAccount));
+  };
+
   const requestPasswordReset = (email: string): { success: boolean; message: string } => {
     const cleanEmail = email.trim().toLowerCase();
+    if (serverMode) {
+      // Passwords are reset by the school office; we never reveal whether an email is registered.
+      return {
+        success: true,
+        message:
+          'Please contact the school office to reset your password. They will issue you a new temporary password that you can change after signing in.'
+      };
+    }
     const found = users.find((u) => u.email.toLowerCase() === cleanEmail);
     if (!found) {
       return {
@@ -228,6 +243,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         login,
         loginAsDemoUser,
         logout,
+        syncUsers,
+        serverMode,
         requestPasswordReset,
         updateUserAccount,
         assignTeacherClasses,

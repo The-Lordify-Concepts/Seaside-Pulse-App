@@ -79,100 +79,54 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new ApiError(res.status, (data as { error?: string }).error || res.statusText || 'Request failed');
+    const body = data as { error?: string; message?: string };
+    throw new ApiError(res.status, body.error || body.message || res.statusText || 'Request failed');
   }
   return data as T;
 }
 
-export interface BootstrapPayload {
-  user?: unknown;
-  families?: unknown[];
-  students?: unknown[];
-  parents?: unknown[];
-  teachers?: unknown[];
-  classes?: unknown[];
-  activities?: unknown[];
-  messages?: unknown[];
-  corrections?: unknown[];
-  categoryRules?: unknown[];
-  auditLogs?: unknown[];
+import type { ClientState, ActionName, ActionResult } from '../../shared/engine';
+
+export type BootstrapPayload = ClientState;
+
+export interface TempCredential {
+  name: string;
+  email: string;
+  tempPassword: string;
 }
+
+export type ActionResponse = ActionResult & { credentials?: TempCredential[]; state?: ClientState };
 
 export const api = {
   health: () => request<{ ok: boolean; seeded: boolean }>('/api/health'),
 
   login: (email: string, password?: string) =>
-    request<{ token: string; user: unknown }>('/api/auth/login', {
+    request<{ token: string; user: Record<string, unknown> }>('/api/auth/login', {
       method: 'POST',
       body: JSON.stringify({ email, password })
     }),
 
   loginDemo: (userId: string) =>
-    request<{ token: string; user: unknown }>('/api/auth/demo', {
+    request<{ token: string; user: Record<string, unknown> }>('/api/auth/demo', {
       method: 'POST',
       body: JSON.stringify({ userId })
     }),
 
-  me: () => request<{ user: unknown }>('/api/auth/me'),
+  me: () => request<{ user: Record<string, unknown> }>('/api/auth/me'),
 
   logout: () => request<{ success: boolean }>('/api/auth/logout', { method: 'POST' }),
 
-  demoAccounts: () => request<{ accounts: unknown[] }>('/api/auth/demo-accounts'),
+  demoAccounts: () =>
+    request<{ accounts: { id: string; name: string; email: string; role: string }[] }>('/api/auth/demo-accounts'),
 
+  /** Everything the signed-in user is allowed to see, already scoped on the server. */
   bootstrap: () => request<BootstrapPayload>('/api/pulse/bootstrap'),
 
-  leaderboard: (timeframe: string) =>
-    request<{ rankedFamilies: unknown[]; topThree: unknown[] }>(
-      `/api/pulse/leaderboard?timeframe=${encodeURIComponent(timeframe)}`
-    ),
-
-  awardPoints: (payload: {
-    familyId: string;
-    studentId?: string;
-    categoryId: string;
-    title: string;
-    description?: string;
-    points: number;
-    timeframe?: string;
-  }) =>
-    request<{ activity: unknown }>('/api/pulse/points', {
+  /** The single write path. The server validates permissions and returns the refreshed state. */
+  action: (action: ActionName, args: unknown) =>
+    request<ActionResponse>('/api/pulse/action', {
       method: 'POST',
-      body: JSON.stringify(payload)
-    }),
-
-  sendMessage: (payload: Record<string, unknown>) =>
-    request<{ message: unknown }>('/api/pulse/messages', {
-      method: 'POST',
-      body: JSON.stringify(payload)
-    }),
-
-  acknowledgeMessage: (messageId: string) =>
-    request<{ message: unknown; pointsAwarded: number }>(
-      `/api/pulse/messages/${messageId}/acknowledge`,
-      { method: 'POST' }
-    ),
-
-  submitCorrection: (activityId: string, reason: string) =>
-    request<{ correction: unknown }>('/api/pulse/corrections', {
-      method: 'POST',
-      body: JSON.stringify({ activityId, reason })
-    }),
-
-  resolveCorrection: (
-    correctionId: string,
-    decision: 'resolved' | 'declined',
-    note: string,
-    pointsDelta?: number
-  ) =>
-    request<{ correction: unknown }>(`/api/pulse/corrections/${correctionId}/resolve`, {
-      method: 'POST',
-      body: JSON.stringify({ decision, note, pointsDelta })
-    }),
-
-  updateRules: (weights: Record<string, number>) =>
-    request<{ categoryRules: unknown[] }>('/api/pulse/rules', {
-      method: 'PUT',
-      body: JSON.stringify({ weights })
+      body: JSON.stringify({ action, args })
     }),
 
   changePassword: (currentPassword: string, newPassword: string) =>

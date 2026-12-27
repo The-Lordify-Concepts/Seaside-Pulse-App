@@ -7,8 +7,10 @@ WORKDIR /app
 COPY package.json package-lock.json* ./
 RUN npm ci --omit=dev && npm install tsx typescript @types/node @types/express --no-save
 
-# App source (API only needs server/ + package metadata)
+# App source (API needs server/, shared/ and the shared type definitions)
 COPY server ./server
+COPY shared ./shared
+COPY src/types ./src/types
 COPY tsconfig.json ./
 
 # Default data dir inside container; mount a volume at /data in production

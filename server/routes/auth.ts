@@ -30,7 +30,7 @@ router.post('/login', (req, res) => {
 
   const db = readDb();
   const user = db.users.find((u) => String(u.email).toLowerCase() === email);
-  if (!user) {
+  if (!user || user.isActive === false) {
     res.status(401).json({
       error:
         'No active school account found with this email address. Please check spelling or contact the school office.'
@@ -71,7 +71,7 @@ router.post('/demo', (req, res) => {
   const userId = String(req.body?.userId || '');
   const db = readDb();
   const user = db.users.find((u) => u.id === userId);
-  if (!user) {
+  if (!user || user.isActive === false) {
     res.status(404).json({ error: 'Demo user not found' });
     return;
   }
@@ -84,7 +84,7 @@ router.post('/demo', (req, res) => {
 
 /** GET /api/auth/me */
 router.get('/me', requireAuth, (req: AuthedRequest, res) => {
-  res.json({ user: publicUser(req.user as Record<string, unknown>) });
+  res.json({ user: publicUser(req.user as unknown as Record<string, unknown>) });
 });
 
 /** POST /api/auth/logout */
@@ -137,6 +137,7 @@ router.post('/change-password', requireAuth, (req: AuthedRequest, res) => {
   const salt = crypto.randomBytes(16).toString('hex');
   const hash = crypto.scryptSync(newPassword, salt, 64).toString('hex');
   user.passwordHash = `scrypt:${salt}:${hash}`;
+  user.mustChangePassword = false;
   db.users = db.users.map((u) => (u.id === user.id ? user : u));
   writeDb(db);
 

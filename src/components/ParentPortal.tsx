@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import { 
@@ -17,6 +17,10 @@ import {
 } from 'lucide-react';
 import { RankMedal, AchievementBadge, BadgeWall, PersonAvatar } from './ui/Visuals';
 import { PointActivity } from '../types/pulse';
+import { EmptyState } from './ui/AppStates';
+import { needsConfirmationFrom } from '../../shared/messages';
+import { effectivePoints } from '../../shared/points';
+import { Lock } from 'lucide-react';
 
 export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> = ({ onNavigateToCommunications }) => {
   const { currentUser } = useAuth();
@@ -29,7 +33,9 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
     submitCorrection, 
     acknowledgeMessage, 
     messages,
-    getLeaderboardData 
+    students,
+    getLeaderboardData,
+    logRecordView
   } = usePulse();
 
   const [selectedActivityForCorrection, setSelectedActivityForCorrection] = useState<PointActivity | null>(null);
@@ -50,7 +56,22 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
     ? (families.find((f) => f.id === userFamilyId) || contextFamily)
     : contextFamily;
 
-  if (!currentFamily) return null;
+  // Staff opening a family record is written to the audit log (once per record per 10 minutes)
+  const staffViewing = role === 'admin' || role === 'teacher';
+  useEffect(() => {
+    if (staffViewing && currentFamily) logRecordView('family', currentFamily.id, currentFamily.displayTitle);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [staffViewing, currentFamily?.id]);
+
+  const confirmCtx = useMemo(() => ({ families, students }), [families, students]);
+
+  if (!currentFamily) {
+    return (
+      <div className="bg-white rounded-xl border border-slate-200 p-6">
+        <EmptyState icon={<Users className="w-6 h-6" />} title="No family to show yet" description={role === 'parent' ? 'Your account is not linked to a family yet. Please ask the school office to link it.' : 'There are no families in your view yet.'} />
+      </div>
+    );
+  }
 
   const { currentUserRank } = getLeaderboardData('termly', 'overall');
 
@@ -63,10 +84,9 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
   const parentScore = parentRules.reduce((acc, r) => acc + (currentFamily.categoryScores[r.id] || 0), 0);
   const totalRaw = studentScore + parentScore;
 
-  const pendingActionMessages = messages.filter(
-    (m) =>
-      (!m.acknowledged && (m.targetAudience === 'all' || m.recipientFamilyId === currentFamily.id))
-  ).slice(0, 2);
+  const pendingActionMessages = role === 'parent'
+    ? messages.filter((m) => needsConfirmationFrom(m, currentUser as never, confirmCtx))
+    : [];
 
   const handleSubmitCorrection = (e: React.FormEvent) => {
     e.preventDefault();
@@ -137,7 +157,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
               <div>
                 <span className="text-slate-500 block sm:inline">Rank: </span>
                 <span className="font-mono font-semibold tabular-nums text-indigo-700">
-                  {currentUserRank ? `#${currentUserRank.rank}` : '#1'}
+                  {currentUserRank ? `#${currentUserRank.rank}` : '—'}
                 </span>
               </div>
             </div>
@@ -148,7 +168,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
         <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-slate-100">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-1 mb-2">
             <span className="font-semibold text-slate-800">
-              Score Composition: 80% Student Positive Habits / 20% Parent Participation
+              Where your points come from · designed mix is 80% student habits / 20% parent participation
             </span>
             <span className="text-slate-500">
               Student ({studentScore} pts) · Parent ({parentScore} pts)
@@ -171,15 +191,22 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
           <div className="flex flex-col sm:flex-row sm:items-center justify-between text-[11px] sm:text-xs text-slate-500 mt-2 gap-1.5 sm:gap-2">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#0040A0] shrink-0 inline-block" />
-              <span>Student Activities (Attendance, Homework, Projects, Character, Clubs)</span>
+              <span>Student habits{totalRaw > 0 ? ` (${Math.round((studentScore / totalRaw) * 100)}%)` : ''}</span>
             </span>
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-emerald-500 shrink-0 inline-block" />
-              <span>Parent Involvement (PTA Conferences, Events, Messages, Volunteering)</span>
+              <span>Parent participation{totalRaw > 0 ? ` (${Math.round((parentScore / totalRaw) * 100)}%)` : ''}</span>
             </span>
           </div>
         </div>
       </div>
+
+      {(role === 'parent' || role === 'student') && (
+        <div className="flex items-start gap-2.5 rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600" title="Your family's rank is shown only to your family and the school. Other families cannot see it.">
+          <Lock className="w-4 h-4 shrink-0 text-slate-500 mt-0.5" />
+          <span><strong className="text-slate-800">Your family's rank is private.</strong> Only your family and the school can see it. The public leaderboard shows just the top families.</span>
+        </div>
+      )}
 
       <BadgeWall
         title="Family Recognition Badges"
@@ -269,7 +296,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
                   onClick={() => acknowledgeMessage(pendingActionMessages[0].id)}
                   className="px-3 sm:px-3.5 py-1.5 bg-[#0040A0] text-white text-xs font-semibold rounded-lg hover:bg-indigo-700 transition-colors shadow-xs whitespace-nowrap"
                 >
-                  Confirm & Acknowledge (+5 pts)
+                  Confirm{(pendingActionMessages[0].pointsOnAcknowledge ?? 0) > 0 ? ` (+${pendingActionMessages[0].pointsOnAcknowledge} pts)` : ''}
                 </button>
                 <button
                   onClick={onNavigateToCommunications}
@@ -293,7 +320,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
             </p>
           </div>
           <span className="text-xs font-mono text-slate-500">
-            9 Approved Categories
+            {categoryRules.length} categories
           </span>
         </div>
 
@@ -328,10 +355,10 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <div>
             <h3 className="text-sm sm:text-base font-bold text-slate-900">
-              Verified Point Activity Ledger
+              Family score history
             </h3>
             <p className="text-xs text-slate-500">
-              Every point is verified by an authorized teacher. If any detail is inaccurate, you can submit a correction.
+              Every point shows who gave it, which child it was for, the category, and when. If something looks wrong, you can ask for a correction.
             </p>
           </div>
           <div className="text-xs text-slate-500 font-mono">
@@ -341,8 +368,8 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
 
         <div className="divide-y divide-slate-100 border-t border-slate-100">
           {familyActivities.length === 0 ? (
-            <div className="py-8 text-center text-sm text-slate-500">
-              No point activities recorded yet.
+            <div className="py-6">
+              <EmptyState icon={<Award className="w-6 h-6" />} title="No points yet" description={role === 'parent' ? 'When your children or you earn points, each one will appear here with who gave it and why.' : 'Points will show here as soon as they are recorded.'} />
             </div>
           ) : (
             familyActivities.map((act) => (
@@ -354,7 +381,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
                         ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' 
                         : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                     }`}>
-                      {act.categoryType === 'student' ? 'Student Habit (80%)' : 'Parent Involvement (20%)'}
+                      {act.categoryType === 'student' ? 'Student habit' : 'Parent participation'}
                     </span>
                     <span className="font-semibold text-slate-800">{act.categoryName}</span>
                     <span aria-hidden="true">·</span>
@@ -372,6 +399,10 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
                   <h4 className="text-xs sm:text-sm font-semibold text-slate-900">{act.title}</h4>
                   <p className="text-xs text-slate-600 leading-relaxed">{act.description}</p>
 
+                  {act.status === 'voided' && (
+                    <div className="text-[11px] sm:text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded inline-block">Removed by the school and no longer counted</div>
+                  )}
+
                   {act.status === 'under_review' && (
                     <div className="text-[11px] sm:text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded inline-block">
                       Correction request under teacher review
@@ -387,7 +418,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
 
                 <div className="flex items-center gap-3 sm:gap-4 shrink-0 justify-between md:justify-end pt-1 md:pt-0">
                   <span className="font-mono text-xs sm:text-sm font-bold tabular-nums text-emerald-700 bg-emerald-50 px-2.5 py-1 rounded-md border border-emerald-200">
-                    +{act.rawPoints} pts
+                    {effectivePoints(act) > 0 ? '+' : ''}{effectivePoints(act)} pts
                   </span>
 
                   {act.status === 'approved' && role === 'parent' && (

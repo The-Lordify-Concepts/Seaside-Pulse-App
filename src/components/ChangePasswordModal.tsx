@@ -5,9 +5,12 @@ import { api, isApiConfigured } from '../lib/api';
 interface ChangePasswordModalProps {
   open: boolean;
   onClose: () => void;
+  /** First sign-in with a temporary password: the person cannot skip this step */
+  forced?: boolean;
+  onChanged?: () => void;
 }
 
-export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ open, onClose }) => {
+export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ open, onClose, forced = false, onChanged }) => {
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -27,6 +30,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ open, 
   };
 
   const handleClose = () => {
+    if (forced && !success) return;
     reset();
     onClose();
   };
@@ -60,6 +64,7 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ open, 
     try {
       await api.changePassword(currentPassword, newPassword);
       setSuccess('Password updated successfully. Use your new password next time you sign in.');
+      onChanged?.();
       setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
@@ -94,17 +99,19 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ open, 
                 <h2 id="change-password-title" className="text-base font-bold tracking-tight">
                   Change password
                 </h2>
-                <p className="text-[11px] text-blue-100">Keep your Seaside PULSE account secure</p>
+                <p className="text-[11px] text-blue-100">{forced ? 'Please choose your own password before you continue' : 'Keep your Seaside PULSE account secure'}</p>
               </div>
             </div>
-            <button
-              type="button"
-              onClick={handleClose}
-              className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
-              aria-label="Close"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            {!forced && (
+              <button
+                type="button"
+                onClick={handleClose}
+                className="p-1.5 rounded-lg hover:bg-white/15 transition-colors"
+                aria-label="Close"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            )}
           </div>
         </div>
 
@@ -173,13 +180,13 @@ export const ChangePasswordModal: React.FC<ChangePasswordModalProps> = ({ open, 
           </div>
 
           <div className="flex items-center justify-end gap-2 pt-2">
-            <button
+            {!forced && (<button
               type="button"
               onClick={handleClose}
               className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
             >
               Cancel
-            </button>
+            </button>)}
             <button
               type="submit"
               disabled={submitting}

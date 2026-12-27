@@ -37,13 +37,27 @@ let cache: DbShape | null = null; // Postgres mode only
 let dirty = false;
 let saving: Promise<void> | null = null;
 
+/** Accepts a certificate pasted with real line breaks, literal "\\n", or all on one line (some
+ *  hosts collapse line breaks into spaces) and rebuilds standard PEM text. */
+export function normalizePem(input: string): string {
+  const text = input.trim().replace(/^["']|["']$/g, '').replace(/\\n/g, '\n');
+  const blocks = [...text.matchAll(/-----BEGIN ([A-Z ]+)-----([\s\S]*?)-----END \1-----/g)];
+  if (blocks.length === 0) return text;
+  return blocks
+    .map(([, label, body]) => {
+      const b64 = body.replace(/\s+/g, '');
+      return `-----BEGIN ${label}-----\n${(b64.match(/.{1,64}/g) || []).join('\n')}\n-----END ${label}-----`;
+    })
+    .join('\n') + '\n';
+}
+
 function sslConfig(): pg.PoolConfig['ssl'] {
   const mode = (process.env.DATABASE_SSL || 'verify').toLowerCase();
   if (mode === 'disable') return false; // only for a local test database
-  // Certificates are always verified. If the provider uses its own certificate authority,
-  // paste that CA certificate (PEM text) into DATABASE_CA_CERT.
+  // Certificates are always verified. If the provider uses its own certificate authority
+  // (Supabase does), paste that CA certificate into DATABASE_CA_CERT.
   const ca = process.env.DATABASE_CA_CERT;
-  return ca ? { ca: ca.replace(/\\n/g, '\n'), rejectUnauthorized: true } : { rejectUnauthorized: true };
+  return ca ? { ca: normalizePem(ca), rejectUnauthorized: true } : { rejectUnauthorized: true };
 }
 
 /** Builds the connection settings from DATABASE_URL without ever printing it (it holds the password).
@@ -88,6 +102,20 @@ function getPool(): pg.Pool {
 export async function initDb(): Promise<void> {
   if (STORE_MODE === 'file') return;
   const p = getPool();
+  try {
+    await p.query('SELECT 1');
+  } catch (e) {
+    const err = e as NodeJS.ErrnoException;
+    if (/SELF_SIGNED|UNABLE_TO_VERIFY|CERT_/.test(String(err.code))) {
+      throw new Error(
+        `The database's security certificate is not trusted (${err.code}). Download the CA certificate from ` +
+        'your database provider (Supabase: Database settings, SSL configuration) and paste its full text into the ' +
+        'host environment variable DATABASE_CA_CERT. Certificates are always verified.'
+      );
+    }
+    if (err.code === '28P01') throw new Error('The database rejected the username or password in DATABASE_URL (check the password).');
+    throw e;
+  }
   await p.query(`CREATE TABLE IF NOT EXISTS pulse_state (
     id integer PRIMARY KEY,
     data jsonb NOT NULL,

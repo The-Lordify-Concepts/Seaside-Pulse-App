@@ -15,7 +15,8 @@ import {
   ArrowUpRight,
   ChevronDown
 } from 'lucide-react';
-import { RankMedal, AchievementBadge, BadgeWall, PersonAvatar } from './ui/Visuals';
+import { RankMedal, AchievementBadge, BadgeWall } from './ui/Visuals';
+import { EditableAvatar } from './PhotoDialog';
 import { PointActivity } from '../types/pulse';
 import { EmptyState } from './ui/AppStates';
 import { needsConfirmationFrom } from '../../shared/messages';
@@ -252,7 +253,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
               <div>
                 <div className="flex items-center justify-between mb-3 sm:mb-4">
                   <div className="flex items-center gap-3">
-                    <PersonAvatar name={child.name} size="sm" role="student" rounded="xl" />
+                    <EditableAvatar name={child.name} avatarKey={`student:${child.id}`} size="md" role="student" rounded="xl" editable={role === 'parent' || role === 'admin' || role === 'teacher'} />
                     <div>
                       <h3 className="text-sm sm:text-base font-bold text-slate-900">{child.name}</h3>
                       <div className="text-xs text-slate-500">

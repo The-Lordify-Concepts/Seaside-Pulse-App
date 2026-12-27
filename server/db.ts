@@ -23,6 +23,8 @@ export const DB_FILE = path.join(DATA_DIR, 'pulse-db.json');
 
 export type DbShape = DbState & {
   sessions: { token: string; userId: string; expiresAt: string }[];
+  /** Profile photo versions by key (the image bytes live in their own table / folder) */
+  avatars?: Record<string, number>;
 };
 
 function ensureDir() {
@@ -89,7 +91,7 @@ function decodeURIComponentSafe(v: string): string {
   try { return decodeURIComponent(v); } catch { return v; }
 }
 
-function getPool(): pg.Pool {
+export function getPool(): pg.Pool {
   if (!pool) {
     // Connection details are parsed from DATABASE_URL; never log it (it contains the password).
     pool = new pg.Pool({ ...connectionConfig(DATABASE_URL), ssl: sslConfig(), max: 3, connectionTimeoutMillis: 15000 });
@@ -119,6 +121,12 @@ export async function initDb(): Promise<void> {
   await p.query(`CREATE TABLE IF NOT EXISTS pulse_state (
     id integer PRIMARY KEY,
     data jsonb NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await p.query(`CREATE TABLE IF NOT EXISTS pulse_avatars (
+    key text PRIMARY KEY,
+    mime text NOT NULL,
+    data bytea NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now()
   )`);
   const r = await p.query('SELECT data FROM pulse_state WHERE id = 1');

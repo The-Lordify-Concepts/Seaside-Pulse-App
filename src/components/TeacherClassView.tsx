@@ -17,7 +17,8 @@ import {
   ChevronRight,
   TrendingUp
 } from 'lucide-react';
-import { PersonAvatar, EmptyStateCard } from './ui/Visuals';
+import { EmptyStateCard } from './ui/Visuals';
+import { EditableAvatar } from './PhotoDialog';
 import { CategoryId } from '../types/pulse';
 
 interface TeacherClassViewProps {
@@ -253,7 +254,7 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2.5 min-w-0">
-                      <PersonAvatar name={student.name} size="md" role="student" rounded="xl" />
+                      <EditableAvatar name={student.name} avatarKey={`student:${student.id}`} size="md" role="student" rounded="xl" editable />
                       <div className="min-w-0">
                       <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
                         {student.className} · {student.yearGroup}

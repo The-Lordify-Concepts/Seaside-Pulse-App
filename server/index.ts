@@ -11,6 +11,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import authRoutes from './routes/auth.js';
 import pulseRoutes from './routes/pulse.js';
+import avatarRoutes from './routes/avatars.js';
 import { DATA_DIR, DB_FILE, STORE_MODE, dbExists, initDb, closeDb } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -97,10 +98,15 @@ app.get('/', (_req, res) => {
 
 app.use('/api/auth', authRoutes);
 app.use('/api/pulse', pulseRoutes);
+app.use('/api/avatars', avatarRoutes);
 
-app.use((err: Error, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+app.use((err: Error & { status?: number; type?: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  if (err.type === 'entity.too.large') {
+    res.status(413).json({ error: 'That file is too large.' });
+    return;
+  }
   console.error(err);
-  res.status(500).json({ error: err.message || 'Internal server error' });
+  res.status(err.status && err.status >= 400 && err.status < 500 ? err.status : 500).json({ error: err.status && err.status < 500 ? err.message : 'Internal server error' });
 });
 
 const server = app.listen(PORT, '0.0.0.0', () => {

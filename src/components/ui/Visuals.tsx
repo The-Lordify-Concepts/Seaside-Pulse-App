@@ -1,3 +1,4 @@
+import { useAvatarUrl } from '../../lib/avatars';
 import React, { useEffect, useState } from 'react';
 import {
   Trophy,
@@ -586,11 +587,15 @@ const SIZE_CLASS: Record<PersonAvatarSize, string> = {
 export const PersonAvatar: React.FC<{
   name: string;
   photoUrl?: string | null;
+  /** Photo slot such as "student:abc"; the picture is loaded securely when one exists */
+  avatarKey?: string | null;
   size?: PersonAvatarSize;
   role?: 'student' | 'teacher' | 'parent' | 'admin' | 'staff';
   className?: string;
   rounded?: 'full' | 'xl' | '2xl';
-}> = ({ name, photoUrl, size = 'md', role, className = '', rounded = 'full' }) => {
+}> = ({ name, photoUrl: photoProp, avatarKey, size = 'md', role, className = '', rounded = 'full' }) => {
+  const loaded = useAvatarUrl(avatarKey);
+  const photoUrl = photoProp || loaded;
   const initials = initialsFromName(name);
   const gradient = AVATAR_PALETTE[colorIndex(name)];
   const round =

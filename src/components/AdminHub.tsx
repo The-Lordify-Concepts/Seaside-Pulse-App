@@ -9,6 +9,7 @@ import { PointsTab } from './admin/PointsTab';
 import { SettingsTab } from './admin/SettingsTab';
 import { ImportTab } from './admin/ImportTab';
 import { NotificationsTab } from './admin/NotificationsTab';
+import { useMessagingAvailable } from '../lib/capabilities';
 import { CredentialsDialog } from './admin/ui';
 import { RulesAndWeightsModal } from './RulesAndWeightsModal';
 import { AuditLogModal } from './AuditLogModal';
@@ -29,6 +30,7 @@ const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
 
 export const AdminHub: React.FC<{ initial?: Section }> = ({ initial = 'review' }) => {
   const { activities, activeTerm } = usePulse();
+  const messagingOn = useMessagingAvailable();
   const [section, setSection] = useState<Section>(initial);
   const [focusId, setFocusId] = useState<string | null>(null);
   const [creds, setCreds] = useState<TempCredential[] | null>(null);
@@ -45,7 +47,7 @@ export const AdminHub: React.FC<{ initial?: Section }> = ({ initial = 'review' }
 
       <div className="grid lg:grid-cols-[220px_1fr] gap-5 items-start">
         <nav aria-label="Administration sections" className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible -mx-1 px-1 pb-1 lg:sticky lg:top-20">
-          {SECTIONS.map((s) => (
+          {SECTIONS.filter((s) => s.id !== 'whatsapp' || messagingOn).map((s) => (
             <button
               key={s.id}
               onClick={() => setSection(s.id)}

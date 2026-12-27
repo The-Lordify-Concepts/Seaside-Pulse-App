@@ -91,3 +91,19 @@ describe('contacts and alert preferences', () => {
     expect(reedView).not.toContain('2348031234567');
   });
 });
+
+describe('office password reset', () => {
+  it('only an administrator can reset, never their own, and the old password is cleared', () => {
+    const db = makeDb();
+    const u = db.users.find((x) => x.id === BENNETT)! as { passwordHash?: string; mustChangePassword?: boolean };
+    u.passwordHash = 'scrypt:aa:bb';
+    expect(runAction(db, as(db, REED), 'resetPassword', { userId: BENNETT }).ok).toBe(false);
+    expect(runAction(db, as(db, BENNETT), 'resetPassword', { userId: BENNETT }).ok).toBe(false);
+    expect(runAction(db, as(db, ADMIN), 'resetPassword', { userId: ADMIN }).ok).toBe(false);
+    expect(u.passwordHash).toBe('scrypt:aa:bb');
+    expect(runAction(db, as(db, ADMIN), 'resetPassword', { userId: BENNETT }).ok).toBe(true);
+    expect(u.passwordHash).toBeUndefined();
+    expect(u.mustChangePassword).toBe(true);
+    expect(db.auditLogs.some((l) => /Reset the password for/.test(JSON.stringify(l)))).toBe(true);
+  });
+});

@@ -126,7 +126,7 @@ export const api = {
 
   logout: () => request<{ success: boolean }>('/api/auth/logout', { method: 'POST' }),
 
-  authMethods: () => request<{ phone: boolean }>('/api/auth/methods'),
+  authMethods: () => request<{ phone: boolean; messaging: boolean }>('/api/auth/methods'),
   phoneRequest: (phone: string) =>
     request<{ ok: boolean; devCode?: string }>('/api/auth/phone/request', { method: 'POST', body: JSON.stringify({ phone }) }),
   phoneVerify: (phone: string, code: string) =>

@@ -1,13 +1,18 @@
 /**
- * PULSE – lightweight JSON file store
- * Swap this module for Postgres / Prisma later without changing routes.
+ * PULSE – data store
  *
- * DATA_DIR: override storage path for persistent volumes on Railway/Render/Fly
- *   e.g. DATA_DIR=/data
+ * Two modes, chosen by the environment:
+ *  - DATABASE_URL set  -> Postgres (e.g. Supabase). Data survives restarts and redeploys.
+ *  - otherwise         -> a JSON file in DATA_DIR (local development; resets on free hosts).
+ *
+ * The routes use the same synchronous readDb/writeDb/withDb either way. In Postgres mode the
+ * whole document is held in memory (one API process) and saved to the database after every
+ * write, in order, so a restart loses nothing that was acknowledged more than a moment ago.
  */
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import pg from 'pg';
 import { migrateDb, type DbState } from '../shared/engine.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -24,11 +29,128 @@ function ensureDir() {
   if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
 }
 
+const DATABASE_URL = process.env.DATABASE_URL || '';
+export const STORE_MODE: 'postgres' | 'file' = DATABASE_URL ? 'postgres' : 'file';
+
+let pool: pg.Pool | null = null;
+let cache: DbShape | null = null; // Postgres mode only
+let dirty = false;
+let saving: Promise<void> | null = null;
+
+function sslConfig(): pg.PoolConfig['ssl'] {
+  const mode = (process.env.DATABASE_SSL || 'verify').toLowerCase();
+  if (mode === 'disable') return false; // only for a local test database
+  // Certificates are always verified. If the provider uses its own certificate authority,
+  // paste that CA certificate (PEM text) into DATABASE_CA_CERT.
+  const ca = process.env.DATABASE_CA_CERT;
+  return ca ? { ca: ca.replace(/\\n/g, '\n'), rejectUnauthorized: true } : { rejectUnauthorized: true };
+}
+
+/** TLS settings come from DATABASE_SSL / DATABASE_CA_CERT, so any ?sslmode= in the URL is dropped
+ *  (otherwise the driver would let it override the CA certificate). */
+function cleanUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    u.searchParams.delete('sslmode');
+    u.searchParams.delete('sslrootcert');
+    return u.toString();
+  } catch {
+    return url;
+  }
+}
+
+function getPool(): pg.Pool {
+  if (!pool) {
+    // Connection details are parsed from DATABASE_URL; never log it (it contains the password).
+    pool = new pg.Pool({ connectionString: cleanUrl(DATABASE_URL), ssl: sslConfig(), max: 3, connectionTimeoutMillis: 15000 });
+    pool.on('error', (e) => console.error('Database connection error:', e.message));
+  }
+  return pool;
+}
+
+/** Call once at startup (and in the seed script). Loads the saved data in Postgres mode. */
+export async function initDb(): Promise<void> {
+  if (STORE_MODE === 'file') return;
+  const p = getPool();
+  await p.query(`CREATE TABLE IF NOT EXISTS pulse_state (
+    id integer PRIMARY KEY,
+    data jsonb NOT NULL,
+    updated_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  const r = await p.query('SELECT data FROM pulse_state WHERE id = 1');
+  if (r.rows[0]) {
+    const loaded = r.rows[0].data as DbShape;
+    loaded.sessions ||= [];
+    cache = loaded;
+  } else {
+    cache = null;
+  }
+}
+
+async function persist(): Promise<void> {
+  while (dirty && cache) {
+    dirty = false;
+    const snapshot = JSON.stringify(cache);
+    try {
+      await getPool().query(
+        `INSERT INTO pulse_state (id, data, updated_at) VALUES (1, $1::jsonb, now())
+         ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
+        [snapshot]
+      );
+    } catch (e) {
+      dirty = true; // try again on the next write or flush
+      console.error('Could not save to the database:', (e as Error).message);
+      return;
+    }
+  }
+}
+
+function schedulePersist() {
+  dirty = true;
+  if (!saving) {
+    saving = persist().finally(() => { saving = null; if (dirty) schedulePersist(); });
+  }
+}
+
+/** Waits for pending saves (used on shutdown and by the seed script). */
+export async function flushDb(): Promise<void> {
+  if (STORE_MODE === 'file') return;
+  if (dirty && !saving) schedulePersist();
+  while (saving) await saving;
+}
+
+export async function closeDb(): Promise<void> {
+  await flushDb();
+  if (pool) { await pool.end(); pool = null; }
+}
+
+/** Creates the very first database (seed). Never overwrites existing data in Postgres mode. */
+export async function saveNewDb(db: DbShape): Promise<void> {
+  if (STORE_MODE === 'file') {
+    ensureDir();
+    fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
+    return;
+  }
+  const r = await getPool().query(
+    `INSERT INTO pulse_state (id, data) VALUES (1, $1::jsonb) ON CONFLICT (id) DO NOTHING`,
+    [JSON.stringify(db)]
+  );
+  if (r.rowCount === 0) console.log('A database already exists, so the seed did nothing (your data is untouched).');
+  else cache = db;
+}
+
 export function dbExists(): boolean {
-  return fs.existsSync(DB_FILE);
+  return STORE_MODE === 'postgres' ? cache !== null : fs.existsSync(DB_FILE);
 }
 
 export function readDb(): DbShape {
+  if (STORE_MODE === 'postgres') {
+    if (!cache) throw new Error('Database not seeded. Run: npm run server:seed');
+    const db = structuredClone(cache);
+    db.sessions ||= [];
+    migrateDb(db as never);
+    return db;
+  }
   ensureDir();
   if (!fs.existsSync(DB_FILE)) {
     throw new Error('Database not seeded. Run: npm run server:seed');
@@ -40,8 +162,13 @@ export function readDb(): DbShape {
   return db;
 }
 
-/** Writes atomically (temp file + rename) so a crash mid-write cannot corrupt the database. */
+/** File mode writes atomically (temp file + rename). Postgres mode saves in the background, in order. */
 export function writeDb(db: DbShape): void {
+  if (STORE_MODE === 'postgres') {
+    cache = structuredClone(db);
+    schedulePersist();
+    return;
+  }
   ensureDir();
   const tmp = `${DB_FILE}.${process.pid}.tmp`;
   fs.writeFileSync(tmp, JSON.stringify(db, null, 2), 'utf-8');

@@ -11,7 +11,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import authRoutes from './routes/auth.js';
 import pulseRoutes from './routes/pulse.js';
-import { DATA_DIR, DB_FILE, dbExists } from './db.js';
+import { DATA_DIR, DB_FILE, STORE_MODE, dbExists, initDb, closeDb } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3001);
@@ -23,9 +23,10 @@ const ALLOWED_ORIGINS = (process.env.ALLOWED_ORIGINS || '')
   .map((s) => s.trim())
   .filter(Boolean);
 
-function ensureSeeded() {
+async function ensureSeeded() {
+  await initDb();
   if (dbExists()) {
-    console.log(`Database ready: ${DB_FILE}`);
+    console.log(STORE_MODE === 'postgres' ? 'Database ready: Postgres (persistent)' : `Database ready: ${DB_FILE}`);
     return;
   }
   console.log('No database found — running seed…');
@@ -38,9 +39,10 @@ function ensureSeeded() {
   if (result.status !== 0) {
     console.error('Seed failed. API will start but routes may error until seed succeeds.');
   }
+  await initDb(); // load what the seed just created
 }
 
-ensureSeeded();
+await ensureSeeded();
 
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));
@@ -79,7 +81,8 @@ app.get('/api/health', (_req, res) => {
     ok: true,
     service: 'pulse-api',
     seeded: dbExists(),
-    dataDir: DATA_DIR,
+    storage: STORE_MODE,
+    dataDir: STORE_MODE === 'file' ? DATA_DIR : undefined,
     time: new Date().toISOString()
   });
 });
@@ -100,13 +103,21 @@ app.use((err: Error, _req: express.Request, res: express.Response, _next: expres
   res.status(500).json({ error: err.message || 'Internal server error' });
 });
 
-app.listen(PORT, '0.0.0.0', () => {
+const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`PULSE API listening on 0.0.0.0:${PORT}`);
   console.log(`Health: /api/health`);
-  console.log(`DATA_DIR=${DATA_DIR}`);
+  console.log(STORE_MODE === 'postgres' ? 'Storage: Postgres' : `Storage: JSON file in ${DATA_DIR} (resets on free hosts; set DATABASE_URL for a persistent database)`);
   if (ALLOWED_ORIGINS.length) {
     console.log(`CORS origins: ${ALLOWED_ORIGINS.join(', ')}`);
   } else {
     console.log('CORS: reflecting request Origin (set ALLOWED_ORIGINS in production)');
   }
 });
+
+// Finish saving before the host stops or restarts the service.
+for (const sig of ['SIGTERM', 'SIGINT'] as const) {
+  process.on(sig, () => {
+    server.close();
+    closeDb().finally(() => process.exit(0));
+  });
+}

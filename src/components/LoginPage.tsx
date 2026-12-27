@@ -17,6 +17,7 @@ import {
 } from 'lucide-react';
 import seasideLogo from '../assets/brand/seaside-logo-full.png';
 import { ConfettiDots, AchievementBadge } from './ui/Visuals';
+import { PhoneSignIn } from './PhoneSignIn';
 
 export const LoginPage: React.FC = () => {
   const { login, loginAsDemoUser, requestPasswordReset, serverMode } = useAuth();
@@ -28,6 +29,13 @@ export const LoginPage: React.FC = () => {
     api.demoAccounts().then((r) => setLiveDemoIds(r.accounts.map((a) => a.id))).catch(() => setLiveDemoIds([]));
   }, [serverMode]);
   
+  const [phoneAvailable, setPhoneAvailable] = useState(false);
+  const [mode, setMode] = useState<'phone' | 'email'>('email');
+  useEffect(() => {
+    if (!serverMode) return;
+    api.authMethods().then((m) => { setPhoneAvailable(m.phone); if (m.phone) setMode('phone'); }).catch(() => setPhoneAvailable(false));
+  }, [serverMode]);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showForgotModal, setShowForgotModal] = useState(false);
@@ -139,7 +147,19 @@ export const LoginPage: React.FC = () => {
             </div>
           )}
 
-          <form onSubmit={handleSubmit} className="space-y-4">
+          {phoneAvailable && (
+            <div role="tablist" aria-label="How do you want to sign in?" className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
+              {([['phone', 'Phone number'], ['email', 'Email and password']] as const).map(([id, label]) => (
+                <button key={id} role="tab" aria-selected={mode === id} type="button" onClick={() => { setMode(id); setErrorMsg(null); }}
+                  className={`py-2 rounded-lg text-xs font-semibold ${mode === id ? 'bg-white text-[#0040A0] shadow-sm' : 'text-slate-600'}`}>{label}</button>
+              ))}
+            </div>
+          )}
+
+          {phoneAvailable && mode === 'phone' ? (
+            <PhoneSignIn onError={setErrorMsg} />
+          ) : (
+                    <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
                 School or Parent Email Address
@@ -195,6 +215,7 @@ export const LoginPage: React.FC = () => {
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
+          )}
 
         </div>
 

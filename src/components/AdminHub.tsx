@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { BarChart3, CalendarDays, FileUp, ListChecks, Scale, Settings, ShieldAlert, Users, History } from 'lucide-react';
+import { BarChart3, CalendarDays, FileUp, ListChecks, MessageCircle, Scale, Settings, ShieldAlert, Users, History } from 'lucide-react';
 import { usePulse, type RunResult } from '../context/PulseContext';
 import type { TempCredential } from '../lib/api';
 import { ReviewTab } from './admin/ReviewTab';
@@ -8,11 +8,12 @@ import { ClassesTermsTab } from './admin/ClassesTermsTab';
 import { PointsTab } from './admin/PointsTab';
 import { SettingsTab } from './admin/SettingsTab';
 import { ImportTab } from './admin/ImportTab';
+import { NotificationsTab } from './admin/NotificationsTab';
 import { CredentialsDialog } from './admin/ui';
 import { RulesAndWeightsModal } from './RulesAndWeightsModal';
 import { AuditLogModal } from './AuditLogModal';
 
-type Section = 'review' | 'people' | 'classes' | 'points' | 'rules' | 'settings' | 'import' | 'audit';
+type Section = 'review' | 'people' | 'classes' | 'points' | 'rules' | 'settings' | 'import' | 'whatsapp' | 'audit';
 
 const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: 'review', label: 'Needs attention', icon: <ShieldAlert className="w-4 h-4" /> },
@@ -22,6 +23,7 @@ const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: 'rules', label: 'Rules and weights', icon: <Scale className="w-4 h-4" /> },
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
   { id: 'import', label: 'Import students', icon: <FileUp className="w-4 h-4" /> },
+  { id: 'whatsapp', label: 'WhatsApp alerts', icon: <MessageCircle className="w-4 h-4" /> },
   { id: 'audit', label: 'Audit log', icon: <History className="w-4 h-4" /> }
 ];
 
@@ -65,6 +67,7 @@ export const AdminHub: React.FC<{ initial?: Section }> = ({ initial = 'review' }
           {section === 'rules' && <RulesAndWeightsModal />}
           {section === 'settings' && <SettingsTab />}
           {section === 'import' && <ImportTab />}
+          {section === 'whatsapp' && <NotificationsTab />}
           {section === 'audit' && <AuditLogModal />}
         </div>
       </div>

@@ -27,7 +27,7 @@ export type LeaderboardCategory =
   | 'character';
 
 export type MessagePriority = 'urgent' | 'high' | 'normal' | 'personal' | 'general' | 'important' | 'critical';
-export type MessageChannel = 'app' | 'email' | 'sms';
+export type MessageChannel = 'app' | 'email' | 'sms' | 'whatsapp';
 export type MessageAudienceType = 'all' | 'class' | 'year' | 'family' | 'individual' | 'student' | 'staff';
 
 export type PointStatus = 'approved' | 'under_review' | 'corrected' | 'declined' | 'voided';
@@ -66,6 +66,12 @@ export interface UserAccount {
   isActive?: boolean;
   /** Set by the server for accounts created with a temporary password */
   mustChangePassword?: boolean;
+  /** International format, e.g. +2348031234567. Used for phone sign-in and WhatsApp alerts. */
+  phone?: string;
+  phoneVerifiedAt?: string;
+  /** WhatsApp alerts are sent only when this is true (self or recorded by the school office) */
+  whatsappOptIn?: boolean;
+  whatsappOptInSource?: 'self' | 'office';
   avatarInitials?: string;
   title?: string;
   /** Optional profile photo URL; UI shows placeholder when missing */

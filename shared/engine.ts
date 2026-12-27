@@ -7,6 +7,7 @@
 // anti-gaming flags, per-family confirmations, admin overrides and term
 // handling are therefore written, and tested, once.
 // ============================================================
+import { normalizePhone } from './phone';
 import type {
   AcademicTerm,
   AppSettings,
@@ -744,9 +745,14 @@ const updateFamily = (db: DbState, actor: Actor, a: { id: string; displayTitle?:
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
+/** Accounts for people without email get a placeholder address that can never receive mail. */
+export const isPlaceholderEmail = (e: string | undefined) => !!e && e.endsWith('@phone.pulse.invalid');
+
 const createUser = (db: DbState, u: Omit<UserAccount, 'id'>): UserAccount | string => {
-  const email = u.email.trim().toLowerCase();
+  let email = u.email.trim().toLowerCase();
+  if (!email && u.phone) email = `p${u.phone.replace(/\D/g, '')}@phone.pulse.invalid`;
   if (!EMAIL_RE.test(email)) return 'Please enter a valid email address.';
+  if (u.phone && db.users.some((x) => x.isActive !== false && x.phone === u.phone)) return 'That phone number is already used by another account.';
   if (db.users.some((x) => x.email.toLowerCase() === email)) return 'An account with this email already exists.';
   const user = {
     ...u,
@@ -760,23 +766,63 @@ const createUser = (db: DbState, u: Omit<UserAccount, 'id'>): UserAccount | stri
   return user;
 };
 
-const addParent = (db: DbState, actor: Actor, a: { name: string; email?: string; familyId: string; createAccount?: boolean }): ActionResult<{ newUserIds: string[] }> => {
+const addParent = (db: DbState, actor: Actor, a: { name: string; email?: string; phone?: string; whatsappConsent?: boolean; familyId: string; createAccount?: boolean }): ActionResult<{ newUserIds: string[] }> => {
   const d = requireAdmin(db, actor, 'add a parent');
   if (d) return d as ActionResult<{ newUserIds: string[] }>;
   const name = String(a.name || '').trim();
   const fam = db.families.find((f) => f.id === a.familyId);
   if (!name) return fail('Please enter the parent’s name.') as ActionResult<{ newUserIds: string[] }>;
   if (!fam) return fail('Please choose a family to link this parent to.') as ActionResult<{ newUserIds: string[] }>;
-  const parent: Parent = { id: uid('par'), name, familyId: fam.id, email: String(a.email || '').trim() || undefined, isActive: true };
+  const phone = a.phone ? normalizePhone(a.phone) : null;
+  if (a.phone && !phone) return fail('That phone number does not look right. Example: 0803 123 4567.') as ActionResult<{ newUserIds: string[] }>;
+  const parent: Parent = { id: uid('par'), name, familyId: fam.id, email: String(a.email || '').trim() || undefined, phone: phone || undefined, isActive: true };
   const newUserIds: string[] = [];
   if (a.createAccount) {
-    const r = createUser(db, { name, email: String(a.email || ''), role: 'parent', linkedEntities: { familyId: fam.id, parentId: parent.id, children: fam.children } });
+    const r = createUser(db, {
+      name, email: String(a.email || ''), role: 'parent',
+      linkedEntities: { familyId: fam.id, parentId: parent.id, children: fam.children },
+      ...(phone ? { phone, whatsappOptIn: !!a.whatsappConsent, whatsappOptInSource: a.whatsappConsent ? ('office' as const) : undefined } : {})
+    });
     if (typeof r === 'string') return fail(r) as ActionResult<{ newUserIds: string[] }>;
     newUserIds.push(r.id);
   }
   db.parents.push(parent);
   audit(db, actor, 'ADD_PARENT', `Added parent ${name} to ${fam.displayTitle}${a.createAccount ? ' with a login' : ''}.`, { familyId: fam.id });
   return ok(`${name} linked to ${fam.displayTitle}${a.createAccount ? ' and given a login' : ''}.`, { newUserIds });
+};
+
+/** Office sets a person's phone number and records whether they agreed to WhatsApp alerts. */
+const setContact = (db: DbState, actor: Actor, a: { userId: string; phone?: string; whatsappConsent?: boolean }): ActionResult => {
+  const d = requireAdmin(db, actor, 'change a phone number');
+  if (d) return d;
+  const user = db.users.find((u) => u.id === a.userId);
+  if (!user) return fail('Account not found.');
+  const raw = String(a.phone ?? '').trim();
+  const phone = raw ? normalizePhone(raw) : null;
+  if (raw && !phone) return fail('That phone number does not look right. Example: 0803 123 4567.');
+  if (phone && db.users.some((x) => x.id !== user.id && x.isActive !== false && x.phone === phone)) return fail('That phone number is already used by another account.');
+  const changed = (user.phone || '') !== (phone || '');
+  user.phone = phone || undefined;
+  if (changed) user.phoneVerifiedAt = undefined;
+  if (!phone) { user.whatsappOptIn = false; user.whatsappOptInSource = undefined; }
+  else if (a.whatsappConsent !== undefined) {
+    user.whatsappOptIn = !!a.whatsappConsent;
+    user.whatsappOptInSource = a.whatsappConsent ? 'office' : undefined;
+  }
+  const lp = user.linkedEntities?.parentId ? db.parents.find((p) => p.id === user.linkedEntities.parentId) : undefined;
+  if (lp) lp.phone = phone || undefined;
+  audit(db, actor, 'SET_CONTACT', `${phone ? 'Saved' : 'Removed'} the phone number for ${user.name}${phone && a.whatsappConsent ? ' (WhatsApp consent recorded by the office)' : ''}.`, {});
+  return ok(phone ? `Phone number saved for ${user.name}.` : `Phone number removed for ${user.name}.`);
+};
+
+/** A person turns their own WhatsApp alerts on or off. */
+const setNotificationPrefs = (db: DbState, actor: Actor, a: { whatsapp: boolean }): ActionResult => {
+  const user = db.users.find((u) => u.id === actor.id);
+  if (!user) return fail('Account not found.');
+  if (!user.phone) return fail('There is no phone number on your account yet. Please ask the school office to add it.');
+  user.whatsappOptIn = !!a.whatsapp;
+  user.whatsappOptInSource = a.whatsapp ? 'self' : undefined;
+  return ok(a.whatsapp ? 'WhatsApp alerts are on.' : 'WhatsApp alerts are off. You will still see everything in the app.');
 };
 
 const linkParent = (db: DbState, actor: Actor, a: { parentId: string; familyId: string }): ActionResult => {
@@ -950,6 +996,8 @@ export const ACTIONS = {
   updateFamily,
   addParent,
   linkParent,
+  setContact,
+  setNotificationPrefs,
   addTeacher,
   assignTeacher,
   setAccountActive,
@@ -1042,7 +1090,7 @@ export interface ClientState {
   leaderboards: Record<string, LeaderboardResult>;
   notifications: ReturnType<typeof notificationCounts>;
   /** Admin only */
-  accounts?: { id: string; name: string; email: string; role: string; isActive: boolean; linkedEntities: UserAccount['linkedEntities'] }[];
+  accounts?: { id: string; name: string; email: string; role: string; isActive: boolean; linkedEntities: UserAccount['linkedEntities']; phone?: string; phoneVerified?: boolean; whatsappOptIn?: boolean; whatsappOptInSource?: string }[];
 }
 
 /** Builds the full payload for one viewer. Nothing outside it ever reaches that viewer's browser. */
@@ -1095,7 +1143,7 @@ export const buildClientState = (db: DbState, user: Actor & Partial<UserAccount>
     notifications: notificationCounts(db.messages, user, ctx)
   };
   if (user.role === 'admin') {
-    state.accounts = db.users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, isActive: u.isActive !== false, linkedEntities: u.linkedEntities }));
+    state.accounts = db.users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, isActive: u.isActive !== false, linkedEntities: u.linkedEntities, phone: u.phone, phoneVerified: !!u.phoneVerifiedAt, whatsappOptIn: u.whatsappOptIn, whatsappOptInSource: u.whatsappOptInSource }));
   }
   return state;
 };

@@ -4,6 +4,7 @@ import { buildClientState, isActionName, runAction, type Actor } from '../../sha
 import { readDb, withDb } from '../db.js';
 import { hashPassword } from '../lib/password.js';
 import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
+import { queueAlerts } from '../lib/notify.js';
 
 const router = Router();
 
@@ -42,7 +43,9 @@ router.post('/action', requireAuth, (req: AuthedRequest, res) => {
     if (!actor) return { status: 401 as const, body: { ok: false, message: 'User not found' } };
 
     const knownUsers = new Set(db.users.map((u) => u.id));
+    const before = { activities: new Set(db.activities.map((a) => a.id)), messages: new Set(db.messages.map((m) => m.id)) };
     const result = runAction(db, actor, action, req.body?.args);
+    if (result.ok) queueAlerts(db, before);
 
     // Accounts created by an admin get a one-time password that is shown to the admin once.
     const credentials: { name: string; email: string; tempPassword: string }[] = [];

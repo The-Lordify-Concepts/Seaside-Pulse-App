@@ -10,6 +10,8 @@ interface AuthContextType {
   users: UserAccount[];
   login: (email: string, password?: string) => Promise<{ success: boolean; error?: string }>;
   loginAsDemoUser: (userId: string) => Promise<{ success: boolean; error?: string }>;
+  /** Sign in with the code sent to the person's WhatsApp (server mode only) */
+  loginWithPhoneCode: (phone: string, code: string) => Promise<{ success: boolean; error?: string }>;
   logout: () => void;
   /** Demo mode only: keeps the sign-in list in step with accounts created by the admin tools. */
   syncUsers: (users: UserAccount[]) => void;
@@ -96,6 +98,15 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     applyLocalUser(found);
     return { success: true };
+  };
+
+  const loginWithPhoneCode = async (phone: string, code: string): Promise<{ success: boolean; error?: string }> => {
+    try {
+      startServerSession(await api.phoneVerify(phone, code));
+      return { success: true };
+    } catch (e) {
+      return { success: false, error: errorText(e) };
+    }
   };
 
   const loginAsDemoUser = async (userId: string): Promise<{ success: boolean; error?: string }> => {
@@ -242,6 +253,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         users,
         login,
         loginAsDemoUser,
+        loginWithPhoneCode,
         logout,
         syncUsers,
         serverMode,

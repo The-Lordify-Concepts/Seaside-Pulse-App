@@ -6,6 +6,7 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { hashPassword } from './lib/password.js';
+import { initDb, saveNewDb, closeDb, dbExists, STORE_MODE, type DbShape } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.DATA_DIR
@@ -338,7 +339,12 @@ const db = {
   sessions: [] as { token: string; userId: string; expiresAt: string }[]
 };
 
-if (!fs.existsSync(DATA_DIR)) fs.mkdirSync(DATA_DIR, { recursive: true });
-fs.writeFileSync(DB_FILE, JSON.stringify(db, null, 2), 'utf-8');
-console.log(`Seeded ${DB_FILE}`);
+await initDb();
+if (STORE_MODE === 'postgres' && dbExists() && !process.env.FORCE_SEED) {
+  console.log('A database already exists, so the seed did nothing (your data is untouched).');
+} else {
+  await saveNewDb(db as unknown as DbShape);
+  console.log(STORE_MODE === 'postgres' ? 'Seeded the Postgres database' : `Seeded ${DB_FILE}`);
+}
+await closeDb();
 console.log(`  users=${users.length} families=${families.length} activities=${activities.length} messages=${messages.length}`);

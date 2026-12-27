@@ -76,3 +76,26 @@ Sessions use Bearer tokens (`pulse_api_token_v1` in localStorage).
 | Admin | katherine.shaw@seasideschools.edu | user-admin-shaw |
 
 These accounts are for demo mode (sample data in the browser only). A live server with `NODE_ENV=production` does not allow demo sign-in.
+
+
+## Persistent database (Postgres / Supabase)
+
+By default the API keeps its data in a JSON file. Free hosts such as Render erase that file on every
+restart or redeploy, so **use a database before real families are added**.
+
+Set `DATABASE_URL` in the API host's environment and the API stores everything (accounts, points,
+messages, sessions) in a Postgres table named `pulse_state`. Nothing else changes.
+
+Supabase setup (free):
+1. Create a project at supabase.com and keep the database password somewhere safe.
+2. Click **Connect** and copy the **Session pooler** connection string (the direct connection is
+   IPv6-only and will not work from Render's free plan). Put the password into it.
+3. In Render, open the API service, **Environment**, and add `DATABASE_URL` with that value.
+4. If the log says "self-signed certificate", open Supabase **Database settings, SSL
+   configuration**, download the certificate and paste its full text into a Render variable named
+   `DATABASE_CA_CERT`. Certificates are always verified; there is no option to skip that check.
+5. Redeploy. `/api/health` should now show `"storage":"postgres"`.
+
+On first start with an empty database, the API seeds it (the administrator password comes from
+`ADMIN_INITIAL_PASSWORD`). Later starts never overwrite existing data. To start over on purpose, run
+the seed with `FORCE_SEED=1`.

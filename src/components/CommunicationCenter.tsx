@@ -22,9 +22,11 @@ import {
 } from 'lucide-react';
 import { MessageInbox } from './MessageInbox';
 import { canSendMessage, canSendSchoolWideMessage } from '../utils/permissions';
+import { useMessagingAvailable } from '../lib/capabilities';
 
 export const CommunicationCenter: React.FC = () => {
   const { currentUser } = useAuth();
+  const messagingOn = useMessagingAvailable();
   const { 
     messages, 
     currentFamily, 
@@ -54,7 +56,7 @@ export const CommunicationCenter: React.FC = () => {
   const [selectedFamilyId, setSelectedFamilyId] = useState(families[0]?.id || '');
   const [selectedStudentId, setSelectedStudentId] = useState(students[0]?.id || '');
   const [selectedParentId, setSelectedParentId] = useState(parents[0]?.id || '');
-  const [channels, setChannels] = useState<MessageChannel[]>(['app', 'whatsapp']);
+  const [channels, setChannels] = useState<MessageChannel[]>(['app']);
   const [needsConfirm, setNeedsConfirm] = useState(false);
   const [confirmPoints, setConfirmPoints] = useState(5);
 
@@ -446,7 +448,7 @@ export const CommunicationCenter: React.FC = () => {
                   <span className="font-medium text-slate-800">App Notification (Saved in History)</span>
                 </label>
 
-                <label 
+                {messagingOn && (<label 
                   onClick={() => toggleChannel('whatsapp')}
                   className={`flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer transition-colors ${
                     channels.includes('whatsapp')
@@ -462,7 +464,7 @@ export const CommunicationCenter: React.FC = () => {
                   />
                   <Smartphone className="w-3.5 h-3.5 text-slate-700 shrink-0" />
                   <span>WhatsApp alert (parents who agreed to alerts)</span>
-                </label>
+                </label>)}
 
                 <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed">
                   <input type="checkbox" disabled className="rounded" />

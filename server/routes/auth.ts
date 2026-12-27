@@ -64,7 +64,7 @@ router.post('/login', (req, res) => {
 
 /** GET /api/auth/methods – which sign-in options the login screen should offer */
 router.get('/methods', (_req, res) => {
-  res.json({ phone: phoneLoginAvailable() });
+  res.json({ phone: phoneLoginAvailable(), messaging: phoneLoginAvailable() });
 });
 
 const clientIp = (req: { ip?: string }) => req.ip || 'unknown';

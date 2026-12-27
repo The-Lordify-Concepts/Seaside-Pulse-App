@@ -89,8 +89,19 @@ try{
  await post('/api/pulse/action',{action:'setContact',args:{userId:'user-admin-shaw',phone:'08055550000',whatsappConsent:false}},ta);
  calls.length=0;await post('/api/auth/phone/request',{phone:'08055550000'});await sleep(400);
  t('administrator numbers never receive sign-in codes',calls.length===0);
+ // office password reset
+ const pt0=ok.b.token;
+ const rs=await post('/api/pulse/action',{action:'resetPassword',args:{userId:acc.id}},ta);
+ const cred=rs.b.credentials?.[0];
+ t('office reset returns a one-time temporary password',rs.b.ok===true&&!!cred?.tempPassword&&cred.tempPassword.length>=12,JSON.stringify(rs.b.message));
+ t('temporary password is not stored in the clear',!fs.readFileSync(path.join(DATA,'pulse-db.json'),'utf8').includes(cred.tempPassword));
+ t('reset signs the person out everywhere',(await J('/api/pulse/bootstrap',{headers:{authorization:'Bearer '+pt0}})).s===401);
+ const em=await post('/api/auth/login',{email:'p2348031234567@phone.pulse.invalid',password:cred.tempPassword});
+ t('temporary password works and forces a new one',em.s===200&&em.b.user.mustChangePassword===true,JSON.stringify(em.b).slice(0,120));
+ t('a teacher cannot reset passwords',(await post('/api/pulse/action',{action:'resetPassword',args:{userId:acc.id}},tr)).b.ok===false);
+ t('admin cannot reset their own password this way',(await post('/api/pulse/action',{action:'resetPassword',args:{userId:'user-admin-shaw'}},ta)).b.ok===false);
+ const pt=(await post('/api/auth/login',{email:'p2348031234567@phone.pulse.invalid',password:cred.tempPassword})).b.token;
  // opt out
- const pt=ok.b.token;
  const off=await post('/api/pulse/action',{action:'setNotificationPrefs',args:{whatsapp:false}},pt);
  t('parent can turn alerts off',off.b.ok===true);
  calls.length=0;

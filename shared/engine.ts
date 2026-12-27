@@ -815,6 +815,23 @@ const setContact = (db: DbState, actor: Actor, a: { userId: string; phone?: stri
   return ok(phone ? `Phone number saved for ${user.name}.` : `Phone number removed for ${user.name}.`);
 };
 
+/**
+ * Office reset for someone who forgot their password. The old password stops working at once and the
+ * API issues a one-time temporary password (shown to the administrator once); the person must choose a new one.
+ */
+const resetPassword = (db: DbState, actor: Actor, a: { userId: string }): ActionResult => {
+  const d = requireAdmin(db, actor, 'reset a password');
+  if (d) return d;
+  const user = db.users.find((u) => u.id === a.userId);
+  if (!user) return fail('Account not found.');
+  if (user.id === actor.id) return fail('To change your own password, use Change password in your account menu.');
+  if (user.isActive === false) return fail('This account is deactivated. Reactivate it first.');
+  (user as { passwordHash?: string }).passwordHash = undefined;
+  user.mustChangePassword = true;
+  audit(db, actor, 'RESET_PASSWORD', `Reset the password for ${user.name} (${user.role}).`, {});
+  return ok(`Password reset for ${user.name}. Give them the temporary password shown next.`);
+};
+
 /** A person turns their own WhatsApp alerts on or off. */
 const setNotificationPrefs = (db: DbState, actor: Actor, a: { whatsapp: boolean }): ActionResult => {
   const user = db.users.find((u) => u.id === actor.id);
@@ -997,6 +1014,7 @@ export const ACTIONS = {
   addParent,
   linkParent,
   setContact,
+  resetPassword,
   setNotificationPrefs,
   addTeacher,
   assignTeacher,

@@ -43,6 +43,7 @@ router.post('/action', requireAuth, (req: AuthedRequest, res) => {
     if (!actor) return { status: 401 as const, body: { ok: false, message: 'User not found' } };
 
     const knownUsers = new Set(db.users.map((u) => u.id));
+    const hadPassword = new Set(db.users.filter((u) => !!u.passwordHash).map((u) => u.id));
     const before = { activities: new Set(db.activities.map((a) => a.id)), messages: new Set(db.messages.map((m) => m.id)) };
     const result = runAction(db, actor, action, req.body?.args);
     if (result.ok) queueAlerts(db, before);
@@ -50,11 +51,14 @@ router.post('/action', requireAuth, (req: AuthedRequest, res) => {
     // Accounts created by an admin get a one-time password that is shown to the admin once.
     const credentials: { name: string; email: string; tempPassword: string }[] = [];
     db.users.forEach((u) => {
-      if (!knownUsers.has(u.id) && !u.passwordHash) {
+      const isNew = !knownUsers.has(u.id);
+      const wasReset = !isNew && hadPassword.has(u.id) && !u.passwordHash;
+      if ((isNew || wasReset) && !u.passwordHash) {
         const pw = tempPassword();
         u.passwordHash = hashPassword(pw);
         u.mustChangePassword = true;
-        credentials.push({ name: u.name, email: u.email, tempPassword: pw });
+        credentials.push({ name: u.name, email: u.email.endsWith('@phone.pulse.invalid') ? (u.phone || u.email) : u.email, tempPassword: pw });
+        if (wasReset) db.sessions = db.sessions.filter((x) => x.userId !== u.id); // sign them out everywhere
       }
     });
 

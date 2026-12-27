@@ -5,6 +5,7 @@
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { hashPassword } from './lib/password.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = process.env.DATA_DIR
@@ -301,6 +302,26 @@ const auditLogs = [
     ipHash: 'a3f9c2'
   }
 ];
+
+// ---- Production hardening ---------------------------------------------------
+// The sample accounts below share one password hash that lives in a public repo.
+// On a live server none of them may sign in. The only way in is the administrator
+// password you set yourself in the ADMIN_INITIAL_PASSWORD environment variable.
+if (process.env.NODE_ENV === 'production') {
+  const loose = users as unknown as Record<string, unknown>[];
+  loose.forEach((u) => {
+    delete u.passwordHash;
+  });
+  const initial = process.env.ADMIN_INITIAL_PASSWORD || '';
+  const admin = loose.find((u) => u.id === 'user-admin-ifeanyi');
+  if (admin && initial.length >= 12) {
+    admin.passwordHash = hashPassword(initial);
+    admin.mustChangePassword = true;
+    console.log('Administrator password set from ADMIN_INITIAL_PASSWORD.');
+  } else {
+    console.warn('WARNING: ADMIN_INITIAL_PASSWORD (12+ characters) is not set, so nobody can sign in. Set it in the host environment and redeploy.');
+  }
+}
 
 const db = {
   users,

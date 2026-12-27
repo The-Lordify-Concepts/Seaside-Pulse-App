@@ -12,6 +12,8 @@ import { fileURLToPath } from 'url';
 import authRoutes from './routes/auth.js';
 import pulseRoutes from './routes/pulse.js';
 import avatarRoutes from './routes/avatars.js';
+import notificationRoutes from './routes/notifications.js';
+import { startOutboxWorker, stopOutboxWorker } from './lib/notify.js';
 import { DATA_DIR, DB_FILE, STORE_MODE, dbExists, initDb, closeDb } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -99,6 +101,7 @@ app.get('/', (_req, res) => {
 app.use('/api/auth', authRoutes);
 app.use('/api/pulse', pulseRoutes);
 app.use('/api/avatars', avatarRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 app.use((err: Error & { status?: number; type?: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (err.type === 'entity.too.large') {
@@ -112,6 +115,7 @@ app.use((err: Error & { status?: number; type?: string }, _req: express.Request,
 const server = app.listen(PORT, '0.0.0.0', () => {
   console.log(`PULSE API listening on 0.0.0.0:${PORT}`);
   console.log(`Health: /api/health`);
+  startOutboxWorker();
   console.log(STORE_MODE === 'postgres' ? 'Storage: Postgres' : `Storage: JSON file in ${DATA_DIR} (resets on free hosts; set DATABASE_URL for a persistent database)`);
   if (ALLOWED_ORIGINS.length) {
     console.log(`CORS origins: ${ALLOWED_ORIGINS.join(', ')}`);
@@ -124,6 +128,7 @@ const server = app.listen(PORT, '0.0.0.0', () => {
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
   process.on(sig, () => {
     server.close();
+    stopOutboxWorker();
     closeDb().finally(() => process.exit(0));
   });
 }

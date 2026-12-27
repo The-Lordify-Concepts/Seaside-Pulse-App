@@ -3,6 +3,8 @@ import { Link2, Plus, UserCog, Users } from 'lucide-react';
 import { usePulse, type RunResult } from '../../context/PulseContext';
 import { EmptyState } from '../ui/AppStates';
 import { EditableAvatar } from '../PhotoDialog';
+import { PhoneEditor } from './PhoneEditor';
+import { isPlaceholderEmail } from '../../../shared/engine';
 import { Btn, Card, Field, Pill, inputCls } from './ui';
 
 type Sub = 'families' | 'students' | 'parents' | 'staff' | 'accounts';
@@ -19,6 +21,8 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
   const [stuFamily, setStuFamily] = useState('');
   const [parName, setParName] = useState('');
   const [parEmail, setParEmail] = useState('');
+  const [parPhone, setParPhone] = useState('');
+  const [parConsent, setParConsent] = useState(false);
   const [parFamily, setParFamily] = useState('');
   const [parAccount, setParAccount] = useState(true);
   const [tName, setTName] = useState('');
@@ -108,10 +112,12 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
       {sub === 'parents' && (
         <>
           <Card title="Add a parent" subtitle="Tick the box to create a sign-in. You will be shown a temporary password once.">
-            <form className="grid sm:grid-cols-4 gap-3 items-end" onSubmit={async (e) => { e.preventDefault(); const r = await wrap('addParent', { name: parName, email: parEmail || undefined, familyId: parFamily, createAccount: parAccount && !!parEmail }); if (r.ok) { setParName(''); setParEmail(''); } }}>
+            <form className="grid sm:grid-cols-4 gap-3 items-end" onSubmit={async (e) => { e.preventDefault(); const r = await wrap('addParent', { name: parName, email: parEmail || undefined, phone: parPhone || undefined, whatsappConsent: parConsent, familyId: parFamily, createAccount: parAccount && (!!parEmail || !!parPhone) }); if (r.ok) { setParName(''); setParEmail(''); setParPhone(''); setParConsent(false); } }}>
               <Field label="Name"><input required value={parName} onChange={(e) => setParName(e.target.value)} className={inputCls} /></Field>
               <Field label="Email"><input type="email" value={parEmail} onChange={(e) => setParEmail(e.target.value)} className={inputCls} /></Field>
+              <Field label="Phone (WhatsApp)"><input type="tel" inputMode="tel" value={parPhone} onChange={(e) => setParPhone(e.target.value)} placeholder="0803 123 4567" className={inputCls} /></Field>
               <Field label="Family"><select required value={parFamily} onChange={(e) => setParFamily(e.target.value)} className={inputCls}><option value="">Choose…</option>{families.map((f) => <option key={f.id} value={f.id}>{f.displayTitle}</option>)}</select></Field>
+              <div className="space-y-2 sm:col-span-2"><label className="flex items-start gap-2 text-xs text-slate-700"><input type="checkbox" className="mt-0.5" checked={parConsent} onChange={(e) => setParConsent(e.target.checked)} /> <span>This parent agreed to WhatsApp alerts (for example on the registration form)</span></label></div>
               <div className="space-y-2"><label className="flex items-center gap-2 text-xs text-slate-700"><input type="checkbox" checked={parAccount} onChange={(e) => setParAccount(e.target.checked)} /> Create sign-in</label><Btn type="submit" disabled={busy || !parName.trim() || !parFamily}><Plus className="w-4 h-4" /> Add parent</Btn></div>
             </form>
           </Card>
@@ -120,7 +126,7 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
               <ul className="divide-y divide-slate-100">
                 {parents.filter((p) => match(p.name, p.email, famName(p.familyId))).map((p) => (
                   <li key={p.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                    <div className="flex items-center gap-3"><EditableAvatar name={p.name} avatarKey={`parent:${p.id}`} size="sm" role="parent" rounded="full" editable /><div><div className="font-semibold text-slate-900">{p.name}</div><div className="text-slate-500">{p.email || 'No email'}</div></div></div>
+                    <div className="flex items-center gap-3"><EditableAvatar name={p.name} avatarKey={`parent:${p.id}`} size="sm" role="parent" rounded="full" editable /><div><div className="font-semibold text-slate-900">{p.name}</div><div className="text-slate-500">{p.email || 'No email'}</div><PhoneEditor account={accounts.find((a) => a.linkedEntities?.parentId === p.id)} fallbackPhone={p.phone} /></div></div>
                     <label className="flex items-center gap-2 text-slate-600"><Link2 className="w-3.5 h-3.5" /><span className="sr-only">Linked family for {p.name}</span>
                       <select value={p.familyId} onChange={(e) => run('linkParent', { parentId: p.id, familyId: e.target.value })} className="p-1.5 rounded-md border border-slate-200 text-xs max-w-[220px]">{families.map((f) => <option key={f.id} value={f.id}>{f.displayTitle}</option>)}</select></label>
                   </li>))}
@@ -145,6 +151,7 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
                 {teachers.filter((t) => match(t.name, t.email)).map((t) => (
                   <li key={t.id} className="py-3 text-xs space-y-2">
                     <div className="font-semibold text-slate-900 flex items-center gap-3"><EditableAvatar name={t.name} avatarKey={`teacher:${t.id}`} size="sm" role="teacher" rounded="full" editable /><span>{t.name} <span className="font-normal text-slate-500">{t.email}</span></span></div>
+                    <PhoneEditor account={accounts.find((a) => a.linkedEntities?.teacherId === t.id)} />
                     <div className="flex flex-wrap gap-2">
                       {activeClasses.map((c) => {
                         const on = t.assignedClasses.includes(c.name);
@@ -164,7 +171,7 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
           {accounts.length === 0 ? <EmptyState icon={<UserCog className="w-6 h-6" />} title="No accounts" /> : (
             <div className="overflow-x-auto"><table className="w-full text-xs min-w-[520px]"><thead><tr className="text-left text-slate-500 border-b border-slate-100"><th className="py-2 pr-3 font-medium">Name</th><th className="py-2 pr-3 font-medium">Email</th><th className="py-2 pr-3 font-medium">Role</th><th className="py-2 pr-3 font-medium">Status</th><th /></tr></thead>
               <tbody>{accounts.filter((a) => match(a.name, a.email, a.role)).map((a) => (
-                <tr key={a.id} className="border-b border-slate-50"><td className="py-2 pr-3 font-medium text-slate-800">{a.name}</td><td className="py-2 pr-3 text-slate-600">{a.email}</td><td className="py-2 pr-3 capitalize">{a.role}</td><td className="py-2 pr-3">{a.isActive ? <Pill tone="green">Active</Pill> : <Pill tone="rose">Deactivated</Pill>}</td>
+                <tr key={a.id} className="border-b border-slate-50"><td className="py-2 pr-3 font-medium text-slate-800">{a.name}</td><td className="py-2 pr-3 text-slate-600">{isPlaceholderEmail(a.email) ? (a.phone || 'Phone sign-in only') : a.email}</td><td className="py-2 pr-3 capitalize">{a.role}</td><td className="py-2 pr-3">{a.isActive ? <Pill tone="green">Active</Pill> : <Pill tone="rose">Deactivated</Pill>}</td>
                   <td className="py-2 text-right"><Btn tone={a.isActive ? 'danger' : 'quiet'} className="min-h-[34px]" onClick={() => { if (!a.isActive || window.confirm(`Deactivate ${a.name}? They will be signed out immediately.`)) void run('setAccountActive', { userId: a.id, active: !a.isActive }); }}>{a.isActive ? 'Deactivate' : 'Reactivate'}</Btn></td></tr>))}</tbody></table></div>
           )}
         </Card>

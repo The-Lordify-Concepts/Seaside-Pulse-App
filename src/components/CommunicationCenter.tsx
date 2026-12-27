@@ -54,7 +54,7 @@ export const CommunicationCenter: React.FC = () => {
   const [selectedFamilyId, setSelectedFamilyId] = useState(families[0]?.id || '');
   const [selectedStudentId, setSelectedStudentId] = useState(students[0]?.id || '');
   const [selectedParentId, setSelectedParentId] = useState(parents[0]?.id || '');
-  const [channels, setChannels] = useState<MessageChannel[]>(['app']);
+  const [channels, setChannels] = useState<MessageChannel[]>(['app', 'whatsapp']);
   const [needsConfirm, setNeedsConfirm] = useState(false);
   const [confirmPoints, setConfirmPoints] = useState(5);
 
@@ -447,39 +447,27 @@ export const CommunicationCenter: React.FC = () => {
                 </label>
 
                 <label 
-                  onClick={() => toggleChannel('sms')}
+                  onClick={() => toggleChannel('whatsapp')}
                   className={`flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer transition-colors ${
-                    channels.includes('sms')
+                    channels.includes('whatsapp')
                       ? 'border-indigo-400 bg-indigo-50/60 text-indigo-900 font-semibold'
                       : 'border-slate-200 text-slate-600 hover:bg-slate-50'
                   }`}
                 >
                   <input 
                     type="checkbox" 
-                    checked={channels.includes('sms')} 
+                    checked={channels.includes('whatsapp')} 
                     onChange={() => {}} 
                     className="rounded text-indigo-600 pointer-events-none" 
                   />
                   <Smartphone className="w-3.5 h-3.5 text-slate-700 shrink-0" />
-                  <span>SMS (Urgent mobile text delivery)</span>
+                  <span>WhatsApp alert (parents who agreed to alerts)</span>
                 </label>
 
-                <label 
-                  onClick={() => toggleChannel('email')}
-                  className={`flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer transition-colors ${
-                    channels.includes('email')
-                      ? 'border-indigo-400 bg-indigo-50/60 text-indigo-900 font-semibold'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
-                  }`}
-                >
-                  <input 
-                    type="checkbox" 
-                    checked={channels.includes('email')} 
-                    onChange={() => {}} 
-                    className="rounded text-indigo-600 pointer-events-none" 
-                  />
-                  <Mail className="w-3.5 h-3.5 text-slate-700 shrink-0" />
-                  <span>Email (School digest)</span>
+                <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed">
+                  <input type="checkbox" disabled className="rounded" />
+                  <Mail className="w-3.5 h-3.5 shrink-0" />
+                  <span>Email (coming soon)</span>
                 </label>
               </div>
             </div>

@@ -3,6 +3,7 @@ import crypto from 'crypto';
 import { readDb, writeDb } from '../db.js';
 import { issueSession, requireAuth, revokeSession, type AuthedRequest } from '../middleware/auth.js';
 import { verifyPassword, isPasswordRequired } from '../lib/password.js';
+import { ipAllowed, phoneLoginAvailable, requestCode, verifyCode } from '../lib/otp.js';
 
 const router = Router();
 
@@ -59,6 +60,32 @@ router.post('/login', (req, res) => {
   const token = issueSession(user.id);
 
   res.json({ token, user: publicUser(updated) });
+});
+
+/** GET /api/auth/methods – which sign-in options the login screen should offer */
+router.get('/methods', (_req, res) => {
+  res.json({ phone: phoneLoginAvailable() });
+});
+
+const clientIp = (req: { ip?: string }) => req.ip || 'unknown';
+
+/** POST /api/auth/phone/request  { phone }  – always answers ok, whether or not the number is registered */
+router.post('/phone/request', async (req, res) => {
+  if (!phoneLoginAvailable()) { res.status(503).json({ error: 'Phone sign-in is not switched on yet.' }); return; }
+  if (!ipAllowed(clientIp(req))) { res.status(429).json({ error: 'Too many attempts. Please wait a while and try again.' }); return; }
+  const out = await requestCode(String(req.body?.phone || ''));
+  res.json({ ok: true, ...out });
+});
+
+/** POST /api/auth/phone/verify  { phone, code } */
+router.post('/phone/verify', (req, res) => {
+  if (!ipAllowed(`v:${clientIp(req)}`, 30)) { res.status(429).json({ error: 'Too many attempts. Please wait a while and try again.' }); return; }
+  const r = verifyCode(String(req.body?.phone || ''), String(req.body?.code || ''));
+  if (!r.ok) { res.status(401).json({ error: 'That code is not right or has expired. Please request a new one.' }); return; }
+  const db = readDb();
+  const user = db.users.find((u) => u.id === r.userId)!;
+  const token = issueSession(user.id);
+  res.json({ token, user: publicUser(readDb().users.find((u) => u.id === user.id) as unknown as Record<string, unknown>) });
 });
 
 /** POST /api/auth/demo  { userId } — disabled in production unless ALLOW_DEMO_LOGIN=true */

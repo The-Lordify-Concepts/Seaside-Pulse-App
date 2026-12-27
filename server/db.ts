@@ -25,6 +25,10 @@ export type DbShape = DbState & {
   sessions: { token: string; userId: string; expiresAt: string }[];
   /** Profile photo versions by key (the image bytes live in their own table / folder) */
   avatars?: Record<string, number>;
+  /** WhatsApp alerts waiting to be sent, and the recent history */
+  outbox?: import('./lib/notify.js').OutboxItem[];
+  /** Sign-in codes (stored only as keyed hashes, expire after 10 minutes) */
+  otps?: { id: string; userId: string; codeHash: string; expiresAt: string; attempts: number; createdAt: string }[];
 };
 
 function ensureDir() {

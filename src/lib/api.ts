@@ -95,6 +95,16 @@ export interface TempCredential {
   tempPassword: string;
 }
 
+export interface OutboxReport {
+  provider: 'meta' | 'console' | 'none';
+  quietNow: boolean;
+  templates: Record<string, string>;
+  counts: Record<string, number>;
+  reachableParents: number;
+  parentsWithPhone: number;
+  items: { id: string; kind: string; to: string; person: string; status: string; attempts: number; createdAt: string; sentAt?: string; error?: string; test?: boolean }[];
+}
+
 export type ActionResponse = ActionResult & { credentials?: TempCredential[]; state?: ClientState };
 
 export const api = {
@@ -115,6 +125,13 @@ export const api = {
   me: () => request<{ user: Record<string, unknown> }>('/api/auth/me'),
 
   logout: () => request<{ success: boolean }>('/api/auth/logout', { method: 'POST' }),
+
+  authMethods: () => request<{ phone: boolean }>('/api/auth/methods'),
+  phoneRequest: (phone: string) =>
+    request<{ ok: boolean; devCode?: string }>('/api/auth/phone/request', { method: 'POST', body: JSON.stringify({ phone }) }),
+  phoneVerify: (phone: string, code: string) =>
+    request<{ token: string; user: Record<string, unknown> }>('/api/auth/phone/verify', { method: 'POST', body: JSON.stringify({ phone, code }) }),
+  outbox: () => request<OutboxReport>('/api/notifications/outbox'),
 
   demoAccounts: () =>
     request<{ accounts: { id: string; name: string; email: string; role: string }[] }>('/api/auth/demo-accounts'),

@@ -32,7 +32,7 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
   onNavigateToMessages
 }) => {
   const { currentUser } = useAuth();
-  const { families, activities, awardPoints, batchAwardPoints, corrections } = usePulse();
+  const { families, activities, awardPoints, batchAwardPoints, corrections, logRecordView } = usePulse();
 
   const assignedClasses = currentUser?.linkedEntities.assignedClasses || ['5A', '5B'];
   const [selectedClass, setSelectedClass] = useState<string>('all');
@@ -282,7 +282,7 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
                       <span>{student.habitCount} logged habits</span>
                     </span>
                     <button
-                      onClick={() => onOpenRecordModal(student.id)}
+                      onClick={() => { logRecordView('student', student.id, student.name); onOpenRecordModal(student.id); }}
                       className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
                     >
                       Record custom →

@@ -27,8 +27,8 @@ interface NavbarProps {
 }
 
 export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpenRecordModal }) => {
-  const { currentUser, logout, loginAsDemoUser, users } = useAuth();
-  const { messages, currentFamily, corrections } = usePulse();
+  const { currentUser, logout, loginAsDemoUser, users, serverMode } = useAuth();
+  const { corrections, notifications } = usePulse();
   
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -46,14 +46,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
     return () => document.removeEventListener('mousedown', handleClickOutside);
   }, []);
 
-  const unreadMessagesCount = messages.filter((m) => {
-    if (m.readAt) return false;
-    if (m.targetAudience === 'all') return true;
-    if (m.recipientFamilyId === currentFamily?.id) return true;
-    return false;
-  }).length;
-
-  const pendingCorrectionsCount = corrections.filter((c) => c.status === 'pending').length;
+  // One number for the bell and the Messages tab: unread messages plus anything waiting for confirmation
+  const unreadMessagesCount = notifications.total;
 
   const role = currentUser?.role || 'parent';
   const assignedClasses = currentUser?.linkedEntities.assignedClasses || [];
@@ -79,12 +73,13 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
             label: 'Messages', 
             badge: unreadMessagesCount > 0 ? unreadMessagesCount : undefined 
           },
+          { id: 'fair-formula', label: 'How Points Work' },
           { id: 'student-profile', label: 'Profile' }
         ];
       case 'teacher':
         return [
           { id: 'my-classes', label: 'My Classes' },
-          { id: 'point-records', label: 'Class Activity' },
+          { id: 'point-records', label: 'Activity' },
           { 
             id: 'corrections', 
             label: 'Corrections', 
@@ -92,19 +87,21 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
           },
           { 
             id: 'communications', 
-            label: 'Communications', 
+            label: 'Messages', 
             badge: unreadMessagesCount > 0 ? unreadMessagesCount : undefined 
           },
-          { id: 'leaderboard', label: 'Leaderboard' }
+          { id: 'leaderboard', label: 'Leaderboard' },
+          { id: 'reports', label: 'Reports' },
+          { id: 'fair-formula', label: 'How Points Work' }
         ];
       case 'admin':
         return [
           { id: 'leaderboard', label: 'Leaderboard' },
-          { id: 'parent-portal', label: 'All Families' },
-          { id: 'point-records', label: 'Point Activity' },
+          { id: 'parent-portal', label: 'Families' },
+          { id: 'point-records', label: 'Activity' },
           { 
             id: 'communications', 
-            label: 'Communications', 
+            label: 'Messages', 
             badge: unreadMessagesCount > 0 ? unreadMessagesCount : undefined 
           },
           { 
@@ -112,25 +109,26 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
             label: 'Corrections', 
             badge: relevantCorrectionsCount > 0 ? relevantCorrectionsCount : undefined 
           },
-          { id: 'rules', label: 'Rules & Weights' },
-          { id: 'audit-logs', label: 'Audit Logs' }
+          { id: 'reports', label: 'Reports' },
+          { id: 'admin', label: 'Admin' }
         ];
       case 'parent':
       default:
         return [
           { id: 'parent-portal', label: 'Parent Portal' },
           { id: 'leaderboard', label: 'Leaderboard' },
-          { id: 'point-records', label: 'Point Activity' },
+          { id: 'point-records', label: 'Activity' },
           { 
             id: 'communications', 
-            label: 'Communications', 
+            label: 'Messages', 
             badge: unreadMessagesCount > 0 ? unreadMessagesCount : undefined 
           },
           { 
             id: 'corrections', 
             label: 'Corrections', 
             badge: relevantCorrectionsCount > 0 ? relevantCorrectionsCount : undefined 
-          }
+          },
+          { id: 'fair-formula', label: 'How Points Work' }
         ];
     }
   })();
@@ -175,7 +173,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
   };
 
   return (
-    <header className="sticky top-0 z-40 bg-white border-b border-slate-200 shadow-xs">
+    <header className="print:hidden sticky top-0 z-40 bg-white border-b border-slate-200 shadow-xs">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex items-center justify-between gap-4 sm:gap-8 h-16">
           
@@ -183,7 +181,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
           <div className="flex items-center gap-2 sm:gap-3">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              className="lg:hidden p-2 -ml-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
+              className="xl:hidden p-2 -ml-2 rounded-lg text-slate-600 hover:text-slate-900 hover:bg-slate-100 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               aria-label="Toggle navigation menu"
               aria-expanded={mobileMenuOpen}
             >
@@ -203,7 +201,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
           </div>
 
           {/* Zone 2: Desktop clean single-line text navigation links */}
-          <nav className="hidden lg:flex items-center gap-5 xl:gap-6 text-sm font-medium text-slate-600">
+          <nav className="hidden xl:flex items-center gap-5 text-sm font-medium text-slate-600">
             {navItems.map((item) => {
               const isActive = currentTab === item.id;
               return (
@@ -249,7 +247,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
               onClick={() => handleNavSelect('communications')}
               className="relative p-2 text-slate-600 hover:text-slate-900 bg-slate-50 border border-slate-200 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500"
               title="Open Messages"
-              aria-label="View messages"
+              aria-label={unreadMessagesCount > 0 ? `Messages: ${unreadMessagesCount} waiting` : 'Messages'}
             >
               <Bell className="w-4 h-4" />
               {unreadMessagesCount > 0 && (
@@ -329,7 +327,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                   </div>
 
                   {/* Admin Demo Switch Persona */}
-                  {role === 'admin' && (
+                  {role === 'admin' && !serverMode && (
                     <div className="px-3 py-2 space-y-1">
                       <div className="text-[10px] uppercase font-bold text-slate-400 px-1">
                         Admin Demo Switch Persona
@@ -339,7 +337,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                           <button
                             key={u.id}
                             onClick={() => {
-                              loginAsDemoUser(u.id);
+                              void loginAsDemoUser(u.id);
                               setUserDropdownOpen(false);
                             }}
                             className={`p-1.5 rounded-md text-left truncate transition-colors ${
@@ -390,35 +388,11 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
 
         </div>
 
-        {/* Mobile Horizontal Sub-Navigation Scrollbar for quick thumb switching */}
-        <div className="flex lg:hidden overflow-x-auto py-2 gap-2 text-xs font-medium border-t border-slate-100 scrollbar-none -mx-4 px-4 sm:mx-0 sm:px-0">
-          {navItems.map((item) => {
-            const isActive = currentTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => handleNavSelect(item.id)}
-                className={`whitespace-nowrap px-2.5 py-1.5 rounded-md transition-colors shrink-0 ${
-                  isActive
-                    ? 'bg-indigo-50 text-indigo-700 font-semibold'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-              >
-                <span>{item.label}</span>
-                {item.badge !== undefined && (
-                  <span className="ml-1.5 px-1.5 py-0.2 rounded-full text-[10px] font-mono bg-rose-100 text-rose-700 font-bold">
-                    {item.badge}
-                  </span>
-                )}
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       {/* Slide-out / Dropdown Mobile Drawer */}
       {mobileMenuOpen && (
-        <div className="lg:hidden fixed inset-x-0 top-16 bottom-0 z-50 bg-slate-900/40 backdrop-blur-xs flex flex-col">
+        <div className="xl:hidden fixed inset-x-0 top-16 bottom-14 z-50 bg-slate-900/40 backdrop-blur-xs flex flex-col">
           <div className="bg-white border-b border-slate-200 shadow-xl px-4 py-5 max-h-[85vh] overflow-y-auto space-y-4">
             
             {/* User Info inside Drawer */}
@@ -488,6 +462,49 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
           />
         </div>
       )}
+
+      {/* Thumb-friendly bottom tab bar (phones and small tablets) */}
+      <nav
+        className="print:hidden xl:hidden fixed bottom-0 inset-x-0 z-40 bg-white border-t border-slate-200 shadow-[0_-2px_8px_rgba(15,23,42,0.06)] pb-[env(safe-area-inset-bottom)]"
+        aria-label="Main navigation"
+      >
+        <ul className="flex items-stretch justify-around">
+          {navItems.slice(0, 4).map((item) => {
+            const isActive = currentTab === item.id;
+            return (
+              <li key={item.id} className="flex-1 min-w-0">
+                <button
+                  onClick={() => handleNavSelect(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`relative w-full min-h-[56px] px-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+                    isActive ? 'text-[#0040A0]' : 'text-slate-500'
+                  }`}
+                >
+                  <span className={`h-1 w-6 rounded-full ${isActive ? 'bg-[#0040A0]' : 'bg-transparent'}`} />
+                  <span className="truncate max-w-full">{item.label.replace('My ', '').replace('Parent ', '')}</span>
+                  {item.badge !== undefined && (
+                    <span className="absolute top-1.5 right-[22%] min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-bold flex items-center justify-center">
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              </li>
+            );
+          })}
+          <li className="flex-1 min-w-0">
+            <button
+              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
+              aria-expanded={mobileMenuOpen}
+              className={`w-full min-h-[56px] px-1 flex flex-col items-center justify-center gap-0.5 text-[11px] font-medium ${
+                mobileMenuOpen || navItems.slice(4).some((i) => i.id === currentTab) ? 'text-[#0040A0]' : 'text-slate-500'
+              }`}
+            >
+              <span className="h-1 w-6 rounded-full bg-transparent" />
+              <span>More</span>
+            </button>
+          </li>
+        </ul>
+      </nav>
 
       <ChangePasswordModal
         open={changePasswordOpen}

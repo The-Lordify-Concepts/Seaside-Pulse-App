@@ -1,4 +1,5 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { api } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
 import { 
   ShieldCheck, 
@@ -18,7 +19,14 @@ import seasideLogo from '../assets/brand/seaside-logo.png';
 import { ConfettiDots, AchievementBadge } from './ui/Visuals';
 
 export const LoginPage: React.FC = () => {
-  const { login, loginAsDemoUser, requestPasswordReset, users } = useAuth();
+  const { login, loginAsDemoUser, requestPasswordReset, serverMode } = useAuth();
+  const [liveDemoIds, setLiveDemoIds] = useState<string[]>([]);
+
+  // On a live server, demo sign-in only appears if the school has deliberately switched it on
+  useEffect(() => {
+    if (!serverMode) return;
+    api.demoAccounts().then((r) => setLiveDemoIds(r.accounts.map((a) => a.id))).catch(() => setLiveDemoIds([]));
+  }, [serverMode]);
   
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -28,18 +36,19 @@ export const LoginPage: React.FC = () => {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setErrorMsg(null);
     setIsSubmitting(true);
+    const res = await login(email, password);
+    if (!res.success) setErrorMsg(res.error || 'We could not sign you in. Please check your details and try again.');
+    setIsSubmitting(false);
+  };
 
-    setTimeout(() => {
-      const res = login(email, password);
-      if (!res.success) {
-        setErrorMsg(res.error || 'Authentication failed. Please verify credentials.');
-      }
-      setIsSubmitting(false);
-    }, 250);
+  const handleDemo = async (id: string) => {
+    setErrorMsg(null);
+    const res = await loginAsDemoUser(id);
+    if (!res.success) setErrorMsg(res.error || 'That demo account is not available.');
   };
 
   const handleForgotSubmit = (e: React.FormEvent) => {
@@ -86,6 +95,9 @@ export const LoginPage: React.FC = () => {
       color: 'hover:border-slate-400 hover:bg-slate-100/60'
     }
   ];
+
+  const visibleDemoAccounts = serverMode ? demoAccounts.filter((a) => liveDemoIds.includes(a.id)) : demoAccounts;
+  const showDemo = visibleDemoAccounts.length > 0;
 
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-blue-50/40 to-red-50/30 flex flex-col justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
@@ -139,7 +151,7 @@ export const LoginPage: React.FC = () => {
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="ifeanyi.chukwuedo@theseasideschool.com"
+                  placeholder="you@example.com"
                   className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0040A0] bg-white"
                 />
               </div>
@@ -184,37 +196,9 @@ export const LoginPage: React.FC = () => {
             </button>
           </form>
 
-          {/* School SSO Placeholder */}
-          <div className="relative my-4">
-            <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-slate-200" />
-            </div>
-            <div className="relative flex justify-center text-xs">
-              <span className="bg-white px-3 text-slate-400">or sign in with</span>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            <button
-              type="button"
-              onClick={() => loginAsDemoUser('user-parent-bennett')}
-              className="flex items-center justify-center gap-2 px-3 py-2 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 transition-colors"
-            >
-              <School className="w-4 h-4 text-[#0040A0]" />
-              <span>The Seaside Schools SSO</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => loginAsDemoUser('user-teacher-reed')}
-              className="flex items-center justify-center gap-2 px-3 py-2 border border-slate-200 rounded-lg text-xs font-medium text-slate-700 bg-white hover:bg-slate-50 transition-colors"
-            >
-              <ShieldCheck className="w-4 h-4 text-emerald-600" />
-              <span>Staff Identity Portal</span>
-            </button>
-          </div>
         </div>
 
-        {/* DEMO ACCOUNTS PANEL (Required for testing in AI Studio) */}
+        {showDemo && (
         <div className="bg-white p-5 sm:p-6 border border-slate-200 rounded-2xl shadow-xs space-y-3">
           <div className="flex items-center justify-between pb-2 border-b border-slate-100">
             <div>
@@ -223,7 +207,7 @@ export const LoginPage: React.FC = () => {
                 <span>Instant Demo Access</span>
               </h2>
               <p className="text-[11px] sm:text-xs text-slate-500">
-                Click any role below to sign in immediately with pre-configured account entities.
+                Sample accounts for trying PULSE. They use sample data only.
               </p>
             </div>
             <span className="text-[10px] sm:text-xs font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">
@@ -232,11 +216,11 @@ export const LoginPage: React.FC = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-            {demoAccounts.map((account) => (
+            {visibleDemoAccounts.map((account) => (
               <button
                 key={account.id}
                 type="button"
-                onClick={() => loginAsDemoUser(account.id)}
+                onClick={() => handleDemo(account.id)}
                 className={`text-left p-3 rounded-xl border border-slate-200 bg-slate-50/50 transition-all ${account.color} group`}
               >
                 <div className="flex items-center justify-between mb-1">
@@ -254,11 +238,12 @@ export const LoginPage: React.FC = () => {
             ))}
           </div>
         </div>
+        )}
 
         {/* Safe School Assurance Note */}
         <div className="text-center text-[11px] text-slate-400 space-y-1">
           <p>The Seaside Schools PULSE · Secure Student & Family Information System</p>
-          <p>Protected by end-to-end encryption · Zero public rank shaming policy</p>
+          <p>Family rankings are private to each family and the school · Zero public rank shaming policy</p>
         </div>
       </div>
 
@@ -306,7 +291,7 @@ export const LoginPage: React.FC = () => {
             ) : (
               <form onSubmit={handleForgotSubmit} className="space-y-4">
                 <p className="text-xs text-slate-600 leading-relaxed">
-                  Enter your registered school or parent email address. We'll send an authentication recovery link to verify your identity.
+                  Enter your registered school or parent email address and we will show you how to get back in.
                 </p>
 
                 <div>
@@ -335,7 +320,7 @@ export const LoginPage: React.FC = () => {
                     type="submit"
                     className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
                   >
-                    Send Reset Link
+                    Continue
                   </button>
                 </div>
               </form>

@@ -244,11 +244,13 @@ export const PodiumCard: React.FC<{
   title: string;
   subtitle: string;
   score: number;
+  /** When the school hides scores on the public list */
+  hideScore?: boolean;
   children?: React.ReactNode;
   footerLeft?: React.ReactNode;
   footerRight?: React.ReactNode;
   elevate?: boolean;
-}> = ({ rank, title, subtitle, score, children, footerLeft, footerRight, elevate }) => {
+}> = ({ rank, title, subtitle, score, hideScore, children, footerLeft, footerRight, elevate }) => {
   const frames = {
     1: {
       border: 'border-amber-300',
@@ -280,16 +282,18 @@ export const PodiumCard: React.FC<{
 
       <div className="flex items-start justify-between gap-3 mb-3 sm:mb-4">
         <RankMedal rank={rank} size="md" />
-        <div className="text-right">
-          <div className={`font-mono text-2xl sm:text-3xl font-black tabular-nums ${frames.score}`}>
-            {score}
+        {!hideScore && (
+          <div className="text-right">
+            <div className={`font-mono text-2xl sm:text-3xl font-black tabular-nums ${frames.score}`}>
+              {score}
+            </div>
+            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">points</div>
           </div>
-          <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">points</div>
-        </div>
+        )}
       </div>
 
       <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">{title}</h3>
-      <p className="text-xs text-slate-600 mt-0.5">{subtitle}</p>
+      {subtitle && <p className="text-xs text-slate-600 mt-0.5">{subtitle}</p>}
 
       {children && <div className="mt-3 sm:mt-4 pt-3 border-t border-slate-200/70 space-y-1.5 text-xs text-slate-600">{children}</div>}
 

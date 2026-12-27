@@ -30,7 +30,7 @@ export type MessagePriority = 'urgent' | 'high' | 'normal' | 'personal' | 'gener
 export type MessageChannel = 'app' | 'email' | 'sms';
 export type MessageAudienceType = 'all' | 'class' | 'year' | 'family' | 'individual' | 'student' | 'staff';
 
-export type PointStatus = 'approved' | 'under_review' | 'corrected' | 'declined';
+export type PointStatus = 'approved' | 'under_review' | 'corrected' | 'declined' | 'voided';
 export type CorrectionStatus = 'pending' | 'resolved' | 'declined';
 
 // ------------------------------------------------------------
@@ -64,6 +64,8 @@ export interface UserAccount {
   linkedEntities: LinkedEntities;
   lastLoginAt?: string;
   isActive?: boolean;
+  /** Set by the server for accounts created with a temporary password */
+  mustChangePassword?: boolean;
   avatarInitials?: string;
   title?: string;
   /** Optional profile photo URL; UI shows placeholder when missing */
@@ -91,6 +93,8 @@ export interface Parent {
   familyId: string;
   email?: string;
   relationship?: string;
+  phone?: string;
+  isActive?: boolean;
 }
 
 export interface Teacher {
@@ -101,6 +105,7 @@ export interface Teacher {
   /** Optional profile photo URL; UI shows placeholder when missing */
   photoUrl?: string | null;
   subject?: string;
+  isActive?: boolean;
 }
 
 export interface SchoolClass {
@@ -109,6 +114,7 @@ export interface SchoolClass {
   yearGroup: string;
   teacherIds: string[];
   studentIds: string[];
+  isArchived?: boolean;
 }
 
 export interface FamilyChild {
@@ -150,6 +156,24 @@ export interface PointEntry {
   timeframe?: Timeframe;
   status: PointStatus;
   correctionNote?: string;
+  termId?: string;
+  /** Anti-gaming: set when an award looks unusual and needs admin review (admin-only field) */
+  flagged?: boolean;
+  flagReasons?: string[];
+  flagReviewedBy?: string;
+  flagReviewedAt?: string;
+  /** Admin overrides always carry a reason (admin-only field) */
+  overrideHistory?: PointOverride[];
+}
+
+export interface PointOverride {
+  at: string;
+  byId: string;
+  byName: string;
+  reason: string;
+  fromPoints: number;
+  toPoints: number;
+  action: 'adjust' | 'void' | 'restore';
 }
 
 /** Alias used in some components */
@@ -191,10 +215,26 @@ export interface Message {
   pointsOnAcknowledge?: number;
   targetClassId?: string;
   recipientParentId?: string;
+  /** Set on parent replies so teachers can see them */
+  senderFamilyId?: string;
+  recipientStaffId?: string;
+  replyToId?: string;
+  /** Per-user read receipts: userId -> ISO time (a viewer only ever receives their own) */
+  readBy?: Record<string, string>;
+  /** Per-family confirmations (one family confirming never confirms for another) */
+  acknowledgements?: MessageAcknowledgement[];
   acknowledged?: boolean;
   actionRequired?: boolean;
   actionCompleted?: boolean;
   automatedType?: string;
+}
+
+export interface MessageAcknowledgement {
+  familyId: string;
+  byUserId: string;
+  byName: string;
+  at: string;
+  pointsAwarded: number;
 }
 
 export interface CorrectionRequest {
@@ -227,4 +267,32 @@ export interface AuditLogEntry {
   ipHash?: string;
   relatedFamilyId?: string;
   relatedStudentId?: string;
+}
+
+
+// ------------------------------------------------------------
+// Terms & settings (admin managed)
+// ------------------------------------------------------------
+export interface AcademicTerm {
+  id: string;
+  name: string; // e.g. "Term 1 2026"
+  startedAt: string;
+  endedAt?: string;
+  status: 'active' | 'archived';
+  carryForwardPercent?: number;
+  /** Frozen standings written when the term is archived (admin only) */
+  standings?: { familyId: string; displayTitle: string; score: number; rank: number }[];
+}
+
+export interface AppSettings {
+  /** How many families appear on the official public leaderboard */
+  publicTopCount: number;
+  showPublicLeaderboard: boolean;
+  showScoresOnPublicLeaderboard: boolean;
+  /** Child first names are OFF by default for privacy */
+  showChildFirstNamesOnPublicLeaderboard: boolean;
+  /** Awards at or above this many points are flagged for admin review */
+  flagThresholdPoints: number;
+  /** This many awards to one student by one staff member in an hour are flagged */
+  flagRapidAwardCount: number;
 }

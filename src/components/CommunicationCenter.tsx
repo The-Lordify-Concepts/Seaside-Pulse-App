@@ -20,7 +20,7 @@ import {
   Lock,
   ShieldCheck
 } from 'lucide-react';
-import { EmptyStateCard } from './ui/Visuals';
+import { MessageInbox } from './MessageInbox';
 import { canSendMessage, canSendSchoolWideMessage } from '../utils/permissions';
 
 export const CommunicationCenter: React.FC = () => {
@@ -35,7 +35,8 @@ export const CommunicationCenter: React.FC = () => {
     sendMessage, 
     markMessageRead, 
     acknowledgeMessage,
-    triggerAutomatedAlert 
+    triggerAutomatedAlert,
+    mode
   } = usePulse();
 
   const role = currentUser?.role || 'parent';
@@ -54,56 +55,8 @@ export const CommunicationCenter: React.FC = () => {
   const [selectedStudentId, setSelectedStudentId] = useState(students[0]?.id || '');
   const [selectedParentId, setSelectedParentId] = useState(parents[0]?.id || '');
   const [channels, setChannels] = useState<MessageChannel[]>(['app']);
-
-  // Role-filtered messages with strict relational checks
-  const displayedMessages = messages.filter((m) => {
-    if (role === 'student') {
-      const studentId = currentUser?.linkedEntities.studentId;
-      const studentClass = currentUser?.linkedEntities.className;
-      const studentClassId = currentUser?.linkedEntities.classId;
-      const studentYear = currentUser?.linkedEntities.yearGroup;
-      const studentFamilyId = currentUser?.linkedEntities.familyId;
-
-      const isForStudent =
-        m.targetAudience === 'all' ||
-        (m.targetAudience === 'student' && m.recipientStudentId === studentId) ||
-        (m.targetAudience === 'class' && (m.targetFilter === studentClass || m.targetClassId === studentClassId)) ||
-        (m.targetAudience === 'year' && m.targetFilter === studentYear) ||
-        (m.recipientFamilyId === studentFamilyId) ||
-        (m.relatedStudentId === studentId);
-      if (!isForStudent) return false;
-    } else if (role === 'parent') {
-      const parentId = currentUser?.linkedEntities.parentId;
-      const familyId = currentUser?.linkedEntities.familyId;
-      const childClassNames = currentFamily?.children.map((c) => c.className) || [];
-      const childClassIds = currentFamily?.children.map((c) => c.classId) || [];
-      const childYears = currentFamily?.children.map((c) => c.yearGroup) || [];
-
-      const isForFamily =
-        m.targetAudience === 'all' ||
-        m.recipientFamilyId === familyId ||
-        (m.recipientParentId && m.recipientParentId === parentId) ||
-        (m.targetAudience === 'family' && m.recipientFamilyId === familyId) ||
-        (m.targetAudience === 'class' && (childClassNames.includes(m.targetFilter || '') || childClassIds.includes(m.targetClassId || ''))) ||
-        (m.targetAudience === 'year' && childYears.includes(m.targetFilter || ''));
-      if (!isForFamily) return false;
-    } else if (role === 'teacher') {
-      const teacherId = currentUser?.linkedEntities.teacherId || currentUser?.id;
-      const isForTeacher =
-        m.targetAudience === 'all' ||
-        m.senderId === teacherId ||
-        (m.targetAudience === 'class' && (assignedClasses.includes(m.targetFilter || '') || assignedClasses.includes(m.targetClassId || ''))) ||
-        (m.targetAudience === 'year' && m.targetFilter === 'Year 5');
-      if (!isForTeacher) return false;
-    }
-    // Admin has access to all messages
-
-    if (filterPriority !== 'all' && m.priority !== filterPriority) {
-      return false;
-    }
-
-    return true;
-  });
+  const [needsConfirm, setNeedsConfirm] = useState(false);
+  const [confirmPoints, setConfirmPoints] = useState(5);
 
   const toggleChannel = (ch: MessageChannel) => {
     if (ch === 'app') return; // App notification is mandatory
@@ -148,11 +101,14 @@ export const CommunicationCenter: React.FC = () => {
       body: newBody.trim(),
       priority: newPriority,
       channels,
-      actionRequired: newPriority === 'important' || newPriority === 'critical'
+      actionRequired: needsConfirm,
+      requiresAcknowledgement: needsConfirm,
+      pointsOnAcknowledge: needsConfirm ? confirmPoints : 0
     });
 
     setNewTitle('');
     setNewBody('');
+    setNeedsConfirm(false);
     setShowCompose(false);
   };
 
@@ -196,15 +152,15 @@ export const CommunicationCenter: React.FC = () => {
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
           <div>
             <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-indigo-600">
-              <span>Parent Communication Hub</span>
+              <span>Communication centre</span>
               <span aria-hidden="true">·</span>
-              <span>Direct Multichannel Messaging</span>
+              <span>Your inbox</span>
             </div>
             <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-slate-900 mt-1">
-              Announcements & Direct Updates
+              Messages from the school
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-2xl leading-relaxed">
-              Delivering urgent closures, important notices, routine newsletters, and personal child updates with transparent delivery tracking.
+              School-wide news, class notes and personal updates. Anything that needs your confirmation is marked clearly.
             </p>
           </div>
 
@@ -255,7 +211,7 @@ export const CommunicationCenter: React.FC = () => {
       </div>
 
       {/* AUTOMATED TRIGGERS SIMULATOR (Administrative Testing Console) */}
-      {role === 'admin' && (
+      {role === 'admin' && mode === 'demo' && (
         <div className="bg-slate-900 text-white rounded-xl p-4 sm:p-6 border border-slate-800 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-slate-800">
             <div className="flex items-center gap-3">
@@ -557,6 +513,31 @@ export const CommunicationCenter: React.FC = () => {
               />
             </div>
 
+            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4 space-y-2">
+              <label className="flex items-start gap-2.5 text-xs text-slate-800 cursor-pointer">
+                <input type="checkbox" checked={needsConfirm} onChange={(e) => setNeedsConfirm(e.target.checked)} className="mt-0.5 rounded text-indigo-600" />
+                <span>
+                  <span className="font-semibold">Ask parents to confirm</span>
+                  <span className="block text-slate-500">Each family sees a Confirm button. Confirming is recorded and earns the family participation points.</span>
+                </span>
+              </label>
+              {needsConfirm && (
+                <div className="flex items-center gap-2 pl-6 text-xs text-slate-700">
+                  <label htmlFor="confirm-points" className="font-medium">Points for confirming</label>
+                  <input
+                    id="confirm-points"
+                    type="number"
+                    min={0}
+                    max={10}
+                    value={confirmPoints}
+                    onChange={(e) => setConfirmPoints(Math.max(0, Math.min(10, Number(e.target.value) || 0)))}
+                    className="w-16 p-1.5 rounded-md border border-slate-200 text-center"
+                  />
+                  <span className="text-slate-500">(0 to 10)</span>
+                </div>
+              )}
+            </div>
+
             <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2">
               <button
                 type="button"
@@ -576,131 +557,30 @@ export const CommunicationCenter: React.FC = () => {
         </div>
       )}
 
-      {/* MESSAGES LISTING */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div>
-            <h2 className="text-sm sm:text-base font-bold text-slate-900">
-              Message History & Inbound Dispatch
-            </h2>
-            <p className="text-xs text-slate-500 font-mono">
-              {displayedMessages.length} Messages in feed
-            </p>
-          </div>
-
-          {/* Filter by Priority */}
-          <div className="flex items-center gap-2 self-start sm:self-auto w-full sm:w-auto">
-            <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
-            <select
-              value={filterPriority}
-              onChange={(e) => setFilterPriority(e.target.value)}
-              className="text-xs p-1.5 rounded-lg border border-slate-200 bg-white text-slate-700 w-full sm:w-auto"
-            >
-              <option value="all">All Priorities</option>
-              <option value="critical">Critical</option>
-              <option value="important">Important</option>
-              <option value="general">General</option>
-              <option value="personal">Personal</option>
-            </select>
-          </div>
+      {/* MESSAGES: the server already limits this to what the signed-in person may see */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div>
+          <h2 className="text-sm sm:text-base font-bold text-slate-900">Message history</h2>
+          <p className="text-xs text-slate-500">Everything sent to you, kept in one place.</p>
         </div>
-
-        <div className="divide-y divide-slate-100 border-t border-slate-100">
-          {displayedMessages.length === 0 ? (
-            <div className="py-8 px-4">
-              <EmptyStateCard
-                variant="messages"
-                title="No messages yet"
-                description="When the school sends announcements, praise notes, or action items, they will appear here. Try clearing filters if you expected something."
-              />
-            </div>
-          ) : (
-            displayedMessages.map((msg) => (
-              <div 
-                key={msg.id} 
-                className={`py-4 sm:py-5 space-y-2.5 sm:space-y-3 transition-colors ${
-                  !msg.readAt && (msg.recipientFamilyId === currentFamily?.id || msg.targetAudience === 'all')
-                    ? 'bg-indigo-50/20 -mx-4 px-4 sm:mx-0 sm:px-0'
-                    : ''
-                }`}
-                onClick={() => markMessageRead(msg.id)}
-              >
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-                  <div className="flex flex-wrap items-center gap-2">
-                    {getPriorityBadge(msg.priority)}
-                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-slate-500">
-                      <span>{msg.sender}</span>
-                      <span aria-hidden="true">·</span>
-                      <span>{new Date(msg.sentAt).toLocaleDateString()} {new Date(msg.sentAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
-                      {msg.targetAudience !== 'all' && (
-                        <>
-                          <span aria-hidden="true">·</span>
-                          <span className="text-indigo-600 font-medium">
-                            {msg.recipientName || msg.targetFilter || 'Targeted'}
-                          </span>
-                        </>
-                      )}
-                    </div>
-                  </div>
-
-                  {/* Channel Icons */}
-                  <div className="flex items-center gap-2 text-xs text-slate-400 self-start sm:self-auto">
-                    {msg.channels.includes('app') && (
-                      <span title="In-App Notification" className="p-1 rounded bg-slate-100 text-slate-600">
-                        <Bell className="w-3.5 h-3.5" />
-                      </span>
-                    )}
-                    {msg.channels.includes('sms') && (
-                      <span title="SMS text delivery" className="p-1 rounded bg-emerald-50 text-emerald-700">
-                        <Smartphone className="w-3.5 h-3.5" />
-                      </span>
-                    )}
-                    {msg.channels.includes('email') && (
-                      <span title="Email delivery" className="p-1 rounded bg-blue-50 text-blue-700">
-                        <Mail className="w-3.5 h-3.5" />
-                      </span>
-                    )}
-                  </div>
-                </div>
-
-                <div className="space-y-1">
-                  <h3 className="text-xs sm:text-sm font-bold text-slate-900">{msg.title}</h3>
-                  <p className="text-xs text-slate-700 leading-relaxed">{msg.body}</p>
-                </div>
-
-                {/* Parent acknowledgment & point reward button */}
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1 text-xs">
-                  <div className="flex flex-wrap items-center gap-2 text-slate-500">
-                    {msg.readAt && (
-                      <span className="flex items-center gap-1 text-emerald-600">
-                        <CheckCircle className="w-3.5 h-3.5" />
-                        <span>Read</span>
-                      </span>
-                    )}
-                    {msg.acknowledged && (
-                      <span className="text-indigo-600 font-medium">
-                        · Acknowledged (+5 points recorded)
-                      </span>
-                    )}
-                  </div>
-
-                  {(!msg.acknowledged && (msg.targetAudience === 'all' || msg.recipientFamilyId === currentFamily?.id)) && (
-                    <button
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        acknowledgeMessage(msg.id);
-                      }}
-                      className="px-3 py-1.5 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 border border-indigo-200 rounded-md font-semibold text-xs transition-colors self-start sm:self-auto whitespace-nowrap"
-                    >
-                      Acknowledge & Confirm (+5 pts)
-                    </button>
-                  )}
-                </div>
-              </div>
-            ))
-          )}
+        <div className="flex items-center gap-2 w-full sm:w-auto">
+          <Filter className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+          <label className="sr-only" htmlFor="priority-filter">Filter by priority</label>
+          <select
+            id="priority-filter"
+            value={filterPriority}
+            onChange={(e) => setFilterPriority(e.target.value)}
+            className="text-xs p-2 rounded-lg border border-slate-200 bg-white text-slate-700 w-full sm:w-auto"
+          >
+            <option value="all">All priorities</option>
+            <option value="critical">Urgent</option>
+            <option value="important">Important</option>
+            <option value="general">General</option>
+            <option value="personal">Personal</option>
+          </select>
         </div>
       </div>
+      <MessageInbox priorityFilter={filterPriority} />
     </div>
   );
 };

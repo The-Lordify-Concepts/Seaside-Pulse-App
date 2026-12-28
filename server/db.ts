@@ -28,6 +28,8 @@ export type DbShape = DbState & {
   /** WhatsApp alerts waiting to be sent, and the recent history */
   outbox?: import('./lib/notify.js').OutboxItem[];
   /** Sign-in codes (stored only as keyed hashes, expire after 10 minutes) */
+  /** Fingerprints of admin recovery passwords already applied (see lib/adminRecovery) */
+  adminResets?: Record<string, string>;
   otps?: { id: string; userId: string; codeHash: string; expiresAt: string; attempts: number; createdAt: string }[];
 };
 

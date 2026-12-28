@@ -99,3 +99,10 @@ Supabase setup (free):
 On first start with an empty database, the API seeds it (the administrator password comes from
 `ADMIN_INITIAL_PASSWORD`). Later starts never overwrite existing data. To start over on purpose, run
 the seed with `FORCE_SEED=1`.
+
+## Lost the administrator password
+
+1. On Render, open the API service, then Environment, and add `ADMIN_RESET_PASSWORD` (12+ characters). Optional: `ADMIN_RESET_EMAIL` to pick an admin.
+2. Save. Render restarts the service. The log shows `ADMIN RECOVERY: password reset for ...`.
+3. Sign in with that password, then choose a new one when asked.
+4. Delete `ADMIN_RESET_PASSWORD`. It only applies once, so leaving it does no harm, but it should not stay on the server.

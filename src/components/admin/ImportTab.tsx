@@ -183,9 +183,9 @@ export const ImportTab: React.FC<{ onCredentials?: (r: RunResult) => void }> = (
                 {parsed.rows.length > 6 && <p className="text-slate-500">…and {parsed.rows.length - 6} more.</p>}
                 {(familyNotes.joins.length > 0 || familyNotes.big.length > 0) && (
                   <div className="p-3 rounded-lg bg-amber-50 border border-amber-200 text-amber-900 space-y-1">
-                    <p className="font-semibold">Check these families before importing</p>
-                    <p>Families are named after the surname, so two unrelated families with the same surname would be joined, and each parent would then see the other family’s children. If that applies, add a Family column to separate them (for example “The Okoro Family (Lagos)”).</p>
-                    {familyNotes.joins.length > 0 && <p><strong>Join a family that already exists:</strong> {familyNotes.joins.slice(0, 6).join('; ')}{familyNotes.joins.length > 6 ? ` and ${familyNotes.joins.length - 6} more` : ''}</p>}
+                    <p className="font-semibold">Families to watch</p>
+                    <p>Families are named after the surname, so two unrelated families with the same surname can end up together. After the import you will check each such family (People, Families, Review families) before any parent is linked to it. To keep two families apart from the start, add a Family column, for example “The Okoro Family (Lagos)”.</p>
+                    {familyNotes.joins.length > 0 && <p><strong>Already exist and may already have parents signed in. Rows for these are skipped unless the Family column names the family exactly:</strong> {familyNotes.joins.slice(0, 6).join('; ')}{familyNotes.joins.length > 6 ? ` and ${familyNotes.joins.length - 6} more` : ''}</p>}
                     {familyNotes.big.length > 0 && <p><strong>Four or more children in one family:</strong> {familyNotes.big.slice(0, 6).join('; ')}{familyNotes.big.length > 6 ? ` and ${familyNotes.big.length - 6} more` : ''}</p>}
                   </div>
                 )}

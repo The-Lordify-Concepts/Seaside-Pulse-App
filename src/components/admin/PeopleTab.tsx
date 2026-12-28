@@ -4,6 +4,7 @@ import { usePulse, type RunResult } from '../../context/PulseContext';
 import { EmptyState } from '../ui/AppStates';
 import { EditableAvatar } from '../PhotoDialog';
 import { PhoneEditor } from './PhoneEditor';
+import { FamilyReview } from './FamilyReview';
 import { useMessagingAvailable } from '../../lib/capabilities';
 import { isPlaceholderEmail } from '../../../shared/engine';
 import { Btn, Card, Field, Pill, inputCls } from './ui';
@@ -53,6 +54,7 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
 
       {sub === 'families' && (
         <>
+          <FamilyReview />
           <Card title="Add a family">
             <form className="grid sm:grid-cols-3 gap-3 items-end" onSubmit={async (e) => { e.preventDefault(); const r = await wrap('addFamily', { displayTitle: famTitle, parentNames: famParents }); if (r.ok) { setFamTitle(''); setFamParents(''); } }}>
               <Field label="Family name"><input required value={famTitle} onChange={(e) => setFamTitle(e.target.value)} placeholder="The Okoro Family" className={inputCls} /></Field>

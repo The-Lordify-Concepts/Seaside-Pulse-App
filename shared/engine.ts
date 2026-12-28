@@ -657,6 +657,11 @@ const logView = (db: DbState, actor: Actor, a: { kind: 'family' | 'student'; id:
 const requireAdmin = (db: DbState, actor: Actor, what: string): ActionResult | null =>
   isAdmin(actor) ? null : denied(db, actor, `Unauthorized attempt by ${actor.name} (${actor.role}) to ${what}.`, 'Only School Administrators can do this.');
 
+const hasParentLogin = (db: DbState, familyId: string) => db.users.some((u) => u.role === 'parent' && u.isActive !== false && u.linkedEntities?.familyId === familyId);
+
+/** A family named after a surname with two or more children has to be checked by the office before parents are linked to it. */
+export const needsFamilyReview = (f: Family) => !!f.autoFromSurname && !f.reviewed && f.children.length >= 2;
+
 const syncParentUsers = (db: DbState, familyId: string) => {
   const fam = db.families.find((f) => f.id === familyId);
   if (!fam) return;
@@ -1011,12 +1016,16 @@ const importStudents = (db: DbState, actor: Actor, a: { rows: ImportRow[]; creat
       db.classes.push(cls);
     }
     if (!cls) return void errors.push(`Row ${line}: class “${r.className}” does not exist (create it first).`);
-    const famName = String(r.family || '').trim() || familyTitleFromSurname(r.surname);
+    const explicitFamily = String(r.family || '').trim();
+    const famName = explicitFamily || familyTitleFromSurname(r.surname);
     if (!famName) return void errors.push(`Row ${line}: the surname (or family) is missing.`);
     if (db.students.some((s) => s.name.toLowerCase() === name.toLowerCase() && s.className === cls.name)) return void errors.push(`Row ${line}: ${name} is already in ${cls.name}.`);
     let fam = db.families.find((f) => f.displayTitle.toLowerCase() === famName.toLowerCase());
+    // A surname alone must never attach a child to a family whose parents can already sign in: they would
+    // see a child who may belong to a different family with the same surname.
+    if (fam && !explicitFamily && hasParentLogin(db, fam.id)) return void errors.push(`Row ${line}: ${fam.displayTitle} already has parents signed in, so ${name} was not added to it automatically. If ${name} is their child, put exactly “${fam.displayTitle}” in the Family column. If not, use a different family name, for example “${fam.displayTitle} (${name.split(' ')[0]})”.`);
     if (!fam) {
-      fam = { id: uid('fam'), displayTitle: famName, parentNames: '', children: [], weeklyScore: 0, monthlyScore: 0, termlyScore: 0, categoryScores: emptyCategoryScores() };
+      fam = { id: uid('fam'), displayTitle: famName, parentNames: '', children: [], weeklyScore: 0, monthlyScore: 0, termlyScore: 0, categoryScores: emptyCategoryScores(), ...(explicitFamily ? { reviewed: true } : { autoFromSurname: true, reviewed: false }) };
       db.families.push(fam);
     }
     const student: Student = { id: uid('stu'), name, familyId: fam.id, className: cls.name, classId: cls.id, yearGroup: String(r.yearGroup || '').trim() || cls.yearGroup, isActive: true };
@@ -1063,6 +1072,7 @@ const importParents = (db: DbState, actor: Actor, a: { rows: ParentImportRow[]; 
       fam = db.families.find((f) => f.id === hits[0].familyId);
     } else return void errors.push(`Row ${line}: give the Family, the Surname or the Child.`);
     if (!fam) return void errors.push(`Row ${line}: the family could not be found.`);
+    if (needsFamilyReview(fam)) return void errors.push(`Row ${line}: ${fam.displayTitle} has ${fam.children.length} children named after a surname and has not been checked yet. Open People, Families, Review families, then import ${name} again.`);
     if (db.parents.some((p) => p.familyId === fam!.id && p.name.toLowerCase() === name.toLowerCase())) return void errors.push(`Row ${line}: ${name} is already linked to ${fam.displayTitle}.`);
     const rawPhone = String(r.phone || '').trim();
     const phone = rawPhone ? normalizePhone(rawPhone) : null;
@@ -1131,6 +1141,75 @@ const resetUsername = (db: DbState, actor: Actor, a: { userId: string }): Action
   return ok(`${user.name}’s username is now ${user.username}.`, { username: user.username });
 };
 
+const confirmFamily = (db: DbState, actor: Actor, a: { familyId?: string; all?: boolean }): ActionResult<{ confirmed: number }> => {
+  const d = requireAdmin(db, actor, 'confirm a family');
+  if (d) return d as ActionResult<{ confirmed: number }>;
+  const list = a.all ? db.families.filter(needsFamilyReview) : db.families.filter((f) => f.id === a.familyId);
+  if (!list.length) return fail(a.all ? 'No families are waiting for review.' : 'Family not found.') as ActionResult<{ confirmed: number }>;
+  list.forEach((f) => (f.reviewed = true));
+  audit(db, actor, 'CONFIRM_FAMILY', a.all ? `Confirmed ${list.length} families as correct.` : `Confirmed that ${list[0].displayTitle} is one family.`);
+  return ok(a.all ? `${list.length} families confirmed.` : `${list[0].displayTitle} confirmed.`, { confirmed: list.length });
+};
+
+/** Moves a child into another family (existing, or a new one). Only before the child has any points history. */
+const moveStudent = (db: DbState, actor: Actor, a: { studentId: string; familyId?: string; newFamilyTitle?: string }): ActionResult => {
+  const d = requireAdmin(db, actor, 'move a student to another family');
+  if (d) return d;
+  const s = db.students.find((x) => x.id === a.studentId);
+  if (!s) return fail('Student not found.');
+  if (db.activities.some((x) => x.studentId === s.id)) return fail(`${s.name} already has points recorded with their current family, so they cannot be moved. Ask for help to correct this.`);
+  const from = db.families.find((f) => f.id === s.familyId);
+  let to = a.familyId ? db.families.find((f) => f.id === a.familyId) : undefined;
+  if (!to) {
+    const title = String(a.newFamilyTitle || '').trim();
+    if (!title) return fail('Choose a family, or give the new family a name.');
+    to = db.families.find((f) => f.displayTitle.toLowerCase() === title.toLowerCase());
+    if (!to) {
+      to = { id: uid('fam'), displayTitle: title, parentNames: '', children: [], weeklyScore: 0, monthlyScore: 0, termlyScore: 0, categoryScores: emptyCategoryScores(), reviewed: true };
+      db.families.push(to);
+    }
+  }
+  if (from && to.id === from.id) return fail(`${s.name} is already in ${to.displayTitle}.`);
+  if (from) from.children = from.children.filter((c) => c.id !== s.id);
+  s.familyId = to.id;
+  to.children.push(toChild(s));
+  db.users.forEach((u) => { if (u.role === 'student' && u.linkedEntities?.studentId === s.id) u.linkedEntities = { ...u.linkedEntities, familyId: to!.id }; });
+  if (from) syncParentUsers(db, from.id);
+  syncParentUsers(db, to.id);
+  audit(db, actor, 'MOVE_STUDENT', `Moved ${s.name} from ${from?.displayTitle || 'no family'} to ${to.displayTitle}.`, { familyId: to.id, studentId: s.id });
+  return ok(`${s.name} is now in ${to.displayTitle}.`);
+};
+
+const SAMPLE_ADMIN_IDS = ['user-admin-shaw'];
+
+/** Removes the sample school and anything imported so far: everyone except the real administrators.
+ *  Classes that were set up for the real school (they have a section) are kept, emptied. */
+const clearSampleData = (db: DbState, actor: Actor, a: { confirm?: string }): ActionResult => {
+  const d = requireAdmin(db, actor, 'clear the school data');
+  if (d) return d;
+  if (String(a.confirm || '').trim().toUpperCase() !== 'CLEAR') return fail('Type CLEAR to confirm.');
+  const keepUsers = db.users.filter((u) => u.role === 'admin' && !(SAMPLE_ADMIN_IDS.includes(u.id) && u.id !== actor.id));
+  if (!keepUsers.some((u) => u.id === actor.id)) return fail('Your own account could not be found.');
+  const counts = { families: db.families.length, students: db.students.length, parents: db.parents.length, teachers: db.teachers.length, accounts: db.users.length - keepUsers.length };
+  db.users = keepUsers;
+  db.families = [];
+  db.students = [];
+  db.parents = [];
+  db.teachers = [];
+  db.activities = [];
+  db.messages = [];
+  db.corrections = [];
+  db.classes = db.classes.filter((c) => !!c.section).map((c) => ({ ...c, teacherIds: [], studentIds: [] }));
+  const dbx = db as DbState & { sessions?: { userId: string }[]; avatars?: Record<string, number>; outbox?: unknown[]; otps?: unknown[] };
+  const keepIds = new Set(keepUsers.map((u) => u.id));
+  if (dbx.sessions) dbx.sessions = dbx.sessions.filter((x) => keepIds.has(x.userId));
+  dbx.avatars = Object.fromEntries(Object.entries(dbx.avatars || {}).filter(([k]) => k.startsWith('admin:') && keepIds.has(k.slice(6))));
+  dbx.outbox = [];
+  dbx.otps = [];
+  audit(db, actor, 'CLEAR_SCHOOL_DATA', `Cleared the school data: ${counts.families} families, ${counts.students} students, ${counts.parents} parents, ${counts.teachers} teachers and ${counts.accounts} accounts removed. Administrators kept.`);
+  return ok(`All sample data removed (${counts.students} students, ${counts.parents} parents, ${counts.teachers} teachers). Administrators were kept.`);
+};
+
 // ------------------------------------------------------------
 // Demo notices (admin console)
 // ------------------------------------------------------------
@@ -1185,6 +1264,9 @@ export const ACTIONS = {
   setAccountActive,
   createClass,
   setupSchoolClasses,
+  confirmFamily,
+  moveStudent,
+  clearSampleData,
   archiveClass,
   importStudents,
   importParents,

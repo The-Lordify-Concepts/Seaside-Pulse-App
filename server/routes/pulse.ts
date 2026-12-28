@@ -5,6 +5,7 @@ import { readDb, withDb } from '../db.js';
 import { hashPassword } from '../lib/password.js';
 import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
 import { queueAlerts } from '../lib/notify.js';
+import { deleteAvatar } from '../avatarStore.js';
 
 const router = Router();
 
@@ -44,9 +45,14 @@ router.post('/action', requireAuth, (req: AuthedRequest, res) => {
 
     const knownUsers = new Set(db.users.map((u) => u.id));
     const hadPassword = new Set(db.users.filter((u) => !!u.passwordHash).map((u) => u.id));
+    const avatarKeysBefore = Object.keys((db as { avatars?: Record<string, number> }).avatars || {});
     const before = { activities: new Set(db.activities.map((a) => a.id)), messages: new Set(db.messages.map((m) => m.id)) };
     const result = runAction(db, actor, action, req.body?.args);
     if (result.ok) queueAlerts(db, before);
+    if (result.ok && action === 'clearSampleData') {
+      const kept = new Set(Object.keys((db as { avatars?: Record<string, number> }).avatars || {}));
+      void Promise.all(avatarKeysBefore.filter((k) => !kept.has(k)).map((k) => deleteAvatar(k).catch(() => undefined)));
+    }
 
     // Accounts created by an admin get a one-time password that is shown to the admin once.
     const credentials: { name: string; role: string; username: string; email: string; detail: string; tempPassword: string }[] = [];

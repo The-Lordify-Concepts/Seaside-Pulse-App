@@ -94,6 +94,16 @@ try {
   t('the old password no longer works', (await login('ada.okoro', sc[0].tempPassword)).s === 401);
   const clash = await act(ta, 'importStudents', { createAccounts: true, rows: [{ name: 'Ada Okoro', className: '5B', family: 'Another Family' }] });
   t('a second Ada Okoro gets a different username', clash.b.credentials?.[0]?.username === 'ada.okoro2', JSON.stringify(clash.b.credentials));
+  const ns = await act(ta, 'importStudents', { createAccounts: false, rows: [
+    { firstName: 'Ife', surname: 'Bello', section: 'Secondary School', className: 'Year 7', arm: 'Beta' },
+    { firstName: 'Sade', otherNames: 'Ruth', surname: 'BELLO', className: 'Grade 2' },
+    { firstName: 'Femi', surname: 'Bello', className: 'Year 8' }
+  ] });
+  t('Seaside-format rows import; a missing arm is reported', ns.b.data.added === 2 && ns.b.data.errors.length === 1 && /arm/.test(ns.b.data.errors[0]), JSON.stringify(ns.b.data));
+  const stt = ns.b.state;
+  t('classes were created with their section', stt.classes.some((c) => c.name === 'Year 7 Beta' && c.section === 'Secondary School') && stt.classes.some((c) => c.name === 'Grade 2'));
+  const bello = stt.families.filter((f) => f.displayTitle === 'The Bello Family');
+  t('brother and sister share one family named after the surname', bello.length === 1 && bello[0].children.length === 2, JSON.stringify(bello.map((f) => f.children.map((c) => c.name))));
 } finally {
   try { process.kill(-srv.pid); } catch {}
   console.log(`\n${pass} passed, ${fail} failed`);

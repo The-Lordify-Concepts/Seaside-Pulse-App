@@ -118,8 +118,12 @@ export interface Teacher {
 
 export interface SchoolClass {
   id: string;
-  name: string; // e.g. "5A"
+  name: string; // e.g. "Year 7 Alpha", "Grade 3"
   yearGroup: string;
+  /** Nursery Section, Grade School or Secondary School */
+  section?: string;
+  /** Alpha / Beta for Years 7-12 */
+  arm?: string;
   teacherIds: string[];
   studentIds: string[];
   isArchived?: boolean;

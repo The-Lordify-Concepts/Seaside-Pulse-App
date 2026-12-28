@@ -61,7 +61,7 @@ export const parseSchoolClass = (rawClass: unknown, rawArm?: unknown, rawSection
   let arm = squash(rawArm);
   const hint = sectionFromText(rawSection);
   if (!arm) {
-    const m = cls.match(/^(.*?)[\s-]*(alpha|beta)$/i); // "Year 7 Alpha" or "Year 7Alpha" in one cell
+    const m = cls.match(/^(.*?)[\s-]*(alpha|beta)$/i) || cls.match(/^(.*?\d)[\s-]+([ab])$/i); // "Year 7 Alpha", "Year 7Alpha" or "Yr 8 B" in one cell
     if (m && m[1]) { cls = m[1].trim(); arm = m[2]; }
   }
   const hit = baseFromText(cls, hint);

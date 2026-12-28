@@ -148,6 +148,10 @@ export interface Family {
   categoryScores: Record<CategoryId, number>;
   privateRank?: number;
   previousTermScore?: number;
+  /** Named automatically after a surname during a CSV import (unrelated families can share a surname) */
+  autoFromSurname?: boolean;
+  /** The office has checked that every child in this family really belongs together */
+  reviewed?: boolean;
 }
 
 export interface PointEntry {

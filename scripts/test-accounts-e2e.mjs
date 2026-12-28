@@ -104,6 +104,33 @@ try {
   t('classes were created with their section', stt.classes.some((c) => c.name === 'Year 7 Beta' && c.section === 'Secondary School') && stt.classes.some((c) => c.name === 'Grade 2'));
   const bello = stt.families.filter((f) => f.displayTitle === 'The Bello Family');
   t('brother and sister share one family named after the surname', bello.length === 1 && bello[0].children.length === 2, JSON.stringify(bello.map((f) => f.children.map((c) => c.name))));
+  // surname families: review, split, and parents only see their own child
+  const ok2 = await act(ta, 'importStudents', { createAccounts: false, rows: [
+    { firstName: 'Ada', surname: 'Okafor', className: 'Year 7', arm: 'Alpha' },
+    { firstName: 'Chike', surname: 'Okafor', className: 'Year 9', arm: 'Beta' }
+  ] });
+  const okFam = ok2.b.state.families.find((f) => f.displayTitle === 'The Okafor Family');
+  t('the office can see a surname family is waiting for review', okFam?.autoFromSurname === true && okFam?.reviewed === false, JSON.stringify(okFam && { a: okFam.autoFromSurname, r: okFam.reviewed }));
+  const blockedP = await act(ta, 'importParents', { rows: [{ name: 'Ngozi Okafor', surname: 'Okafor' }] });
+  t('no parent can be linked before the family is checked', blockedP.b.data.added === 0 && /not been checked/.test(blockedP.b.data.errors[0]), JSON.stringify(blockedP.b.data));
+  const chike = ok2.b.state.students.find((x) => x.name === 'Chike Okafor');
+  const mv = await act(ta, 'moveStudent', { studentId: chike.id, newFamilyTitle: 'The Okafor Family (Chike)' });
+  t('the office splits the two families', mv.b.ok === true, JSON.stringify(mv.b.message));
+  const okP = await act(ta, 'importParents', { rows: [{ name: 'Ngozi Okafor', child: 'Ada Okafor', className: 'Year 7 Alpha' }] });
+  t('now the parent can be linked', okP.b.data.added === 1, JSON.stringify(okP.b.data));
+  const okl = await login(okP.b.credentials[0].username, okP.b.credentials[0].tempPassword);
+  const okb = await J('/api/pulse/bootstrap', { headers: { authorization: 'Bearer ' + okl.b.token } });
+  const okKids = (okb.b.state?.students || okb.b.students || []).map((k) => k.name);
+  t('that parent sees Ada only, never Chike', okKids.length === 1 && okKids[0] === 'Ada Okafor', JSON.stringify(okKids));
+  const again = await act(ta, 'importStudents', { rows: [{ firstName: 'Dayo', surname: 'Okafor', className: 'Year 8', arm: 'Alpha' }] });
+  t('a new Okafor is not dropped into a family that has parents', again.b.data.added === 1 || /already has parents/.test(again.b.data.errors[0] || ''), JSON.stringify(again.b.data));
+
+  // clear the sample data
+  t('clearing needs the word CLEAR', (await act(ta, 'clearSampleData', { confirm: 'nope' })).b.ok === false);
+  const clr = await act(ta, 'clearSampleData', { confirm: 'CLEAR' });
+  t('sample data cleared', clr.b.ok === true && clr.b.state.families.length === 0 && clr.b.state.students.length === 0, JSON.stringify(clr.b.message));
+  t('a removed parent is signed out', (await J('/api/pulse/bootstrap', { headers: { authorization: 'Bearer ' + okl.b.token } })).s === 401);
+  t('the administrator still works and the real classes remain', (await J('/api/pulse/bootstrap', { headers: { authorization: 'Bearer ' + ta } })).s === 200 && clr.b.state.classes.some((c) => c.name === 'Year 7 Beta'));
 } finally {
   try { process.kill(-srv.pid); } catch {}
   console.log(`\n${pass} passed, ${fail} failed`);

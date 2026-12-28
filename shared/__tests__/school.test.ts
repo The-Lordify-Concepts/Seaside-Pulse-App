@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { allClassNames, familyTitleFromSurname, fullName, parseSchoolClass } from '../school';
-import { runAction } from '../engine';
-import { ADMIN, as, makeDb } from './fixture';
+import { buildClientState, needsFamilyReview as needsReview, runAction } from '../engine';
+import { ADMIN, REED, as, makeDb } from './fixture';
 
 const ok = (x: ReturnType<typeof parseSchoolClass>) => (x && !('error' in x) ? x.name : x);
 
@@ -65,5 +65,92 @@ describe('importing students by name parts', () => {
     const first = runAction(db, as(db, ADMIN), 'setupSchoolClasses', {});
     expect((first.data as { created: number }).created).toBe(21);
     expect((runAction(db, as(db, ADMIN), 'setupSchoolClasses', {}).data as { created: number }).created).toBe(0);
+  });
+});
+
+describe('family safety', () => {
+  const importOkoros = (db: ReturnType<typeof makeDb>) =>
+    runAction(db, as(db, ADMIN), 'importStudents', { rows: [
+      { firstName: 'Ada', surname: 'Okoro', className: 'Year 7', arm: 'Alpha' },
+      { firstName: 'Bayo', surname: 'Okoro', className: 'Grade 3' }
+    ] });
+
+  it('will not link parents to a surname family until the office confirms it', () => {
+    const db = makeDb();
+    importOkoros(db);
+    const fam = db.families.find((f) => f.displayTitle === 'The Okoro Family')!;
+    expect(fam).toMatchObject({ autoFromSurname: true, reviewed: false });
+    const blocked = runAction(db, as(db, ADMIN), 'importParents', { rows: [{ name: 'Ngozi Okoro', surname: 'Okoro' }] });
+    expect((blocked.data as { added: number; errors: string[] }).added).toBe(0);
+    expect((blocked.data as { errors: string[] }).errors[0]).toMatch(/not been checked/);
+    expect(runAction(db, as(db, ADMIN), 'confirmFamily', { familyId: fam.id }).ok).toBe(true);
+    expect((runAction(db, as(db, ADMIN), 'importParents', { rows: [{ name: 'Ngozi Okoro', surname: 'Okoro' }] }).data as { added: number }).added).toBe(1);
+  });
+
+  it('can split two unrelated families that share a surname, and the parent then sees only their own child', () => {
+    const db = makeDb();
+    importOkoros(db);
+    const bayo = db.students.find((s) => s.name === 'Bayo Okoro')!;
+    expect(runAction(db, as(db, ADMIN), 'moveStudent', { studentId: bayo.id, newFamilyTitle: 'The Okoro Family (Bayo)' }).ok).toBe(true);
+    expect(db.families.filter((f) => /Okoro/.test(f.displayTitle))).toHaveLength(2);
+    expect(db.families.some(needsReview)).toBe(false); // each now has one child
+    runAction(db, as(db, ADMIN), 'importParents', { rows: [{ name: 'Ngozi Okoro', child: 'Ada Okoro', className: 'Year 7 Alpha' }] });
+    const parent = db.users.find((u) => u.name === 'Ngozi Okoro')!;
+    const state = buildClientState(db, as(db, parent.id));
+    expect(state.students.map((s) => s.name)).toEqual(['Ada Okoro']);
+    expect(state.families.flatMap((f) => f.children.map((c) => c.name))).not.toContain('Bayo Okoro');
+  });
+
+  it('never adds a child to a family that already has parents signed in, from a surname alone', () => {
+    const db = makeDb();
+    runAction(db, as(db, ADMIN), 'importStudents', { rows: [{ firstName: 'Ada', surname: 'Okafor', className: 'Year 7', arm: 'Alpha' }] });
+    runAction(db, as(db, ADMIN), 'importParents', { rows: [{ name: 'Ngozi Okafor', surname: 'Okafor' }] });
+    const r = runAction(db, as(db, ADMIN), 'importStudents', { rows: [{ firstName: 'Chike', surname: 'Okafor', className: 'Year 9', arm: 'Beta' }] });
+    expect((r.data as { added: number; errors: string[] }).added).toBe(0);
+    expect((r.data as { errors: string[] }).errors[0]).toMatch(/already has parents signed in/);
+    const explicit = runAction(db, as(db, ADMIN), 'importStudents', { rows: [{ firstName: 'Chike', surname: 'Okafor', className: 'Year 9', arm: 'Beta', family: 'The Okafor Family' }] });
+    expect((explicit.data as { added: number }).added).toBe(1);
+  });
+
+  it('will not move a child who already has points', () => {
+    const db = makeDb();
+    const r = runAction(db, as(db, ADMIN), 'moveStudent', { studentId: 'stu-leo', newFamilyTitle: 'Somewhere Else' });
+    expect(r.ok).toBe(false);
+  });
+
+  it('only an administrator can confirm or move', () => {
+    const db = makeDb();
+    importOkoros(db);
+    const fam = db.families.find((f) => f.displayTitle === 'The Okoro Family')!;
+    expect(runAction(db, as(db, REED), 'confirmFamily', { familyId: fam.id }).ok).toBe(false);
+    expect(runAction(db, as(db, REED), 'moveStudent', { studentId: fam.children[0].id, newFamilyTitle: 'X' }).ok).toBe(false);
+  });
+});
+
+describe('clearing the sample data', () => {
+  it('needs the word CLEAR and an administrator', () => {
+    const db = makeDb();
+    expect(runAction(db, as(db, ADMIN), 'clearSampleData', {}).ok).toBe(false);
+    expect(runAction(db, as(db, REED), 'clearSampleData', { confirm: 'CLEAR' }).ok).toBe(false);
+    expect(db.students.length).toBeGreaterThan(0);
+  });
+  it('removes everyone except administrators and keeps the real classes', () => {
+    const db = makeDb();
+    runAction(db, as(db, ADMIN), 'setupSchoolClasses', {});
+    db.users.push({ id: 'user-admin-real', name: 'Real Admin', email: 'real@x.org', role: 'admin', linkedEntities: {}, isActive: true } as never);
+    const r = runAction(db, as(db, 'user-admin-real'), 'clearSampleData', { confirm: 'clear' });
+    expect(r.ok).toBe(true);
+    expect(db.users.every((u) => u.role === 'admin')).toBe(true);
+    expect(db.users.map((u) => u.id).sort()).toEqual(['user-admin-ifeanyi', 'user-admin-real']);
+    expect([db.families, db.students, db.parents, db.teachers, db.activities, db.messages, db.corrections].every((x) => x.length === 0)).toBe(true);
+    expect(db.classes).toHaveLength(21);
+    expect(db.classes.every((c) => c.studentIds.length === 0 && c.section)).toBe(true);
+    expect(db.auditLogs[0].action).toBe('CLEAR_SCHOOL_DATA');
+  });
+  it('an administrator can still clear when the sample admin is the one signed in', () => {
+    const db = makeDb();
+    expect(runAction(db, as(db, ADMIN), 'clearSampleData', { confirm: 'CLEAR' }).ok).toBe(true);
+    expect(db.users.every((u) => u.role === 'admin')).toBe(true);
+    expect(db.users.some((u) => u.id === ADMIN)).toBe(true);
   });
 });

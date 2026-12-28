@@ -115,3 +115,9 @@ the seed with `FORCE_SEED=1`.
 - Admin, People, Accounts has Reset password and Reset username for each person.
 - Imports are sent in batches of 50 rows, because every password is hashed on its own.
 - `npm run test:accounts` checks all of this end to end.
+
+## Family safety and clearing sample data
+
+- Families named after a surname need a check before parents are linked (People, Families, Review families). Confirm them, or move a child into a different family.
+- A surname alone never adds a child to a family that already has parents signed in. Use the Family column to say it on purpose.
+- Settings, Clear sample data removes everything except administrators (type CLEAR). Do this once, before the real import.

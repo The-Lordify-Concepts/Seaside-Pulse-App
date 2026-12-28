@@ -13,6 +13,7 @@ import authRoutes from './routes/auth.js';
 import pulseRoutes from './routes/pulse.js';
 import avatarRoutes from './routes/avatars.js';
 import notificationRoutes from './routes/notifications.js';
+import { applyAdminRecovery } from './lib/adminRecovery.js';
 import { startOutboxWorker, stopOutboxWorker } from './lib/notify.js';
 import { DATA_DIR, DB_FILE, STORE_MODE, dbExists, initDb, closeDb } from './db.js';
 
@@ -46,6 +47,14 @@ async function ensureSeeded() {
 }
 
 await ensureSeeded();
+
+{
+  const r = applyAdminRecovery();
+  if (r.status === 'applied') console.log(`ADMIN RECOVERY: password reset for ${r.email}. Sign in with ADMIN_RESET_PASSWORD, choose a new password, then delete that variable.`);
+  else if (r.status === 'too-short') console.warn('ADMIN RECOVERY skipped: ADMIN_RESET_PASSWORD must be at least 12 characters.');
+  else if (r.status === 'no-admin') console.warn('ADMIN RECOVERY skipped: no active administrator matched (check ADMIN_RESET_EMAIL).');
+  else if (r.status === 'already-applied') console.log('ADMIN RECOVERY: already applied for this value. You can delete ADMIN_RESET_PASSWORD now.');
+}
 
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));

@@ -18,11 +18,12 @@ import {
 } from 'lucide-react';
 import seasideLogo from '../assets/brand/seaside-logo-full.png';
 import { ChangePasswordModal } from './ChangePasswordModal';
+import { ChangeUsernameModal } from './ChangeUsernameModal';
 import { PersonAvatar } from './ui/Visuals';
 import { PhotoDialog } from './PhotoDialog';
 import { avatarKeyForUser } from '../../shared/avatars';
 import { isPlaceholderEmail } from '../../shared/engine';
-import { Camera, MessageCircle } from 'lucide-react';
+import { AtSign, Camera, MessageCircle } from 'lucide-react';
 
 interface NavbarProps {
   currentTab: string;
@@ -37,6 +38,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
+  const [changeUsernameOpen, setChangeUsernameOpen] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
   const myPhotoKey = avatarKeyForUser(currentUser as never);
   const dropdownRef = useRef<HTMLDivElement>(null);
@@ -374,6 +376,17 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                       <KeyRound className="w-3.5 h-3.5 text-[#0040A0]" />
                       <span>Change password</span>
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUserDropdownOpen(false);
+                        setChangeUsernameOpen(true);
+                      }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-slate-700 hover:bg-slate-50 rounded-lg font-medium transition-colors"
+                    >
+                      <AtSign className="w-3.5 h-3.5 text-[#0040A0]" />
+                      <span>Change username</span>
+                    </button>
                     {currentUser?.phone && role !== 'admin' && role !== 'student' && (
                       <label className="w-full flex items-center justify-between gap-3 px-3 py-2 text-slate-700 rounded-lg font-medium cursor-pointer hover:bg-slate-50">
                         <span className="flex items-center gap-2"><MessageCircle className="w-3.5 h-3.5 text-emerald-600" /> WhatsApp alerts</span>
@@ -473,6 +486,17 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                 <span>Change password</span>
               </button>
               <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setChangeUsernameOpen(true);
+                }}
+                className="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-lg text-[#0040A0] bg-blue-50 hover:bg-blue-100 font-semibold text-xs transition-colors"
+              >
+                <AtSign className="w-4 h-4" />
+                <span>Change username</span>
+              </button>
+              <button
                 onClick={() => {
                   setMobileMenuOpen(false);
                   logout();
@@ -542,6 +566,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
         open={changePasswordOpen}
         onClose={() => setChangePasswordOpen(false)}
       />
+      <ChangeUsernameModal open={changeUsernameOpen} onClose={() => setChangeUsernameOpen(false)} />
     </header>
   );
 };

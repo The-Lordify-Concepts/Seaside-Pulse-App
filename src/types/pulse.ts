@@ -60,6 +60,8 @@ export interface UserAccount {
   id: string;
   name: string;
   email: string;
+  /** Sign-in name, made from the person's name (e.g. ada.okoro); they can change it */
+  username?: string;
   role: UserRole;
   linkedEntities: LinkedEntities;
   lastLoginAt?: string;

@@ -91,7 +91,11 @@ export type BootstrapPayload = ClientState;
 
 export interface TempCredential {
   name: string;
+  role?: string;
+  username?: string;
   email: string;
+  /** Class, family or classes taught, to help the office hand slips to the right person */
+  detail?: string;
   tempPassword: string;
 }
 

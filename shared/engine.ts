@@ -91,6 +91,7 @@ export const migrateDb = (db: Partial<DbState> & Record<string, unknown>): DbSta
   } else if (!d.terms.some((t) => t.status === 'active')) {
     // all archived is a valid state (admin archived on purpose) – leave as is
   }
+  d.users.forEach((u) => { if (!u.username) u.username = makeUsername(d, u.name, u.id); });
   d.families.forEach((f) => {
     f.children ||= [];
     f.categoryScores = { ...emptyCategoryScores(), ...(f.categoryScores || {}) };
@@ -746,11 +747,32 @@ const updateFamily = (db: DbState, actor: Actor, a: { id: string; displayTitle?:
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 /** Accounts for people without email get a placeholder address that can never receive mail. */
-export const isPlaceholderEmail = (e: string | undefined) => !!e && e.endsWith('@phone.pulse.invalid');
+export const isPlaceholderEmail = (e: string | undefined) => !!e && (e.endsWith('@phone.pulse.invalid') || e.endsWith('@users.pulse.invalid'));
+
+/** Usernames: 3-30 characters, lower-case letters, digits, dot, dash, underscore. Never contain @. */
+export const USERNAME_RE = /^[a-z0-9][a-z0-9._-]{2,29}$/;
+
+const plain = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+/** first.last from a name, with a number added when someone already has it. */
+export const makeUsername = (db: { users: UserAccount[] }, name: string, ignoreUserId?: string): string => {
+  const parts = plain(name).split(' ').filter(Boolean);
+  let base = parts.length > 1 ? `${parts[0]}.${parts[parts.length - 1]}` : parts[0] || 'user';
+  base = base.slice(0, 24);
+  if (base.length < 3) base = `${base}user`.slice(0, 8);
+  const taken = new Set(db.users.filter((u) => u.id !== ignoreUserId).map((u) => (u.username || '').toLowerCase()));
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) {
+    const c = `${base}${n}`;
+    if (!taken.has(c)) return c;
+  }
+};
 
 const createUser = (db: DbState, u: Omit<UserAccount, 'id'>): UserAccount | string => {
   let email = u.email.trim().toLowerCase();
+  const username = makeUsername(db, u.name);
   if (!email && u.phone) email = `p${u.phone.replace(/\D/g, '')}@phone.pulse.invalid`;
+  if (!email) email = `${username}@users.pulse.invalid`;
   if (!EMAIL_RE.test(email)) return 'Please enter a valid email address.';
   if (u.phone && db.users.some((x) => x.isActive !== false && x.phone === u.phone)) return 'That phone number is already used by another account.';
   if (db.users.some((x) => x.email.toLowerCase() === email)) return 'An account with this email already exists.';
@@ -758,6 +780,7 @@ const createUser = (db: DbState, u: Omit<UserAccount, 'id'>): UserAccount | stri
     ...u,
     id: uid(`user-${u.role}`),
     email,
+    username,
     isActive: true,
     mustChangePassword: true,
     avatarInitials: u.name.trim().split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
@@ -936,14 +959,20 @@ export interface ImportRow {
   family: string;
 }
 
-const importStudents = (db: DbState, actor: Actor, a: { rows: ImportRow[] }): ActionResult<{ added: number; errors: string[] }> => {
+/** Passwords are hashed one at a time, so an import is sent in small batches. */
+export const IMPORT_BATCH = 50;
+const IMPORT_MAX = 100;
+const rowLine = (a: { offset?: number }, i: number) => (Number(a.offset) || 0) + i + 2;
+
+const importStudents = (db: DbState, actor: Actor, a: { rows: ImportRow[]; createAccounts?: boolean; offset?: number }): ActionResult<{ added: number; errors: string[] }> => {
   const d = requireAdmin(db, actor, 'import students');
   if (d) return { ...d, data: { added: 0, errors: [d.message] } };
-  const rows = (a.rows || []).slice(0, 2000);
+  if ((a.rows || []).length > IMPORT_MAX) return { ...fail(`Send at most ${IMPORT_MAX} rows at a time.`), data: { added: 0, errors: [`Send at most ${IMPORT_MAX} rows at a time.`] } };
+  const rows = a.rows || [];
   const errors: string[] = [];
   let added = 0;
   rows.forEach((r, i) => {
-    const line = i + 2;
+    const line = rowLine(a, i);
     const name = String(r.name || '').trim();
     const cls = db.classes.find((c) => c.name.toLowerCase() === String(r.className || '').trim().toLowerCase() && !c.isArchived);
     if (!name) return void errors.push(`Row ${line}: name is missing.`);
@@ -960,11 +989,111 @@ const importStudents = (db: DbState, actor: Actor, a: { rows: ImportRow[] }): Ac
     db.students.push(student);
     fam.children.push(toChild(student));
     cls.studentIds.push(student.id);
+    if (a.createAccounts) {
+      const u = createUser(db, { name, email: '', role: 'student', linkedEntities: { studentId: student.id, familyId: fam.id, className: cls.name, classId: cls.id, yearGroup: student.yearGroup } });
+      if (typeof u === 'string') errors.push(`Row ${line}: ${name} was added but no login was made (${u})`);
+    }
     syncParentUsers(db, fam.id);
     added++;
   });
   if (added) audit(db, actor, 'IMPORT_STUDENTS', `Imported ${added} student${added === 1 ? '' : 's'} from CSV (${errors.length} row${errors.length === 1 ? '' : 's'} skipped).`);
   return ok(added ? `${added} student${added === 1 ? '' : 's'} imported.` : 'No students were imported.', { added, errors }, added ? 'success' : 'warning');
+};
+
+
+export interface ParentImportRow { name: string; email?: string; phone?: string; family?: string; child?: string; className?: string }
+export interface TeacherImportRow { name: string; email?: string; classes?: string }
+
+const importParents = (db: DbState, actor: Actor, a: { rows: ParentImportRow[]; offset?: number }): ActionResult<{ added: number; errors: string[] }> => {
+  const d = requireAdmin(db, actor, 'import parents');
+  if (d) return { ...d, data: { added: 0, errors: [d.message] } };
+  if ((a.rows || []).length > IMPORT_MAX) return { ...fail(`Send at most ${IMPORT_MAX} rows at a time.`), data: { added: 0, errors: [`Send at most ${IMPORT_MAX} rows at a time.`] } };
+  const errors: string[] = [];
+  let added = 0;
+  (a.rows || []).forEach((r, i) => {
+    const line = rowLine(a, i);
+    const name = String(r.name || '').trim();
+    if (!name) return void errors.push(`Row ${line}: name is missing.`);
+    const famName = String(r.family || '').trim();
+    const childName = String(r.child || '').trim();
+    let fam: Family | undefined;
+    if (famName) {
+      fam = db.families.find((f) => f.displayTitle.toLowerCase() === famName.toLowerCase());
+      if (!fam) return void errors.push(`Row ${line}: family “${famName}” was not found. Import the students first.`);
+    } else if (childName) {
+      const cn = String(r.className || '').trim().toLowerCase();
+      const hits = db.students.filter((s) => s.isActive !== false && s.name.toLowerCase() === childName.toLowerCase() && (!cn || s.className.toLowerCase() === cn));
+      if (hits.length === 0) return void errors.push(`Row ${line}: no student called “${childName}” was found. Import the students first.`);
+      if (hits.length > 1) return void errors.push(`Row ${line}: more than one student is called “${childName}”. Add the Class column or use the Family column.`);
+      fam = db.families.find((f) => f.id === hits[0].familyId);
+    } else return void errors.push(`Row ${line}: give either the Family or the Child.`);
+    if (!fam) return void errors.push(`Row ${line}: the family could not be found.`);
+    if (db.parents.some((p) => p.familyId === fam!.id && p.name.toLowerCase() === name.toLowerCase())) return void errors.push(`Row ${line}: ${name} is already linked to ${fam.displayTitle}.`);
+    const rawPhone = String(r.phone || '').trim();
+    const phone = rawPhone ? normalizePhone(rawPhone) : null;
+    if (rawPhone && !phone) return void errors.push(`Row ${line}: the phone number “${rawPhone}” does not look right.`);
+    const email = String(r.email || '').trim();
+    const parent: Parent = { id: uid('par'), name, familyId: fam.id, email: email || undefined, phone: phone || undefined, isActive: true };
+    const u = createUser(db, { name, email, role: 'parent', linkedEntities: { familyId: fam.id, parentId: parent.id, children: fam.children }, ...(phone ? { phone } : {}) });
+    if (typeof u === 'string') return void errors.push(`Row ${line}: ${name} could not be added (${u})`);
+    db.parents.push(parent);
+    added++;
+  });
+  if (added) audit(db, actor, 'IMPORT_PARENTS', `Imported ${added} parent${added === 1 ? '' : 's'} from CSV (${errors.length} row${errors.length === 1 ? '' : 's'} skipped).`);
+  return ok(added ? `${added} parent${added === 1 ? '' : 's'} imported.` : 'No parents were imported.', { added, errors }, added ? 'success' : 'warning');
+};
+
+const importTeachers = (db: DbState, actor: Actor, a: { rows: TeacherImportRow[]; offset?: number }): ActionResult<{ added: number; errors: string[] }> => {
+  const d = requireAdmin(db, actor, 'import teachers');
+  if (d) return { ...d, data: { added: 0, errors: [d.message] } };
+  if ((a.rows || []).length > IMPORT_MAX) return { ...fail(`Send at most ${IMPORT_MAX} rows at a time.`), data: { added: 0, errors: [`Send at most ${IMPORT_MAX} rows at a time.`] } };
+  const errors: string[] = [];
+  let added = 0;
+  (a.rows || []).forEach((r, i) => {
+    const line = rowLine(a, i);
+    const name = String(r.name || '').trim();
+    if (!name) return void errors.push(`Row ${line}: name is missing.`);
+    const email = String(r.email || '').trim();
+    if (db.teachers.some((t) => t.isActive !== false && ((email && (t.email || '').toLowerCase() === email.toLowerCase()) || t.name.toLowerCase() === name.toLowerCase()))) return void errors.push(`Row ${line}: ${name} is already a teacher.`);
+    const wanted = String(r.classes || '').split(/[;|,\/]+/).map((x) => x.trim()).filter(Boolean);
+    const classNames: string[] = [];
+    wanted.forEach((w) => {
+      const c = db.classes.find((k) => k.name.toLowerCase() === w.toLowerCase() && !k.isArchived);
+      if (c) classNames.push(c.name);
+      else errors.push(`Row ${line}: class “${w}” does not exist, so ${name} was not given it.`);
+    });
+    const teacher: Teacher = { id: uid('teach'), name, email, assignedClasses: [], isActive: true };
+    const u = createUser(db, { name, email, role: 'teacher', linkedEntities: { teacherId: teacher.id, assignedClasses: classNames } });
+    if (typeof u === 'string') return void errors.push(`Row ${line}: ${name} could not be added (${u})`);
+    db.teachers.push(teacher);
+    setTeacherClasses(db, teacher.id, classNames);
+    added++;
+  });
+  if (added) audit(db, actor, 'IMPORT_TEACHERS', `Imported ${added} teacher${added === 1 ? '' : 's'} from CSV (${errors.length} note${errors.length === 1 ? '' : 's'}).`);
+  return ok(added ? `${added} teacher${added === 1 ? '' : 's'} imported.` : 'No teachers were imported.', { added, errors }, added ? 'success' : 'warning');
+};
+
+/** Anyone can change their own username. */
+const setUsername = (db: DbState, actor: Actor, a: { username: string }): ActionResult => {
+  const user = db.users.find((u) => u.id === actor.id);
+  if (!user) return fail('Account not found.');
+  const username = String(a.username || '').trim().toLowerCase();
+  if (!USERNAME_RE.test(username)) return fail('A username needs 3 to 30 characters: letters, numbers, dot, dash or underscore, starting with a letter or number.');
+  if (db.users.some((u) => u.id !== user.id && (u.username || '').toLowerCase() === username)) return fail('That username is already taken. Please try another.');
+  user.username = username;
+  audit(db, actor, 'CHANGE_USERNAME', `${user.name} changed their username.`);
+  return ok('Your username has been changed.', { username });
+};
+
+/** Office puts a person back to a fresh, automatic username. */
+const resetUsername = (db: DbState, actor: Actor, a: { userId: string }): ActionResult => {
+  const d = requireAdmin(db, actor, 'reset a username');
+  if (d) return d;
+  const user = db.users.find((u) => u.id === a.userId);
+  if (!user) return fail('Account not found.');
+  user.username = makeUsername(db, user.name, user.id);
+  audit(db, actor, 'RESET_USERNAME', `Reset the username for ${user.name} (${user.role}).`);
+  return ok(`${user.name}’s username is now ${user.username}.`, { username: user.username });
 };
 
 // ------------------------------------------------------------
@@ -1022,6 +1151,10 @@ export const ACTIONS = {
   createClass,
   archiveClass,
   importStudents,
+  importParents,
+  importTeachers,
+  setUsername,
+  resetUsername,
   triggerAlert
 } as const;
 
@@ -1108,7 +1241,7 @@ export interface ClientState {
   leaderboards: Record<string, LeaderboardResult>;
   notifications: ReturnType<typeof notificationCounts>;
   /** Admin only */
-  accounts?: { id: string; name: string; email: string; role: string; isActive: boolean; linkedEntities: UserAccount['linkedEntities']; phone?: string; phoneVerified?: boolean; whatsappOptIn?: boolean; whatsappOptInSource?: string }[];
+  accounts?: { id: string; name: string; email: string; username?: string; role: string; isActive: boolean; linkedEntities: UserAccount['linkedEntities']; phone?: string; phoneVerified?: boolean; whatsappOptIn?: boolean; whatsappOptInSource?: string }[];
 }
 
 /** Builds the full payload for one viewer. Nothing outside it ever reaches that viewer's browser. */
@@ -1161,7 +1294,7 @@ export const buildClientState = (db: DbState, user: Actor & Partial<UserAccount>
     notifications: notificationCounts(db.messages, user, ctx)
   };
   if (user.role === 'admin') {
-    state.accounts = db.users.map((u) => ({ id: u.id, name: u.name, email: u.email, role: u.role, isActive: u.isActive !== false, linkedEntities: u.linkedEntities, phone: u.phone, phoneVerified: !!u.phoneVerifiedAt, whatsappOptIn: u.whatsappOptIn, whatsappOptInSource: u.whatsappOptInSource }));
+    state.accounts = db.users.map((u) => ({ id: u.id, name: u.name, email: u.email, username: u.username, role: u.role, isActive: u.isActive !== false, linkedEntities: u.linkedEntities, phone: u.phone, phoneVerified: !!u.phoneVerifiedAt, whatsappOptIn: u.whatsappOptIn, whatsappOptInSource: u.whatsappOptInSource }));
   }
   return state;
 };

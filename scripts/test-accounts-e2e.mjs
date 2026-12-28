@@ -1,0 +1,101 @@
+/**
+ * End-to-end check of CSV import, automatic usernames/passwords and username changes.
+ * Run:  npm run test:accounts   (starts its own API on port 3091; touches no real data)
+ */
+import os from 'os';
+import path from 'path';
+import fs from 'fs';
+import { spawn } from 'child_process';
+const DATA = path.join(os.tmpdir(), 'pulse-accounts-e2e');
+const env = { ...process.env, PORT: '3091', DATA_DIR: DATA, NODE_ENV: 'development' };
+delete env.DATABASE_URL;
+fs.rmSync(DATA, { recursive: true, force: true });
+const srv = spawn('npx', ['tsx', 'server/index.ts'], { cwd: process.cwd(), env, stdio: 'ignore', detached: true });
+await new Promise((r) => setTimeout(r, 9000));
+const B = 'http://localhost:3091';
+let pass = 0, fail = 0;
+const t = (name, cond, extra = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : '  ' + extra)); cond ? pass++ : fail++; };
+const J = async (p, o = {}) => { const r = await fetch(B + p, o); let b = null; try { b = await r.json(); } catch {} return { s: r.status, b }; };
+const post = (p, body, tok) => J(p, { method: 'POST', headers: { 'content-type': 'application/json', ...(tok ? { authorization: 'Bearer ' + tok } : {}) }, body: JSON.stringify(body) });
+const act = (tok, action, args) => post('/api/pulse/action', { action, args }, tok);
+try {
+  const ta = (await post('/api/auth/demo', { userId: 'user-admin-shaw' })).b.token;
+
+  // students
+  const st = await act(ta, 'importStudents', { createAccounts: true, rows: [
+    { name: 'Ada Okoro', className: '5A', family: 'The Okoro Family' },
+    { name: 'Tobi Okoro', className: '5A', family: 'The Okoro Family' },
+    { name: 'Chidi Eze', className: 'ZZ', family: 'The Eze Family' },
+    { name: 'Ada Okoro', className: '5A', family: 'The Okoro Family' }
+  ] });
+  t('students imported, bad class and duplicate reported', st.b.data.added === 2 && st.b.data.errors.length === 2, JSON.stringify(st.b.data));
+  const sc = st.b.credentials || [];
+  t('each student got a username and a one-time password', sc.length === 2 && sc.every((c) => c.username && c.tempPassword.length >= 12 && c.role === 'student'), JSON.stringify(sc));
+  t('usernames are made from the name', sc[0].username === 'ada.okoro' && sc[1].username === 'tobi.okoro', sc.map((c) => c.username).join());
+
+  // parents: by family, by child, bad family
+  const pr = await act(ta, 'importParents', { rows: [
+    { name: 'Ngozi Okoro', family: 'The Okoro Family', email: 'ngozi.okoro@example.com', phone: '0803 123 4567' },
+    { name: 'Emeka Okoro', child: 'Ada Okoro', className: '5A' },
+    { name: 'Nobody', family: 'The Missing Family' },
+    { name: 'Bad Phone', family: 'The Okoro Family', phone: '123' },
+    { name: 'Ngozi Okoro', family: 'The Okoro Family' }
+  ] });
+  t('parents linked by family and by child; 3 problems reported', pr.b.data.added === 2 && pr.b.data.errors.length === 3, JSON.stringify(pr.b.data));
+  const pc = pr.b.credentials || [];
+  t('parents got sign-ins, even without an email', pc.length === 2 && pc.every((c) => c.username && c.detail === 'The Okoro Family'), JSON.stringify(pc));
+
+  // teachers
+  const te = await act(ta, 'importTeachers', { rows: [
+    { name: 'Funke Adeyemi', classes: '5A; ZZ' },
+    { name: 'Bayo Lawal', email: 'bayo@example.com' }
+  ] });
+  t('teachers imported; unknown class reported', te.b.data.added === 2 && te.b.data.errors.length === 1, JSON.stringify(te.b.data));
+  const tc = te.b.credentials || [];
+
+  // limits and permissions
+  t('more than 100 rows at once is refused', (await act(ta, 'importStudents', { rows: new Array(101).fill({ name: 'X', className: '5A', family: 'F' }) })).b.ok === false);
+  const tReed = (await post('/api/auth/demo', { userId: 'user-teacher-reed' })).b.token;
+  t('a teacher cannot import', (await act(tReed, 'importParents', { rows: [{ name: 'A B', family: 'The Okoro Family' }] })).b.ok === false);
+  t('passwords are not stored in the clear', !fs.readFileSync(path.join(DATA, 'pulse-db.json'), 'utf8').includes(sc[0].tempPassword));
+
+  // sign in with the generated details
+  const login = (who, pw) => post('/api/auth/login', { identifier: who, password: pw });
+  const ln = await login('ada.okoro', sc[0].tempPassword);
+  t('student signs in with username and temporary password and must change it', ln.s === 200 && ln.b.user.mustChangePassword === true, JSON.stringify(ln.b).slice(0, 150));
+  t('username is not case sensitive', (await login('ADA.Okoro', sc[0].tempPassword)).s === 200);
+  t('wrong password refused', (await login('ada.okoro', 'not-the-password')).s === 401);
+  const pn = pc.find((c) => c.name === 'Ngozi Okoro');
+  const pl = await login('ngozi.okoro@example.com', pn.tempPassword);
+  t('email still works for people who have one', pl.s === 200);
+  const boot = await J('/api/pulse/bootstrap', { headers: { authorization: 'Bearer ' + pl.b.token } });
+  const kids = boot.b.state?.students || boot.b.students || [];
+  t('the parent sees only their own children', Array.isArray(kids) && kids.length === 2 && kids.every((k) => /Okoro/.test(k.name)), JSON.stringify(kids.map((k) => k.name)));
+  const tl = await login(tc.find((c) => c.name === 'Funke Adeyemi').username, tc.find((c) => c.name === 'Funke Adeyemi').tempPassword);
+  const tboot = await J('/api/pulse/bootstrap', { headers: { authorization: 'Bearer ' + tl.b.token } });
+  const tkids = (tboot.b.state?.students || tboot.b.students || []).map((k) => k.name);
+  t('the teacher sees students of their class only', tkids.includes('Ada Okoro') && !tkids.some((n) => /Sophie/.test(n)), JSON.stringify(tkids));
+
+  // change own username
+  const tokA = ln.b.token;
+  t('a bad username is refused', (await act(tokA, 'setUsername', { username: 'a b' })).b.ok === false);
+  t('a taken username is refused', (await act(tokA, 'setUsername', { username: 'tobi.okoro' })).b.ok === false);
+  t('student changes their own username', (await act(tokA, 'setUsername', { username: 'ada_star' })).b.ok === true);
+  t('old username stops working, new one works', (await login('ada.okoro', sc[0].tempPassword)).s === 401 && (await login('ada_star', sc[0].tempPassword)).s === 200);
+
+  // office resets
+  const accounts = (await act(ta, 'resetUsername', { userId: 'none' })).b.state.accounts;
+  const adaId = accounts.find((a) => a.name === 'Ada Okoro').id;
+  t('a student cannot reset someone else', (await act(tokA, 'resetUsername', { userId: adaId })).b.ok === false);
+  const ru = await act(ta, 'resetUsername', { userId: adaId });
+  t('office resets a username back to an automatic one', ru.b.ok === true && ru.b.data.username === 'ada.okoro', JSON.stringify(ru.b.data));
+  const rp = await act(ta, 'resetPassword', { userId: adaId });
+  t('office resets the password and shows a username with it', rp.b.credentials?.[0]?.username === 'ada.okoro' && !!rp.b.credentials[0].tempPassword, JSON.stringify(rp.b.credentials));
+  t('the old password no longer works', (await login('ada.okoro', sc[0].tempPassword)).s === 401);
+  const clash = await act(ta, 'importStudents', { createAccounts: true, rows: [{ name: 'Ada Okoro', className: '5B', family: 'Another Family' }] });
+  t('a second Ada Okoro gets a different username', clash.b.credentials?.[0]?.username === 'ada.okoro2', JSON.stringify(clash.b.credentials));
+} finally {
+  try { process.kill(-srv.pid); } catch {}
+  console.log(`\n${pass} passed, ${fail} failed`);
+  process.exit(fail ? 1 : 0);
+}

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { KeyRound, X } from 'lucide-react';
+import { Download, KeyRound, X } from 'lucide-react';
+import { downloadCsv } from '../../utils/download';
 import type { TempCredential } from '../../lib/api';
 
 export const Card: React.FC<{ title: string; subtitle?: string; right?: React.ReactNode; children: React.ReactNode }> = ({ title, subtitle, right, children }) => (
@@ -47,17 +48,27 @@ export const Pill: React.FC<{ tone?: 'green' | 'amber' | 'rose' | 'slate' | 'blu
 /** Temporary passwords are shown once, here, and never stored by the browser. */
 export const CredentialsDialog: React.FC<{ credentials: TempCredential[]; onClose: () => void }> = ({ credentials, onClose }) => {
   const [copied, setCopied] = useState(false);
-  const text = credentials.map((c) => `${c.name}\n  Email: ${c.email}\n  Temporary password: ${c.tempPassword}`).join('\n\n');
+  const many = credentials.length > 1;
+  const roleName = (r?: string) => (r === 'parent' ? 'Parent' : r === 'student' ? 'Student' : r === 'teacher' ? 'Teacher' : r === 'admin' ? 'Admin' : '');
+  const text = credentials
+    .map((c) => `${c.name}${c.role ? ` (${roleName(c.role)}${c.detail ? `, ${c.detail}` : ''})` : ''}\n  Username: ${c.username || c.email}\n  Temporary password: ${c.tempPassword}`)
+    .join('\n\n');
   return (
-    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Temporary passwords">
-      <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl space-y-4">
+    <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Sign-in details">
+      <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl space-y-4 max-h-[92vh] flex flex-col">
         <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2 text-base font-bold text-slate-900"><KeyRound className="w-5 h-5 text-[#0040A0]" /> Temporary password</div>
+          <div className="flex items-center gap-2 text-base font-bold text-slate-900"><KeyRound className="w-5 h-5 text-[#0040A0]" /> {many ? `Sign-in details (${credentials.length} people)` : 'Sign-in details'}</div>
           <button onClick={onClose} aria-label="Close" className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
         </div>
-        <p className="text-xs text-slate-600 leading-relaxed">This is shown <strong>once</strong>. Give it to the person privately. They will be asked to choose their own password when they first sign in.</p>
-        <pre className="text-xs bg-slate-50 border border-slate-200 rounded-lg p-3 whitespace-pre-wrap break-all select-all">{text}</pre>
-        <div className="flex justify-end gap-2">
+        <p className="text-xs text-slate-600 leading-relaxed">These are shown <strong>once</strong>. {many ? 'Download the list now and hand each person their own details privately.' : 'Give them to the person privately.'} Each person must choose their own password at first sign-in, and can change their username any time from the account menu.</p>
+        <pre className="text-xs bg-slate-50 border border-slate-200 rounded-lg p-3 whitespace-pre-wrap break-all select-all overflow-y-auto min-h-[60px]">{text}</pre>
+        <div className="flex flex-wrap justify-end gap-2">
+          <Btn
+            tone="quiet"
+            onClick={() => downloadCsv('pulse-sign-in-details.csv', [['Name', 'Role', 'Class or family', 'Username', 'Temporary password'], ...credentials.map((c) => [c.name, roleName(c.role), c.detail || '', c.username || c.email, c.tempPassword])])}
+          >
+            <Download className="w-4 h-4" /> Download CSV
+          </Btn>
           <Btn
             tone="quiet"
             onClick={async () => {
@@ -71,7 +82,7 @@ export const CredentialsDialog: React.FC<{ credentials: TempCredential[]; onClos
           >
             {copied ? 'Copied' : 'Copy'}
           </Btn>
-          <Btn onClick={onClose}>I have saved it</Btn>
+          <Btn onClick={() => { if (!many || window.confirm('Close this? The passwords will not be shown again.')) onClose(); }}>I have saved {many ? 'them' : 'it'}</Btn>
         </div>
       </div>
     </div>

@@ -89,11 +89,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         return { success: false, error: errorText(e) };
       }
     }
-    const found = users.find((u) => u.email.toLowerCase() === cleanEmail && u.isActive !== false);
+    const found = users.find((u) => (u.email.toLowerCase() === cleanEmail || (u.username || '').toLowerCase() === cleanEmail) && u.isActive !== false);
     if (!found) {
       return {
         success: false,
-        error: 'No active school account found with this email address. Please check spelling or contact the school office.'
+        error: 'No active school account found with this username or email. Please check spelling or contact the school office.'
       };
     }
     applyLocalUser(found);

@@ -34,7 +34,7 @@ export const ClassesTermsTab: React.FC = () => {
         </form>
       </Card>
 
-      <Card title="Classes">
+      <Card title="Classes" subtitle="Nursery Section: Preschool, Transition, Nursery 1 and 2. Grade School: Grade 1 to 5. Secondary School: Year 7 to 12, each with an Alpha and a Beta arm." right={<Btn tone="quiet" disabled={busy} onClick={() => void run('setupSchoolClasses')}><Layers className="w-4 h-4" /> Set up all Seaside classes</Btn>}>
         <form className="grid sm:grid-cols-3 gap-3 items-end mb-4" onSubmit={async (e) => { e.preventDefault(); const r = await run('createClass', { name: cName, yearGroup: cYear || undefined }); if (r.ok) { setCName(''); setCYear(''); } }}>
           <Field label="Class name"><input required value={cName} onChange={(e) => setCName(e.target.value)} placeholder="6A" className={inputCls} /></Field>
           <Field label="Year group"><input value={cYear} onChange={(e) => setCYear(e.target.value)} placeholder="Year 6" className={inputCls} /></Field>
@@ -44,7 +44,7 @@ export const ClassesTermsTab: React.FC = () => {
           <ul className="divide-y divide-slate-100">
             {classes.map((c) => (
               <li key={c.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                <div><div className="font-semibold text-slate-900">{c.name} <span className="font-normal text-slate-500">{c.yearGroup}</span> {c.isArchived && <Pill tone="slate">Archived</Pill>}</div><div className="text-slate-500">{count(c.name)} students · {teachersOf(c.name)}</div></div>
+                <div><div className="font-semibold text-slate-900">{c.name} <span className="font-normal text-slate-500">{c.section || c.yearGroup}</span> {c.isArchived && <Pill tone="slate">Archived</Pill>}</div><div className="text-slate-500">{count(c.name)} students · {teachersOf(c.name)}</div></div>
                 <Btn tone="quiet" onClick={() => run('archiveClass', { classId: c.id, archived: !c.isArchived })}>{c.isArchived ? 'Restore' : 'Archive'}</Btn>
               </li>))}
           </ul>

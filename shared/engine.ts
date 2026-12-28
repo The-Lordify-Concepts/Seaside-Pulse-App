@@ -8,6 +8,7 @@
 // handling are therefore written, and tested, once.
 // ============================================================
 import { normalizePhone } from './phone';
+import { allClassNames, familyTitleFromSurname, fullName, parseSchoolClass, tidyName } from './school';
 import type {
   AcademicTerm,
   AppSettings,
@@ -942,6 +943,24 @@ const createClass = (db: DbState, actor: Actor, a: { name: string; yearGroup?: s
   return ok(`Class ${name} created.`);
 };
 
+const setupSchoolClasses = (db: DbState, actor: Actor): ActionResult<{ created: number }> => {
+  const d = requireAdmin(db, actor, 'set up the school classes');
+  if (d) return d as ActionResult<{ created: number }>;
+  let created = 0;
+  for (const c of allClassNames()) {
+    const existing = db.classes.find((k) => k.name.toLowerCase() === c.name.toLowerCase());
+    if (existing) {
+      existing.section ||= c.section;
+      existing.arm ||= c.arm;
+      continue;
+    }
+    db.classes.push({ id: `class-${c.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name: c.name, yearGroup: c.base, section: c.section, arm: c.arm, teacherIds: [], studentIds: [] });
+    created++;
+  }
+  if (created) audit(db, actor, 'SETUP_CLASSES', `Created the ${created} standard Seaside classes.`);
+  return ok(created ? `${created} classes created.` : 'All the standard classes already exist.', { created }, created ? 'success' : 'info');
+};
+
 const archiveClass = (db: DbState, actor: Actor, a: { classId: string; archived: boolean }): ActionResult => {
   const d = requireAdmin(db, actor, 'archive a class');
   if (d) return d;
@@ -953,10 +972,17 @@ const archiveClass = (db: DbState, actor: Actor, a: { classId: string; archived:
 };
 
 export interface ImportRow {
-  name: string;
+  /** Either the full name, or first name + other names + surname (the surname also names the family) */
+  name?: string;
+  firstName?: string;
+  otherNames?: string;
+  surname?: string;
+  section?: string;
   yearGroup?: string;
   className: string;
-  family: string;
+  arm?: string;
+  /** Optional: overrides the family named after the surname */
+  family?: string;
 }
 
 /** Passwords are hashed one at a time, so an import is sent in small batches. */
@@ -973,12 +999,20 @@ const importStudents = (db: DbState, actor: Actor, a: { rows: ImportRow[]; creat
   let added = 0;
   rows.forEach((r, i) => {
     const line = rowLine(a, i);
-    const name = String(r.name || '').trim();
-    const cls = db.classes.find((c) => c.name.toLowerCase() === String(r.className || '').trim().toLowerCase() && !c.isArchived);
+    const name = fullName(r);
     if (!name) return void errors.push(`Row ${line}: name is missing.`);
+    // Find the class; a standard Seaside class that does not exist yet is created on the spot.
+    const parsed = parseSchoolClass(r.className, r.arm, r.section);
+    if (parsed && 'error' in parsed) return void errors.push(`Row ${line}: ${parsed.error}`);
+    const wanted = parsed ? parsed.name : String(r.className || '').trim();
+    let cls = db.classes.find((c) => c.name.toLowerCase() === wanted.toLowerCase() && !c.isArchived);
+    if (!cls && parsed) {
+      cls = { id: `class-${parsed.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name: parsed.name, yearGroup: parsed.base, section: parsed.section, arm: parsed.arm, teacherIds: [], studentIds: [] };
+      db.classes.push(cls);
+    }
     if (!cls) return void errors.push(`Row ${line}: class “${r.className}” does not exist (create it first).`);
-    const famName = String(r.family || '').trim();
-    if (!famName) return void errors.push(`Row ${line}: family is missing.`);
+    const famName = String(r.family || '').trim() || familyTitleFromSurname(r.surname);
+    if (!famName) return void errors.push(`Row ${line}: the surname (or family) is missing.`);
     if (db.students.some((s) => s.name.toLowerCase() === name.toLowerCase() && s.className === cls.name)) return void errors.push(`Row ${line}: ${name} is already in ${cls.name}.`);
     let fam = db.families.find((f) => f.displayTitle.toLowerCase() === famName.toLowerCase());
     if (!fam) {
@@ -1001,7 +1035,7 @@ const importStudents = (db: DbState, actor: Actor, a: { rows: ImportRow[]; creat
 };
 
 
-export interface ParentImportRow { name: string; email?: string; phone?: string; family?: string; child?: string; className?: string }
+export interface ParentImportRow { name: string; email?: string; phone?: string; family?: string; surname?: string; child?: string; className?: string; arm?: string }
 export interface TeacherImportRow { name: string; email?: string; classes?: string }
 
 const importParents = (db: DbState, actor: Actor, a: { rows: ParentImportRow[]; offset?: number }): ActionResult<{ added: number; errors: string[] }> => {
@@ -1014,19 +1048,20 @@ const importParents = (db: DbState, actor: Actor, a: { rows: ParentImportRow[]; 
     const line = rowLine(a, i);
     const name = String(r.name || '').trim();
     if (!name) return void errors.push(`Row ${line}: name is missing.`);
-    const famName = String(r.family || '').trim();
     const childName = String(r.child || '').trim();
+    const famName = String(r.family || '').trim() || (childName ? '' : familyTitleFromSurname(r.surname));
     let fam: Family | undefined;
     if (famName) {
       fam = db.families.find((f) => f.displayTitle.toLowerCase() === famName.toLowerCase());
       if (!fam) return void errors.push(`Row ${line}: family “${famName}” was not found. Import the students first.`);
     } else if (childName) {
-      const cn = String(r.className || '').trim().toLowerCase();
+      const pc = r.className ? parseSchoolClass(r.className, r.arm) : null;
+      const cn = (pc && !('error' in pc) ? pc.name : String(r.className || '').trim()).toLowerCase();
       const hits = db.students.filter((s) => s.isActive !== false && s.name.toLowerCase() === childName.toLowerCase() && (!cn || s.className.toLowerCase() === cn));
       if (hits.length === 0) return void errors.push(`Row ${line}: no student called “${childName}” was found. Import the students first.`);
       if (hits.length > 1) return void errors.push(`Row ${line}: more than one student is called “${childName}”. Add the Class column or use the Family column.`);
       fam = db.families.find((f) => f.id === hits[0].familyId);
-    } else return void errors.push(`Row ${line}: give either the Family or the Child.`);
+    } else return void errors.push(`Row ${line}: give the Family, the Surname or the Child.`);
     if (!fam) return void errors.push(`Row ${line}: the family could not be found.`);
     if (db.parents.some((p) => p.familyId === fam!.id && p.name.toLowerCase() === name.toLowerCase())) return void errors.push(`Row ${line}: ${name} is already linked to ${fam.displayTitle}.`);
     const rawPhone = String(r.phone || '').trim();
@@ -1149,6 +1184,7 @@ export const ACTIONS = {
   assignTeacher,
   setAccountActive,
   createClass,
+  setupSchoolClasses,
   archiveClass,
   importStudents,
   importParents,

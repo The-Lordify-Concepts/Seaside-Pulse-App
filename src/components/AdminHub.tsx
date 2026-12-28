@@ -23,7 +23,7 @@ const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: 'points', label: 'Points oversight', icon: <ListChecks className="w-4 h-4" /> },
   { id: 'rules', label: 'Rules and weights', icon: <Scale className="w-4 h-4" /> },
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
-  { id: 'import', label: 'Import students', icon: <FileUp className="w-4 h-4" /> },
+  { id: 'import', label: 'Import people', icon: <FileUp className="w-4 h-4" /> },
   { id: 'whatsapp', label: 'WhatsApp alerts', icon: <MessageCircle className="w-4 h-4" /> },
   { id: 'audit', label: 'Audit log', icon: <History className="w-4 h-4" /> }
 ];
@@ -68,7 +68,7 @@ export const AdminHub: React.FC<{ initial?: Section }> = ({ initial = 'review' }
           {section === 'points' && <PointsTab focusId={focusId} />}
           {section === 'rules' && <RulesAndWeightsModal />}
           {section === 'settings' && <SettingsTab />}
-          {section === 'import' && <ImportTab />}
+          {section === 'import' && <ImportTab onCredentials={(r: RunResult) => r.credentials && setCreds(r.credentials)} />}
           {section === 'whatsapp' && <NotificationsTab />}
           {section === 'audit' && <AuditLogModal />}
         </div>

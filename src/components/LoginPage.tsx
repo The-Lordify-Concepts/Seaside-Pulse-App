@@ -149,7 +149,7 @@ export const LoginPage: React.FC = () => {
 
           {phoneAvailable && (
             <div role="tablist" aria-label="How do you want to sign in?" className="grid grid-cols-2 gap-1 p-1 bg-slate-100 rounded-xl">
-              {([['phone', 'Phone number'], ['email', 'Email and password']] as const).map(([id, label]) => (
+              {([['phone', 'Phone number'], ['email', 'Username and password']] as const).map(([id, label]) => (
                 <button key={id} role="tab" aria-selected={mode === id} type="button" onClick={() => { setMode(id); setErrorMsg(null); }}
                   className={`py-2 rounded-lg text-xs font-semibold ${mode === id ? 'bg-white text-[#0040A0] shadow-sm' : 'text-slate-600'}`}>{label}</button>
               ))}
@@ -162,16 +162,20 @@ export const LoginPage: React.FC = () => {
                     <form onSubmit={handleSubmit} className="space-y-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                School or Parent Email Address
+                Username or email
               </label>
               <div className="relative">
                 <Mail className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
                 <input
-                  type="email"
+                  type="text"
                   required
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  spellCheck={false}
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="you@example.com"
+                  placeholder="ada.okoro or you@example.com"
                   className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0040A0] bg-white"
                 />
               </div>

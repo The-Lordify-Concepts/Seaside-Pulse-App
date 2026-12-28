@@ -19,22 +19,22 @@ function publicUser(user: Record<string, unknown>) {
   return safe;
 }
 
-/** POST /api/auth/login  { email, password } */
+/** POST /api/auth/login  { identifier (username or email; "email" still accepted), password } */
 router.post('/login', (req, res) => {
-  const email = String(req.body?.email || '').trim().toLowerCase();
+  const who = String(req.body?.identifier ?? req.body?.email ?? '').trim().toLowerCase();
   const password = String(req.body?.password || '');
 
-  if (!email) {
-    res.status(400).json({ error: 'Email is required' });
+  if (!who) {
+    res.status(400).json({ error: 'Username or email is required' });
     return;
   }
 
   const db = readDb();
-  const user = db.users.find((u) => String(u.email).toLowerCase() === email);
+  const user = db.users.find((u) => String(u.email).toLowerCase() === who || String(u.username || '').toLowerCase() === who);
   if (!user || user.isActive === false) {
     res.status(401).json({
       error:
-        'No active school account found with this email address. Please check spelling or contact the school office.'
+        'No active school account found with this username or email. Please check spelling or contact the school office.'
     });
     return;
   }
@@ -48,7 +48,7 @@ router.post('/login', (req, res) => {
     }
     if (!verifyPassword(password, user.passwordHash)) {
       res.status(401).json({
-        error: 'Invalid email or password. Please try again or contact the school office.'
+        error: 'Invalid username, email or password. Please try again or contact the school office.'
       });
       return;
     }

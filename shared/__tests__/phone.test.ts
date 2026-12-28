@@ -107,3 +107,17 @@ describe('office password reset', () => {
     expect(db.auditLogs.some((l) => /Reset the password for/.test(JSON.stringify(l)))).toBe(true);
   });
 });
+
+describe('automatic usernames', () => {
+  it('makes first.last, handles accents and one-word names, and avoids clashes', async () => {
+    const { makeUsername, USERNAME_RE } = await import('../engine');
+    const users = [{ id: 'u1', username: 'ada.okoro' }] as never;
+    expect(makeUsername({ users: [] }, 'Ada Okoro')).toBe('ada.okoro');
+    expect(makeUsername({ users }, 'Ada Okoro')).toBe('ada.okoro2');
+    expect(makeUsername({ users: [] }, 'Chidí  Nwosu-Eze Jr')).toBe('chidi.jr');
+    expect(makeUsername({ users: [] }, 'Bo')).toMatch(USERNAME_RE);
+    expect(makeUsername({ users: [] }, '')).toMatch(USERNAME_RE);
+    expect(USERNAME_RE.test('ada okoro')).toBe(false);
+    expect(USERNAME_RE.test('a@b.com')).toBe(false);
+  });
+});

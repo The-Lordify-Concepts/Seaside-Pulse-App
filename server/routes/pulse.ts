@@ -49,7 +49,7 @@ router.post('/action', requireAuth, (req: AuthedRequest, res) => {
     if (result.ok) queueAlerts(db, before);
 
     // Accounts created by an admin get a one-time password that is shown to the admin once.
-    const credentials: { name: string; email: string; tempPassword: string }[] = [];
+    const credentials: { name: string; role: string; username: string; email: string; detail: string; tempPassword: string }[] = [];
     db.users.forEach((u) => {
       const isNew = !knownUsers.has(u.id);
       const wasReset = !isNew && hadPassword.has(u.id) && !u.passwordHash;
@@ -57,7 +57,8 @@ router.post('/action', requireAuth, (req: AuthedRequest, res) => {
         const pw = tempPassword();
         u.passwordHash = hashPassword(pw);
         u.mustChangePassword = true;
-        credentials.push({ name: u.name, email: u.email.endsWith('@phone.pulse.invalid') ? (u.phone || u.email) : u.email, tempPassword: pw });
+        const detail = u.role === 'student' ? `${u.linkedEntities?.className || ''}` : u.role === 'teacher' ? (u.linkedEntities?.assignedClasses || []).join(' ') : u.role === 'parent' ? (db.families.find((f) => f.id === u.linkedEntities?.familyId)?.displayTitle || '') : '';
+        credentials.push({ name: u.name, role: u.role, username: u.username || '', email: u.email.endsWith('@pulse.invalid') ? '' : u.email, detail, tempPassword: pw });
         if (wasReset) db.sessions = db.sessions.filter((x) => x.userId !== u.id); // sign them out everywhere
       }
     });

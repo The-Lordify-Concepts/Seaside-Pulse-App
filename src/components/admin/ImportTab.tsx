@@ -66,7 +66,7 @@ const KINDS: Record<Kind, {
   teachers: {
     tab: 'Teachers', noun: 'teacher', action: 'importTeachers',
     title: 'Import teachers from a CSV file',
-    subtitle: 'Each teacher is given their classes, and can award points only to students in those classes. Several classes can be separated with a semicolon, for example 5A; 5B.',
+    subtitle: 'Each teacher is given their classes, and can award points only to students in those classes. Separate several classes with a semicolon, for example “Year 7 Alpha; Year 8 Beta; Grade 3”. “Year 8” on its own means both Alpha and Beta. Classes that do not exist yet are created.',
     fields: [
       { key: 'name', label: 'Name', aliases: ['name', 'teacher', 'teacher name', 'full name'], required: true },
       { key: 'email', label: 'Email', aliases: ['email', 'email address', 'e-mail'] },
@@ -74,8 +74,8 @@ const KINDS: Record<Kind, {
     ],
     valid: (r) => !!r.name,
     need: 'Name (Email and Classes are optional)',
-    template: [['Name', 'Email', 'Classes'], ['Marcus Reed', 'marcus.reed@example.com', '5A; 5B'], ['Funke Adeyemi', '', '3B']],
-    sample: 'Name,Email,Classes\nMarcus Reed,marcus.reed@example.com,5A; 5B'
+    template: [['Name', 'Email', 'Classes'], ['Marcus Reed', 'marcus.reed@example.com', 'Year 7 Alpha; Year 7 Beta'], ['Funke Adeyemi', '', 'Grade 3; Grade 4'], ['Bayo Lawal', 'bayo.lawal@example.com', 'Year 9']],
+    sample: 'Name,Email,Classes\nMarcus Reed,marcus.reed@example.com,Year 7 Alpha; Year 7 Beta'
   }
 };
 

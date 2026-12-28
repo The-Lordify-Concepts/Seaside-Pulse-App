@@ -1100,12 +1100,33 @@ const importTeachers = (db: DbState, actor: Actor, a: { rows: TeacherImportRow[]
     if (!name) return void errors.push(`Row ${line}: name is missing.`);
     const email = String(r.email || '').trim();
     if (db.teachers.some((t) => t.isActive !== false && ((email && (t.email || '').toLowerCase() === email.toLowerCase()) || t.name.toLowerCase() === name.toLowerCase()))) return void errors.push(`Row ${line}: ${name} is already a teacher.`);
-    const wanted = String(r.classes || '').split(/[;|,\/]+/).map((x) => x.trim()).filter(Boolean);
+    const wanted = String(r.classes || '').split(/[;|,\/&]+|\band\b/i).map((x) => x.trim()).filter(Boolean);
     const classNames: string[] = [];
+    let lastBase = '';
+    const addClass = (c: { name: string }) => { if (!classNames.includes(c.name)) classNames.push(c.name); };
+    const ensure = (pc: { name: string; base: string; section: string; arm?: string }) => {
+      let c = db.classes.find((k) => k.name.toLowerCase() === pc.name.toLowerCase() && !k.isArchived);
+      if (!c) {
+        c = { id: `class-${pc.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name: pc.name, yearGroup: pc.base, section: pc.section, arm: pc.arm, teacherIds: [], studentIds: [] };
+        db.classes.push(c);
+      }
+      return c;
+    };
     wanted.forEach((w) => {
+      // "Beta" on its own continues the class before it: "Year 7 Alpha / Beta"
+      const token = /^(alpha|beta|a|b)$/i.test(w) && lastBase ? `${lastBase} ${w}` : w;
+      let pc = parseSchoolClass(token);
+      if (pc && 'error' in pc && /needs an arm/.test(pc.error)) {
+        // "Year 8" with no arm means both arms
+        const both = ['Alpha', 'Beta'].map((arm) => parseSchoolClass(token, arm)).filter((x): x is Exclude<typeof x, null | { error: string }> => !!x && !('error' in x));
+        both.forEach((x) => { addClass(ensure(x)); lastBase = x.base; });
+        return;
+      }
+      if (pc && 'error' in pc) return void errors.push(`Row ${line}: ${pc.error} (${name} was not given “${w}”).`);
+      if (pc) { addClass(ensure(pc)); lastBase = pc.base; return; }
       const c = db.classes.find((k) => k.name.toLowerCase() === w.toLowerCase() && !k.isArchived);
-      if (c) classNames.push(c.name);
-      else errors.push(`Row ${line}: class “${w}” does not exist, so ${name} was not given it.`);
+      if (c) addClass(c);
+      else errors.push(`Row ${line}: class “${w}” is not a Seaside class, so ${name} was not given it.`);
     });
     const teacher: Teacher = { id: uid('teach'), name, email, assignedClasses: [], isActive: true };
     const u = createUser(db, { name, email, role: 'teacher', linkedEntities: { teacherId: teacher.id, assignedClasses: classNames } });

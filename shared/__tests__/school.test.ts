@@ -154,3 +154,23 @@ describe('clearing the sample data', () => {
     expect(db.users.some((u) => u.id === ADMIN)).toBe(true);
   });
 });
+
+describe('importing teachers with their classes', () => {
+  it('understands Seaside class names, both arms, and creates missing classes', () => {
+    const db = makeDb();
+    const r = runAction(db, as(db, ADMIN), 'importTeachers', { rows: [
+      { name: 'Funke Adeyemi', classes: 'Year 7 Alpha; Yr 8 B; Grade 3' },
+      { name: 'Bayo Lawal', email: 'bayo@example.com', classes: 'Year 9' },
+      { name: 'Ife Bello', classes: 'Year 10 Alpha / Beta' },
+      { name: 'Kemi Ade', classes: 'Year 13; 5A; Nursery 1 and Nursery 2' }
+    ] });
+    expect((r.data as { added: number }).added).toBe(4);
+    const classesOf = (n: string) => db.users.find((u) => u.name === n)!.linkedEntities.assignedClasses;
+    expect(classesOf('Funke Adeyemi')).toEqual(['Year 7 Alpha', 'Year 8 Beta', 'Grade 3']);
+    expect(classesOf('Bayo Lawal')).toEqual(['Year 9 Alpha', 'Year 9 Beta']);
+    expect(classesOf('Ife Bello')).toEqual(['Year 10 Alpha', 'Year 10 Beta']);
+    expect(classesOf('Kemi Ade')).toEqual(['5A', 'Nursery 1', 'Nursery 2'].filter((c) => c !== '5A' || db.classes.some((k) => k.name === '5A')));
+    expect((r.data as { errors: string[] }).errors.join(' ')).toMatch(/Year 13/);
+    expect(db.classes.find((c) => c.name === 'Year 9 Beta')!.teacherIds.length).toBe(1);
+  });
+});

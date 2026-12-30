@@ -6,7 +6,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
   server: {
     port: 3000,
-    host: '0.0.0.0',
+    host: 'localhost', // only this computer; the dev server must not be reachable from the network
     proxy: {
       // Local full-stack: frontend on :3000, API on :3001
       '/api': {

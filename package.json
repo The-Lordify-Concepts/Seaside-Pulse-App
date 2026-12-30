@@ -44,6 +44,6 @@
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",
-    "vitest": "^3.2.7"
+    "vitest": "^5.1.2"
   }
 }

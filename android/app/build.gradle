@@ -1,0 +1,48 @@
+plugins { id 'com.android.application' }
+
+// The website this app shows. Changing it also needs public/.well-known/assetlinks.json on the new address.
+def siteHost = 'seaside-pulse.vercel.app'
+
+// The signing key never belongs in this repository (it is public).
+// PULSE_KEY_PROPERTIES is the full path of the key.properties file kept with the key.
+def keyFile = System.getenv('PULSE_KEY_PROPERTIES')
+def key = new Properties()
+if (keyFile) new File(keyFile).withInputStream { key.load(it) }
+
+android {
+    namespace = 'com.theseasideschool.pulse'
+    compileSdk = 36
+    defaultConfig {
+        applicationId = 'com.theseasideschool.pulse' // can never change once the app is on Google Play
+        minSdk = 24
+        targetSdk = 36
+        versionCode = 1 // one higher for every new APK
+        versionName = '1.0'
+        manifestPlaceholders = [siteHost: siteHost]
+        resValue 'string', 'launch_url', "https://$siteHost/"
+        resValue 'string', 'asset_statements', """[{ \\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": { \\"namespace\\": \\"web\\", \\"site\\": \\"https://$siteHost\\" } }]"""
+    }
+    buildFeatures { resValues = true }
+    if (keyFile) signingConfigs {
+        release {
+            storeFile = new File(key['storeFile'])
+            storePassword = key['storePassword']
+            keyAlias = key['keyAlias']
+            keyPassword = key['keyPassword']
+        }
+    }
+    buildTypes {
+        release {
+            minifyEnabled = true
+            shrinkResources = true
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt')
+            if (keyFile) signingConfig = signingConfigs.release
+        }
+    }
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
+    }
+}
+
+dependencies { implementation 'com.google.androidbrowserhelper:androidbrowserhelper:2.8.0' }

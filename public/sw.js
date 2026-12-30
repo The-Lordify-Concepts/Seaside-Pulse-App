@@ -24,7 +24,11 @@ self.addEventListener('push', (e) => {
       body: d.body || 'There is something new for you in PULSE.',
       icon: '/icons/icon-192.png',
       badge: '/icons/badge-96.png',
-      tag: d.id,
+      tag: d.id || 'pulse',
+      renotify: true, // every one makes itself heard, also when another is still showing
+      silent: false,
+      vibrate: [250, 120, 250], // Android; the sound itself is the one chosen on the phone
+      timestamp: Date.now(),
       data: { open: d.open || 'home' }
     }),
     tellPages({ type: 'pulse-new' })

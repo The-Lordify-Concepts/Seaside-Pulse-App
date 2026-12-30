@@ -128,6 +128,19 @@ export function changeBetween(prev: object, next: object, ignore: string[] = [])
   return out;
 }
 
+/** Does in memory what `changeSql` does in the database: `prev` with the change made to it. */
+export function applyChange<T extends object>(prev: T, change: Change): T {
+  const out: any = { ...prev };
+  for (const k of change.remove) delete out[k];
+  Object.assign(out, change.set);
+  for (const [name, c] of Object.entries(change.lists)) {
+    const stay = ((prev as any)[name] as unknown[]).slice(0, c.stay).map((x, i) => (Object.hasOwn(c.edits, i) ? c.edits[i] : x));
+    out[name] = [...c.before, ...stay, ...c.after];
+    if (out[name].length !== c.length) throw new Error(`A saved change does not fit the list “${name}”.`);
+  }
+  return out;
+}
+
 /** The change as one SQL expression over the stored `data`, with its parameters ($1, $2, …). */
 export function changeSql(change: Change): { expression: string; params: unknown[] } {
   const params: unknown[] = [];

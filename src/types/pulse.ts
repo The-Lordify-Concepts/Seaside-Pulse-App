@@ -327,6 +327,8 @@ export interface SchoolEvent {
   section?: string;
   /** Holidays and breaks: no summaries, reminders or missing-award alerts on these days */
   noSchool?: boolean;
+  /** True = only in Monday's message, false = also a reminder of its own. Not chosen yet = by its name. */
+  quiet?: boolean;
   note?: string;
   /** Reminders already sent (server only) */
   reminded?: string[];

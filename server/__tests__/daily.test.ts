@@ -99,7 +99,7 @@ describe('the school’s daily round', () => {
 
 describe('calendar reminders', () => {
   const calendarMessages = () => db.messages.filter((m) => m.senderId === 'sys-calendar');
-  it('some days before, the day before and on the morning, each once', () => {
+  it('the day before, and some days before when it is in another week, each once', () => {
     db.calendar = [{ id: 'e', title: 'Open Day', startsOn: '2027-01-16' }];
     const log: string[] = [];
     for (let d = 13; d <= 17; d++) for (const t of ['07:00', '12:30', '16:00', '19:00']) {
@@ -107,9 +107,19 @@ describe('calendar reminders', () => {
       runDaily(db, at(`2027-01-${d}`, t));
       if (pushes(BENNETT).some((p) => p.open === 'calendar')) log.push(`${d} ${t}`);
     }
-    expect(log).toEqual(['13 07:00', '15 07:00', '16 07:00']);
-    expect(calendarMessages()).toHaveLength(2);
+    expect(log).toEqual(['15 07:00']);
+    expect(calendarMessages()).toHaveLength(1);
     expect(calendarMessages()[0].title).toBe('Open Day tomorrow');
+    log.length = 0; db.messages = [];
+    db.calendar = [{ id: 'n', title: 'Concert', startsOn: '2027-01-18' }];
+    db.daily = { morning: '2027-01-14', teachers: '2027-01-14', dayEnd: '2027-01-14' };
+    for (let d = 15; d <= 20; d++) for (const t of ['07:00', '16:00']) {
+      clear();
+      runDaily(db, at(`2027-01-${d}`, t));
+      if (pushes(BENNETT).some((p) => p.open === 'calendar')) log.push(`${d} ${t}`);
+    }
+    expect(log).toEqual(['15 07:00', '17 07:00', '18 07:00']); // the last is Monday's message
+    expect(calendarMessages()).toHaveLength(2);
   });
   it('an activity added during the day for tomorrow still gets its reminder', () => {
     runDaily(db, at(WED, '07:00'));
@@ -136,6 +146,22 @@ describe('calendar reminders', () => {
     runDaily(db, at('2027-01-18', '07:00'));
     expect(pushes(BENNETT)).toHaveLength(1);
     expect(pushes(BENNETT)[0].body).toContain('Quiz');
+  });
+  it('routine activities are only in Monday’s message, unless the school decides otherwise', () => {
+    const month = () => { let n = 0; for (let d = 18; d <= 23; d++) { clear(); runDaily(db, at(`2027-01-${d}`, '07:00')); n += pushes(BENNETT).filter((p) => p.open === 'calendar').length; } return n; };
+    const start = () => { db.daily = { morning: '2027-01-17', teachers: '2027-01-17', dayEnd: '2027-01-17' }; };
+    db.calendar = [{ id: 'e', title: 'Weekly tests (all classes)', startsOn: '2027-01-22' }]; start();
+    expect(month()).toBe(1);
+    db.calendar = [{ id: 'e', title: 'Weekly tests (all classes)', startsOn: '2027-01-22', quiet: false }]; start();
+    expect(month()).toBe(2);
+    db.calendar = [{ id: 'e', title: 'Excursion', startsOn: '2027-01-22', quiet: true }]; start();
+    expect(month()).toBe(1);
+  });
+  it('a long holiday is not repeated every Monday', () => {
+    db.calendar = [{ id: 'h', title: 'Long holiday', startsOn: '2027-01-16', endsOn: '2027-01-31', noSchool: true, reminded: ['early', 'eve'] }];
+    db.daily = { morning: '2027-01-17', teachers: '2027-01-17', dayEnd: '2027-01-17' };
+    runDaily(db, at('2027-01-18', '07:00'));
+    expect(pushes()).toEqual([]);
   });
 });
 

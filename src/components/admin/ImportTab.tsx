@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { FileUp, Download } from 'lucide-react';
 import { usePulse, type RunResult } from '../../context/PulseContext';
 import { parseCsv } from '../../../shared/csv';
+import { WordError, cannotRead, isWordFile, readWordFile, wordRows } from '../../../shared/word';
 import { IMPORT_BATCH } from '../../../shared/engine';
 import { familyTitleFromSurname, fullName, parseSchoolClass } from '../../../shared/school';
 import type { TempCredential } from '../../lib/api';
@@ -20,7 +21,7 @@ const KINDS: Record<Kind, {
 }> = {
   students: {
     tab: 'Students', noun: 'student', action: 'importStudents',
-    title: 'Import students from a CSV file',
+    title: 'Import students from a file',
     subtitle: 'One student per row. Each student is placed in their class (classes that do not exist yet are created), and the family is named after the surname, so brothers and sisters land in the same family.',
     fields: [
       { key: 'firstName', label: 'First name', aliases: ['first name', 'firstname', 'first', 'given name'] },
@@ -46,7 +47,7 @@ const KINDS: Record<Kind, {
   },
   parents: {
     tab: 'Parents', noun: 'parent', action: 'importParents',
-    title: 'Import parents from a CSV file',
+    title: 'Import parents from a file',
     subtitle: 'Each parent is linked to their family, so they see only their own children. Import the students first. Name the family, give the surname, or give one child (and the class if two children share a name).',
     fields: [
       { key: 'name', label: 'Name', aliases: ['name', 'parent', 'parent name', 'guardian', 'full name'], required: true },
@@ -65,7 +66,7 @@ const KINDS: Record<Kind, {
   },
   teachers: {
     tab: 'Teachers', noun: 'teacher', action: 'importTeachers',
-    title: 'Import teachers from a CSV file',
+    title: 'Import teachers from a file',
     subtitle: 'Each teacher is given their classes, and can award points only to students in those classes. Separate several classes with a semicolon, for example “Year 7 Alpha; Year 8 Beta; Grade 3”. “Year 8” on its own means both Alpha and Beta. Classes that do not exist yet are created.',
     fields: [
       { key: 'name', label: 'Name', aliases: ['name', 'teacher', 'teacher name', 'full name'], required: true },
@@ -117,6 +118,18 @@ export const ImportTab: React.FC<{ onCredentials?: (r: RunResult) => void }> = (
 
   const onFile = async (f?: File | null) => {
     if (!f) return;
+    const refuse = (message: string) => setResult({ added: 0, errors: [message], logins: 0 });
+    const no = cannotRead(f);
+    if (no) { refuse(no); return; }
+    if (isWordFile(f)) {
+      try {
+        const rows = wordRows(await readWordFile(f));
+        if (rows.length < 2) { refuse('There is no table in this Word document. Put the list in a table with one person in each row.'); return; }
+        setResult(null);
+        setText(rows.map((r) => r.map((c) => (/[",\n]/.test(c) ? `"${c.replace(/"/g, '""')}"` : c)).join(',')).join('\n'));
+      } catch (e) { refuse(e instanceof WordError ? e.message : 'This document could not be read.'); }
+      return;
+    }
     if (f.size > 1_000_000) { setResult({ added: 0, errors: ['That file is too large. Please split it into smaller files.'], logins: 0 }); return; }
     setResult(null);
     setText(await f.text());
@@ -160,8 +173,9 @@ export const ImportTab: React.FC<{ onCredentials?: (r: RunResult) => void }> = (
         <p className="text-xs text-slate-600 mb-3">Everyone imported gets an automatic username and a one-time password, shown to you once when the import finishes. {kind === 'students' ? 'Order: set up the classes (Classes and terms), import students, then parents, then teachers.' : ''}</p>
         <label className="flex flex-col items-center justify-center gap-2 border-2 border-dashed border-slate-300 rounded-xl p-6 text-xs text-slate-600 cursor-pointer hover:bg-slate-50">
           <FileUp className="w-6 h-6 text-[#0040A0]" />
-          <span className="font-semibold">Choose a CSV file</span>
-          <input type="file" accept=".csv,text/csv" className="sr-only" onChange={(e) => void onFile(e.target.files?.[0])} />
+          <span className="font-semibold">Choose a Word document or a CSV file</span>
+          <span className="text-center">In Word: one table, the column names in its first row, one person in each row after it.</span>
+          <input type="file" accept=".csv,text/csv,.docx" className="sr-only" onChange={(e) => void onFile(e.target.files?.[0])} />
         </label>
         <div className="mt-3">
           <label className="block text-xs font-semibold text-slate-700 mb-1" htmlFor="csv-paste">Or paste the rows here</label>

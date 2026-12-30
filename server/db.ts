@@ -9,6 +9,10 @@
  * whole document is held in memory. Everyone reads the same locked copy (see snapshot.ts), and
  * after a write only the records that changed are sent to the database, in order.
  *
+ * Rewriting the whole document for every award gets slower as a term fills up. So a save only adds
+ * its small change to a second table (pulse_changes). The saved data is the document with those
+ * changes made to it. Now and then, and when the server stops, they are worked into the document.
+ *
  * During an update the old and the new server run side by side for a moment. To keep either from
  * overwriting the other's work:
  *  - every API request first checks for changes saved by the other server (refreshDb);
@@ -26,7 +30,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import pg from 'pg';
 import { migrateDb, type DbState } from '../shared/engine.js';
-import { changeBetween, changeSql, copy, keep, lightCopy } from './snapshot.js';
+import { applyChange, changeBetween, changeSql, copy, keep, lightCopy, type Change } from './snapshot.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -65,6 +69,18 @@ let saved: DbShape | null = null; // exactly what the database holds (writes rep
 let version = ''; // which saved state `saved` is
 let unsure = false; // a save failed half-way: reload before trusting the memory copy
 let saving: Promise<void> | null = null;
+
+// The changes that are not yet part of the stored document
+let pending = 0;
+let baseId = ''; // the save the stored document comes from; every change remembers it
+let backupDay = ''; // the day whose copy is known to exist
+let foldedAt = Date.now();
+/** Servers from before pulse_changes know only the document. While one may still be running, just
+ *  after the first update, the document itself is changed as before. */
+let changesFrom = Infinity;
+const OLD_SERVER_MS = Number(process.env.CHANGES_AFTER_MS ?? 5 * 60_000);
+const FOLD_EVERY_MS = 30 * 60_000;
+const FOLD_AT = Number(process.env.FOLD_AT || 1000);
 
 /** Every write gets a number; a batch of writes succeeds or fails together. */
 let lastWrite = 0;
@@ -136,6 +152,9 @@ export function getPool(): pg.Pool {
     // Connection details are parsed from DATABASE_URL; never log it (it contains the password).
     pool = new pg.Pool({ ...connectionConfig(DATABASE_URL), ssl: sslConfig(), max: 3, connectionTimeoutMillis: 15000 });
     pool.on('error', (e) => console.error('Database connection error:', e.message));
+    // The pool only listens while a connection is idle. One that breaks during a save must not stop
+    // the server either; the save itself fails and is tried again.
+    pool.on('connect', (client) => { client.on('error', () => undefined); });
   }
   return pool;
 }
@@ -176,6 +195,17 @@ export async function initDb(): Promise<void> {
   )`);
   // Supabase serves public tables over the web; with row security and no policy nobody gets in that way
   await p.query('ALTER TABLE pulse_backups ENABLE ROW LEVEL SECURITY');
+  await p.query(`CREATE TABLE IF NOT EXISTS pulse_changes (
+    seq bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+    save_id text NOT NULL UNIQUE,
+    base text,
+    change jsonb,
+    at timestamptz NOT NULL DEFAULT now()
+  )`);
+  await p.query('ALTER TABLE pulse_changes ENABLE ROW LEVEL SECURITY');
+  await p.query(`INSERT INTO pulse_changes (save_id) VALUES ('start') ON CONFLICT (save_id) DO NOTHING`);
+  const age = await p.query(`SELECT EXTRACT(EPOCH FROM now() - at) * 1000 AS ms FROM pulse_changes WHERE save_id = 'start'`);
+  changesFrom = Date.now() + OLD_SERVER_MS - Number(age.rows[0].ms);
   await load();
 }
 
@@ -189,15 +219,27 @@ function upgraded(stored: DbShape): DbShape {
 
 async function load(): Promise<void> {
   const before = lastWrite;
-  const r = await getPool().query(`SELECT data, ${VERSION_SQL} AS version FROM pulse_state WHERE id = 1`);
+  // one statement, so the document and its changes belong together
+  const r = await getPool().query(`SELECT data, ${VERSION_SQL} AS version,
+    (SELECT jsonb_agg(jsonb_build_object('base', base, 'change', change) ORDER BY seq) FROM pulse_changes WHERE change IS NOT NULL) AS changes
+    FROM pulse_state WHERE id = 1`);
   if (lastWrite !== before || (lastWrite !== settledUpTo && !unsure)) return; // something was written meanwhile; its save does the version check
   if (r.rows[0]) {
-    saved = keep(saved, r.rows[0].data as DbShape);
+    let data = r.rows[0].data as DbShape & { saveId?: string };
+    const id = data.saveId || '';
+    const all = (r.rows[0].changes || []) as { base: string; change: Change }[];
+    const fit = all.filter((c) => c.base === id);
+    if (fit.length !== all.length) console.error(`${all.length - fit.length} saved changes belong to another version of the data and were left out.`);
+    for (const c of fit) data = applyChange(data, c.change);
+    saved = keep(saved, data);
+    pending = all.length;
+    baseId = id;
     cache = upgraded(saved);
     version = r.rows[0].version;
   } else {
     cache = saved = null;
     version = '';
+    pending = 0;
   }
   unsure = false;
 }
@@ -236,8 +278,66 @@ async function checkVersion(): Promise<void> {
 
 const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+const dbDay = () => new Date().toISOString().slice(0, 10);
+
+/** The everyday save: adds only the change, in one step that also checks the version. */
+async function saveChange(data: DbShape, saveId: string): Promise<'saved' | 'conflict'> {
+  const change = changeBetween(saved!, data, ['saveId']);
+  const r = await getPool().query(
+    `WITH s AS (
+       UPDATE pulse_state SET updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
+       WHERE id = 1 AND ${VERSION_SQL} = $1 RETURNING ${VERSION_SQL} AS version
+     ), c AS (INSERT INTO pulse_changes (save_id, base, change) SELECT $2, $3, $4::jsonb FROM s)
+     SELECT version FROM s`,
+    [version, saveId, baseId, JSON.stringify(change)]
+  );
+  if (r.rows[0]) {
+    version = r.rows[0].version;
+    pending++;
+    return 'saved';
+  }
+  // Perhaps an earlier attempt did arrive and only its answer was lost
+  const now = (await getPool().query(`SELECT ${VERSION_SQL} AS version, (SELECT save_id FROM pulse_changes ORDER BY seq DESC LIMIT 1) AS last FROM pulse_state WHERE id = 1`)).rows[0];
+  if (now?.last !== saveId) return 'conflict';
+  version = now.version;
+  pending++;
+  return 'saved';
+}
+
+/** Works the waiting changes into the document. That makes a new version: another server still
+ *  counting on the old document has to look again before it saves. */
+async function fold(): Promise<void> {
+  if (!pending || !saved) return;
+  const client = await getPool().connect();
+  let broken: Error | undefined;
+  try {
+    await client.query('BEGIN');
+    const cur = await client.query(`SELECT ${VERSION_SQL} AS version FROM pulse_state WHERE id = 1 FOR UPDATE`);
+    if (cur.rows[0]?.version === version) {
+      const id = randomUUID();
+      const r = await client.query(
+        `UPDATE pulse_state SET data = $1::jsonb, updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond') WHERE id = 1 RETURNING ${VERSION_SQL} AS version`,
+        [JSON.stringify({ ...saved, saveId: id })]
+      );
+      await client.query('DELETE FROM pulse_changes WHERE change IS NOT NULL');
+      await client.query('COMMIT');
+      version = r.rows[0].version;
+      baseId = id;
+      pending = 0;
+    } else await client.query('ROLLBACK'); // another server is ahead and will do it
+  } catch (e) {
+    broken = e as Error;
+    unsure = true; // it may or may not have been done: look again before the next save
+    throw e;
+  } finally {
+    client.release(broken);
+    foldedAt = Date.now();
+  }
+}
+
 /** Saves one state if the database still holds the version it was based on. */
 async function saveOnce(data: DbShape, saveId: string): Promise<'saved' | 'conflict'> {
+  if (saved && Date.now() >= changesFrom && backupDay === dbDay()) return saveChange(data, saveId);
   const client = await getPool().connect();
   let broken: Error | undefined;
   try {
@@ -247,13 +347,18 @@ async function saveOnce(data: DbShape, saveId: string): Promise<'saved' | 'confl
     if (now?.save_id === saveId) { // an earlier attempt did arrive, only its answer was lost
       await client.query('COMMIT');
       version = now.version;
+      pending = 0;
+      baseId = saveId;
       return 'saved';
     }
     if (!now || now.version !== version) {
       await client.query('ROLLBACK');
       return 'conflict';
     }
-    const kept = await client.query(`INSERT INTO pulse_backups (day, data) SELECT CURRENT_DATE, data FROM pulse_state WHERE id = 1 ON CONFLICT (day) DO NOTHING`);
+    const kept = saved && pending
+      ? await client.query('INSERT INTO pulse_backups (day, data) VALUES (CURRENT_DATE, $1::jsonb) ON CONFLICT (day) DO NOTHING', [JSON.stringify(saved)])
+      : await client.query(`INSERT INTO pulse_backups (day, data) SELECT CURRENT_DATE, data FROM pulse_state WHERE id = 1 ON CONFLICT (day) DO NOTHING`);
+    const day = (await client.query('SELECT CURRENT_DATE::text AS day')).rows[0].day as string;
     if (kept.rowCount) await client.query(`DELETE FROM pulse_backups WHERE day < CURRENT_DATE - ${BACKUP_DAYS}`);
     const update = (expression: string, params: unknown[], lengths = 'NULL') => client.query(
       `UPDATE pulse_state SET data = ${expression}, updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
@@ -262,7 +367,7 @@ async function saveOnce(data: DbShape, saveId: string): Promise<'saved' | 'confl
     );
     const everything = () => update('$1::jsonb', [JSON.stringify({ ...data, saveId })]);
     let r: pg.QueryResult;
-    if (!saved || kept.rowCount) {
+    if (!saved || kept.rowCount || pending) {
       r = await everything(); // once a day the whole record is written afresh
     } else {
       // The version matched, so the database holds exactly `saved`: send only the difference
@@ -276,8 +381,13 @@ async function saveOnce(data: DbShape, saveId: string): Promise<'saved' | 'confl
         r = await everything();
       }
     }
+    if (pending) await client.query('DELETE FROM pulse_changes WHERE change IS NOT NULL');
     await client.query('COMMIT');
     version = r.rows[0].version;
+    pending = 0;
+    baseId = saveId;
+    backupDay = day;
+    foldedAt = Date.now();
     return 'saved';
   } catch (e) {
     broken = e as Error;
@@ -316,7 +426,10 @@ async function persist(): Promise<void> {
     if (result === 'conflict') await load().catch((e) => console.error('Could not reload the data:', (e as Error).message));
     setTimeout(() => lost.clear(), 60_000).unref?.();
   }
+  if (!unsure && pending && (pending >= FOLD_AT || Date.now() - foldedAt >= FOLD_EVERY_MS)) await foldNow();
 }
+
+const foldNow = () => fold().catch((e) => console.error('The saved changes could not be worked in yet (nothing is lost):', (e as Error).message));
 
 function schedulePersist() {
   if (!saving) saving = persist().finally(() => { saving = null; if (settledUpTo < lastWrite) schedulePersist(); });
@@ -351,8 +464,14 @@ export async function flushDb(): Promise<void> {
   while (saving) await saving;
 }
 
-export async function closeDb(): Promise<void> {
+/** Leaves the document complete, for whoever reads it next (another version of the server, a restore). */
+export async function foldDb(): Promise<void> {
   await flushDb();
+  if (STORE_MODE === 'postgres' && !unsure) await foldNow();
+}
+
+export async function closeDb(): Promise<void> {
+  await foldDb();
   if (pool) { await pool.end(); pool = null; }
 }
 

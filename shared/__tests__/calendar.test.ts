@@ -177,6 +177,12 @@ describe('wording', () => {
       expect(new Set(said.map((x) => x.title + x.body)).size).toBe(4);
       said.forEach((x) => expect(x.body).toContain('Open Day'));
     }
+    const parent = (title: string, more: object = {}, today = T) => eventPush('parent', [{ id: 'a', title, startsOn: '2027-01-14', ...more }], today).body;
+    expect(parent('Mid-term tests')).toMatch(/prepare and rest/);
+    expect(parent('Christmas Concert')).toMatch(/look forward/);
+    expect(parent('World AIDS Day')).not.toMatch(/look forward/);
+    expect(parent('Break', { endsOn: '2027-01-20', noSchool: true })).toContain('tomorrow until Wed');
+    expect(parent('Break', { endsOn: '2027-01-20', noSchool: true }, '2027-01-18')).toContain('Break until Wed');
     expect(awardPush('student', '', 1, 'Neat work').title).toContain('1 point');
     expect(awardPush('parent', 'Leo', 5, 'Neat work').body).toBe('Leo earned 5 points: Neat work.');
   });

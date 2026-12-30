@@ -57,6 +57,19 @@ export const DEFAULT_SETTINGS: AppSettings = {
   certificatesOpen: false
 };
 
+/** What a person is called everywhere in the app: Super Admin, Head of Schools, Secondary School Admin … */
+export const designation = (u: { role: string; title?: string; linkedEntities?: { section?: string } } | null | undefined): string => {
+  switch (u?.role) {
+    case 'admin': return 'Super Admin';
+    case 'section_admin': return `${u.linkedEntities?.section || 'Section'} Admin`;
+    case 'executive': return u.title === 'Human Resource Manager' ? 'HR Manager' : u.title || 'School Leader';
+    case 'teacher': return 'Teacher';
+    case 'student': return 'Student';
+    case 'parent': return 'Parent';
+    default: return '';
+  }
+};
+
 // ---------- Who is the viewer? ----------
 export const viewerFamilyId = (user: Viewer | null | undefined): string | undefined => {
   const le = user?.linkedEntities as { familyId?: string; familyIdRef?: string } | undefined;

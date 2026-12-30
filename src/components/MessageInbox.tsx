@@ -6,6 +6,9 @@ import { KIND_LABEL, hasFamilyAcknowledged, isReadBy, messageKind, needsConfirma
 import { isLeader } from '../utils/permissions';
 import type { Message } from '../types/pulse';
 import { EmptyState } from './ui/AppStates';
+import { Btn } from './admin/ui';
+
+const PAGE = 30;
 
 type Tab = 'all' | 'action' | 'unread' | 'sent' | 'replies';
 
@@ -30,6 +33,7 @@ export const MessageInbox: React.FC<{ priorityFilter: string }> = ({ priorityFil
   const familyId = currentUser?.linkedEntities.familyId;
 
   const [tab, setTab] = useState<Tab>('all');
+  const [limit, setLimit] = useState(PAGE);
   const [replyFor, setReplyFor] = useState<string | null>(null);
   const [replyText, setReplyText] = useState('');
 
@@ -87,7 +91,7 @@ export const MessageInbox: React.FC<{ priorityFilter: string }> = ({ priorityFil
             key={t.id}
             role="tab"
             aria-selected={tab === t.id}
-            onClick={() => setTab(t.id)}
+            onClick={() => { setTab(t.id); setLimit(PAGE); }}
             className={`shrink-0 px-3 py-2.5 text-xs font-semibold border-b-2 -mb-px transition-colors ${
               tab === t.id ? 'border-[#0040A0] text-[#0040A0]' : 'border-transparent text-slate-500 hover:text-slate-800'
             }`}
@@ -106,7 +110,7 @@ export const MessageInbox: React.FC<{ priorityFilter: string }> = ({ priorityFil
             <EmptyState icon={<Inbox className="w-6 h-6" />} title={emptyCopy[tab].title} description={emptyCopy[tab].text} />
           </div>
         ) : (
-          shown.map((m) => {
+          shown.slice(0, limit).map((m) => {
             const kind = messageKind(m);
             const pr = normalizePriority(m.priority);
             const needs = needsConfirmationFrom(m, user, ctx);
@@ -215,6 +219,7 @@ export const MessageInbox: React.FC<{ priorityFilter: string }> = ({ priorityFil
           })
         )}
       </div>
+      {shown.length > limit && <div className="p-4 text-center border-t border-slate-100"><Btn tone="quiet" onClick={() => setLimit(limit + PAGE)}>Show more ({shown.length - limit} left)</Btn></div>}
       <div className="px-4 py-2.5 text-[11px] text-slate-500 flex items-center gap-1.5 border-t border-slate-100">
         <Bell className="w-3 h-3" /> {messages.length} message{messages.length === 1 ? '' : 's'} in your history
       </div>

@@ -6,7 +6,7 @@ import http from 'http';
 import os from 'os';
 import path from 'path';
 import fs from 'fs';
-import { spawn } from 'child_process';
+import { startServer } from './test-server.mjs';
 const calls=[];
 const DATA=path.join(os.tmpdir(),'pulse-e2e-data');
 const mock=http.createServer((req,res)=>{let b='';req.on('data',d=>b+=d);req.on('end',()=>{
@@ -18,8 +18,7 @@ await new Promise(r=>mock.listen(4010,r));
 const env={...process.env,PORT:'3090',DATA_DIR:DATA,NODE_ENV:'development',WHATSAPP_TOKEN:'tok_test_123',WHATSAPP_PHONE_NUMBER_ID:'555000111',WHATSAPP_API_BASE:'http://localhost:4010',NOTIFY_QUIET_HOURS:'off',OUTBOX_INTERVAL_MS:'700',APP_URL:'https://pulse.example',PULSE_SESSION_SECRET:'e2e-secret-e2e-secret'};
 delete env.DATABASE_URL;
 fs.rmSync(DATA,{recursive:true,force:true});
-const srv=spawn('npx',['tsx','server/index.ts'],{cwd:process.cwd(),env,stdio:'ignore',detached:true});
-await new Promise(r=>setTimeout(r,9000));
+const srv=await startServer(env);
 const B='http://localhost:3090';let pass=0,fail=0;
 const t=(name,cond,extra='')=>{console.log((cond?'PASS ':'FAIL ')+name+(cond?'':'  '+extra));cond?pass++:fail++;};
 const J=async(p,o={})=>{const r=await fetch(B+p,o);let b=null;try{b=await r.json()}catch{}return {s:r.status,b}};
@@ -120,4 +119,4 @@ try{
  t('sign-in code never stored in plain text',!fs.readFileSync(path.join(DATA,'pulse-db.json'),'utf8').includes(code));
 }catch(e){console.log('TEST ERROR',e);fail++}
 console.log(`\n${pass} passed, ${fail} failed`);
-try{process.kill(-srv.pid)}catch{}mock.close();process.exit(fail?1:0);
+srv.stop();mock.close();process.exit(fail?1:0);

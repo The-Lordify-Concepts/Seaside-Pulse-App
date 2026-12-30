@@ -5,13 +5,12 @@
 import os from 'os';
 import path from 'path';
 import fs from 'fs';
-import { spawn } from 'child_process';
+import { startServer } from './test-server.mjs';
 const DATA = path.join(os.tmpdir(), 'pulse-accounts-e2e');
 const env = { ...process.env, PORT: '3091', DATA_DIR: DATA, NODE_ENV: 'development' };
 delete env.DATABASE_URL;
 fs.rmSync(DATA, { recursive: true, force: true });
-const srv = spawn('npx', ['tsx', 'server/index.ts'], { cwd: process.cwd(), env, stdio: 'ignore', detached: true });
-await new Promise((r) => setTimeout(r, 9000));
+const srv = await startServer(env);
 const B = 'http://localhost:3091';
 let pass = 0, fail = 0;
 const t = (name, cond, extra = '') => { console.log((cond ? 'PASS ' : 'FAIL ') + name + (cond ? '' : '  ' + extra)); cond ? pass++ : fail++; };
@@ -131,8 +130,11 @@ try {
   t('sample data cleared', clr.b.ok === true && clr.b.state.families.length === 0 && clr.b.state.students.length === 0, JSON.stringify(clr.b.message));
   t('a removed parent is signed out', (await J('/api/pulse/bootstrap', { headers: { authorization: 'Bearer ' + okl.b.token } })).s === 401);
   t('the administrator still works and the real classes remain', (await J('/api/pulse/bootstrap', { headers: { authorization: 'Bearer ' + ta } })).s === 200 && clr.b.state.classes.some((c) => c.name === 'Year 7 Beta'));
+} catch (e) {
+  console.log('TEST ERROR', e);
+  fail++;
 } finally {
-  try { process.kill(-srv.pid); } catch {}
+  srv.stop();
   console.log(`\n${pass} passed, ${fail} failed`);
   process.exit(fail ? 1 : 0);
 }

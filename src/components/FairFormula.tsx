@@ -24,13 +24,17 @@ export const FairFormula: React.FC = () => {
   const pw = parentRules.reduce((n, r) => n + r.currentWeight, 0);
   const total = Math.max(1, sw + pw);
 
+  const studentPct = Math.round(sw);
+  const parentPct = Math.round(pw);
+  const example = { children: (33 / 2) * (sw / 100), parents: 15 * (pw / 100) };
+
   // The family's real mix (only shown to a family about itself)
   let mine: { student: number; parent: number } | null = null;
   if (currentFamily && (role === 'parent' || role === 'student')) {
     const sum = (rules: typeof categoryRules) => rules.reduce((n, r) => n + (currentFamily.categoryScores?.[r.id] || 0), 0);
     const student = sum(studentRules);
     const parent = sum(parentRules);
-    if (student + parent > 0) mine = { student, parent };
+    if (Math.round(student) + Math.round(parent) > 0) mine = { student: Math.round(student), parent: Math.round(parent) };
   }
 
   return (
@@ -39,7 +43,7 @@ export const FairFormula: React.FC = () => {
         <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-indigo-600"><Scale className="w-4 h-4" /> The fair formula</div>
         <h1 className="mt-1 text-xl sm:text-3xl font-bold tracking-tight text-slate-900">How family points work</h1>
         <p className="mt-2 text-sm text-slate-600 max-w-2xl leading-relaxed">
-          A family's score is the total of every point recorded for it this term. The programme is designed so that most of it comes from your child's own habits, and a smaller part from how involved parents are.
+          Points from the children are shared by the number of children, so a bigger family has no head start. Then the children's part counts for {studentPct}% and the parents' part for {parentPct}%. The result is your Impact Score for the term.
         </p>
 
         <div className="mt-5" aria-label={`Designed mix: ${Math.round((sw / total) * 100)}% student, ${Math.round((pw / total) * 100)}% parent`}>
@@ -54,7 +58,7 @@ export const FairFormula: React.FC = () => {
           <div className="mt-4 rounded-lg bg-blue-50 border border-blue-100 p-3 text-xs text-slate-700">
             <div className="font-semibold text-slate-900">Your family this term</div>
             <div className="mt-0.5">
-              {mine.student} points from student habits and {mine.parent} from parent participation
+              {mine.student} of your Impact Score comes from student habits and {mine.parent} from parent participation
               {' '}({Math.round((mine.student / (mine.student + mine.parent)) * 100)}% / {Math.round((mine.parent / (mine.student + mine.parent)) * 100)}%).
             </div>
           </div>
@@ -67,7 +71,7 @@ export const FairFormula: React.FC = () => {
           <ol className="mt-4 space-y-4">
             <Step n={1} title="Student habits">Teachers award points for punctuality, homework, projects, behaviour and class participation.</Step>
             <Step n={2} title="Parent participation">Families earn points for confirming school messages, attending meetings and events, and volunteering.</Step>
-            <Step n={3} title="Add it up">Every approved point is added to the family's score. Corrected or removed points are taken off again.</Step>
+            <Step n={3} title="Apply the Fair Formula">The children's points are divided by the number of children, then both parts are weighted. Corrected or removed points are taken off again. "This week" means the last 7 days and "this month" the last 30.</Step>
           </ol>
         </section>
 
@@ -89,10 +93,12 @@ export const FairFormula: React.FC = () => {
                   <td className="py-2 text-right font-mono tabular-nums">+{pts}</td>
                 </tr>
               ))}
-              <tr className="font-bold text-slate-900"><td className="py-2" colSpan={2}>Family score</td><td className="py-2 text-right font-mono tabular-nums">48</td></tr>
+              <tr className="text-slate-600"><td className="py-2" colSpan={2}>Children: 33 points ÷ 2 children × {studentPct}%</td><td className="py-2 text-right font-mono tabular-nums">{example.children.toFixed(1)}</td></tr>
+              <tr className="text-slate-600"><td className="py-2" colSpan={2}>Parents: 15 points × {parentPct}%</td><td className="py-2 text-right font-mono tabular-nums">{example.parents.toFixed(1)}</td></tr>
+              <tr className="font-bold text-slate-900"><td className="py-2" colSpan={2}>Impact Score</td><td className="py-2 text-right font-mono tabular-nums">{Math.round(example.children + example.parents)}</td></tr>
             </tbody>
           </table>
-          <p className="mt-2 text-xs text-slate-600">33 of the 48 points (about 69%) came from the children and 15 (about 31%) from the parents. The mix moves as the term goes on.</p>
+          <p className="mt-2 text-xs text-slate-600">Categories count in proportion to the weights the school sets, shown below.</p>
         </section>
       </div>
 

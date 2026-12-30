@@ -1,10 +1,10 @@
 import React, { useState } from 'react';
+import { designedMix } from '../../shared/scoring';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import { Timeframe, LeaderboardCategory } from '../types/pulse';
 import { 
   Trophy, 
-  Award, 
   TrendingUp, 
   Users, 
   Clock, 
@@ -14,14 +14,17 @@ import {
   Eye,
   Lock,
   ChevronRight,
-  Sparkles,
   Filter
 } from 'lucide-react';
-import { PodiumCard, CategoryChip, RankMedal, SchoolRibbon, ConfettiDots, AchievementBadge, AnimatedConfetti } from './ui/Visuals';
+import { PodiumCard, CategoryChip, RankMedal, SchoolRibbon, ConfettiDots, AnimatedConfetti } from './ui/Visuals';
 
 export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }> = ({ onNavigateToParentPortal }) => {
   const { currentUser } = useAuth();
-  const { currentFamily, getLeaderboardData } = usePulse();
+  const { categoryRules, currentFamily, getLeaderboardData, terms } = usePulse();
+  const mix = designedMix(categoryRules);
+  // the name the office gave the running term under Admin > Classes and terms
+  const termName = terms.find((t) => t.status === 'active')?.name || 'This Term';
+  const timeframeLabels: Record<Timeframe, string> = { weekly: 'This Week', monthly: 'This Month', termly: termName };
   const [timeframe, setTimeframe] = useState<Timeframe>('termly');
   const [category, setCategory] = useState<LeaderboardCategory>('overall');
   const [showFairFormulaModal, setShowFairFormulaModal] = useState<boolean>(false);
@@ -55,7 +58,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
     { 
       id: 'assignments', 
       label: 'Assignments & Projects', 
-      icon: <BookOpen className="w-4 h-4 text-blue-500 shrink-0" />,
+      icon: <BookOpen className="w-4 h-4 text-sky-400 shrink-0" />,
       desc: 'Early and on-schedule homework, reading logs, and STEM projects'
     },
     { 
@@ -67,7 +70,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
     { 
       id: 'parent_participation', 
       label: 'Parent Participation', 
-      icon: <Users className="w-4 h-4 text-indigo-500 shrink-0" />,
+      icon: <Users className="w-4 h-4 text-violet-400 shrink-0" />,
       desc: 'PTA conferences, event attendance, communications, and volunteering'
     },
     { 
@@ -133,13 +136,13 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
               <button
                 key={t}
                 onClick={() => setTimeframe(t)}
-                className={`flex-1 sm:flex-initial px-3 sm:px-3.5 py-1.5 text-xs font-medium rounded-md capitalize transition-all whitespace-nowrap text-center ${
+                className={`flex-1 sm:flex-initial px-3 sm:px-3.5 py-1.5 text-xs font-medium rounded-md transition-all whitespace-nowrap text-center ${
                   timeframe === t
                     ? 'bg-white text-[#0040A0] font-semibold shadow-sm'
                     : 'text-blue-100 hover:text-white'
                 }`}
               >
-                {t === 'weekly' ? 'This Week' : t === 'monthly' ? 'This Month' : 'Autumn Term 2026'}
+                {timeframeLabels[t]}
               </button>
             ))}
           </div>
@@ -151,7 +154,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
         </div>
 
         {/* Category Tab Strip - smoothly scrollable on mobile */}
-        <div className="mt-5 flex items-center gap-2 overflow-x-auto pb-1.5 scrollbar-none -mx-2 px-2 sm:mx-0 sm:px-0">
+        <div className="mt-5 flex items-center gap-2 overflow-x-auto sm:flex-wrap pb-1.5 scrollbar-none -mx-2 px-2 sm:mx-0 sm:px-0">
           {categoryLabels.map((cat) => (
             <CategoryChip
               key={cat.id}
@@ -234,7 +237,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
             </h2>
           </div>
           <span className="text-xs text-slate-500">
-            Official Public School Display · {timeframe.toUpperCase()}
+            Official Public School Display · {timeframeLabels[timeframe]}
           </span>
         </div>
 
@@ -246,69 +249,48 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
           </div>
         )}
 
-        {/* Podium Grid — reorder visual so 2nd | 1st | 3rd on desktop */}
         <div className="relative">
           {topThree.length > 0 && <AnimatedConfetti active key={timeframe + '-' + category} />}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 md:items-end">
-          {(() => {
-            const order = topThree.length >= 3 ? [1, 0, 2] : topThree.map((_, i) => i);
-            return order.map((idx) => {
-              const item = topThree[idx];
-              if (!item) return null;
-              const rank = (idx + 1) as 1 | 2 | 3;
-              return (
-                <div key={item.family.id} className={rank === 1 ? 'md:order-2' : rank === 2 ? 'md:order-1' : 'md:order-3'}>
-                  <PodiumCard
-                    rank={rank}
-                    title={item.family.displayTitle}
-                    subtitle={item.family.parentNames}
-                    score={item.score}
-                    hideScore={scoresHidden}
-                    elevate={rank === 1}
-                    footerLeft={
-                      <>
-                        <Sparkles className="w-3.5 h-3.5" />
-                        <span>School Exemplar</span>
-                      </>
-                    }
-                    footerRight={timeframe === 'weekly' ? 'Weekly Lead' : 'Term Impact'}
-                  >
-                    {item.family.children.length > 0 && (<>
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-slate-500 shrink-0">Children:</span>
-                      <span className="font-medium text-slate-800 text-right">
-                        {item.family.children.map((c) => c.name).join(', ')}
-                      </span>
-                    </div>
-                    <div className="flex items-start justify-between gap-2">
-                      <span className="text-slate-500 shrink-0">Classes:</span>
-                      <span className="text-slate-700 text-right">
-                        {item.family.children.map((c) => c.className).filter(Boolean).join(', ')}
-                      </span>
-                    </div>
-                    </>)}
-                    {rank === 1 && (
-                      <div className="pt-2 flex flex-wrap gap-2 justify-end">
-                        <AchievementBadge kind="champion" size="sm" showLabel={false} />
-                        <AchievementBadge kind="century" size="sm" showLabel={false} />
-                      </div>
-                    )}
-                  </PodiumCard>
-                </div>
-              );
-            });
-          })()}
+          {/* 2nd | 1st | 3rd on wide screens; families on equal points share a medal */}
+          <ol className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6 md:items-end">
+            {topThree.slice(0, 3).map((item, i) => (
+              <li key={item.family.id} className={topThree.length < 3 ? '' : i === 0 ? 'md:order-2' : i === 1 ? 'md:order-1' : 'md:order-3'}>
+                <PodiumCard
+                  rank={Math.min(item.rank, 3) as 1 | 2 | 3}
+                  title={item.family.displayTitle}
+                  subtitle={item.family.parentNames}
+                  score={item.score}
+                  hideScore={scoresHidden}
+                >
+                  {item.family.children.length > 0 && item.family.children.map((c) => c.name).join(', ')}
+                </PodiumCard>
+              </li>
+            ))}
+          </ol>
         </div>
-        </div>
+
+        {topThree.length > 3 && (
+          <ol className="bg-white rounded-2xl border border-slate-200 shadow-xs divide-y divide-slate-100" aria-label="More families on the board">
+            {topThree.slice(3).map((item) => (
+              <li key={item.family.id} className="flex items-center gap-3 px-4 py-3">
+                <span className="w-10 flex justify-center shrink-0">
+                  {item.rank <= 3
+                    ? <RankMedal rank={item.rank as 1 | 2 | 3} size="sm" />
+                    : <span className="w-8 h-8 rounded-full bg-blue-50 border border-blue-200 text-[#0040A0] text-sm font-bold flex items-center justify-center">{item.rank}</span>}
+                </span>
+                <span className="font-semibold text-sm text-slate-900 flex-1 min-w-0 break-words">{item.family.displayTitle}</span>
+                {!scoresHidden && <span className="text-sm text-slate-700 shrink-0"><span className="font-mono font-bold tabular-nums">{item.score}</span> points</span>}
+              </li>
+            ))}
+          </ol>
+        )}
       </div>
 
       {/* Category Winner Spotlight */}
       {category !== 'overall' && categoryWinner && (
         <div className="bg-gradient-to-r from-amber-50 via-white to-blue-50 rounded-2xl border-2 border-amber-200 p-4 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 shadow-sm">
           <div className="flex items-start sm:items-center gap-3 sm:gap-4">
-            <div className="w-12 h-12 sm:w-14 sm:h-14 rounded-2xl bg-gradient-to-br from-amber-400 to-amber-600 text-white flex items-center justify-center shrink-0 mt-0.5 sm:mt-0 shadow-md shadow-amber-300/40">
-              <Award className="w-5 h-5 sm:w-6 sm:h-6" />
-            </div>
+            <RankMedal rank={1} size="md" />
             <div>
               <div className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-indigo-700">
                 {currentCategoryInfo.label} · Category Champion
@@ -452,13 +434,13 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
               
               <div className="bg-slate-50 p-3 sm:p-4 rounded-lg border border-slate-200 space-y-2 text-xs font-mono">
                 <div className="font-semibold text-slate-900 text-xs sm:text-sm">How PULSE Calculates the Impact Score:</div>
-                <div>1. Student Activity (80% Weight): Normalized per child.</div>
+                <div>1. Student Activity ({mix.student}% Weight): Normalized per child.</div>
                 <div className="text-indigo-700 break-words">
                   Normalized Student Score = (Score Child A + Score Child B + ...) ÷ Number of Children
                 </div>
-                <div>2. Parent Participation (20% Weight): Family-level activities (PTA, events, volunteering, communication).</div>
+                <div>2. Parent Participation ({mix.parent}% Weight): Family-level activities (PTA, events, volunteering, communication).</div>
                 <div className="font-bold text-slate-900 break-words">
-                  Total Impact Score = (0.80 × Normalized Student Score) + (0.20 × Parent Participation Score)
+                  Total Impact Score = ({(mix.student / 100).toFixed(2)} × Normalized Student Score) + ({(mix.parent / 100).toFixed(2)} × Parent Participation Score)
                 </div>
               </div>
 

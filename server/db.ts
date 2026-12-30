@@ -6,9 +6,20 @@
  *  - otherwise         -> a JSON file in DATA_DIR (local development; resets on free hosts).
  *
  * The routes use the same synchronous readDb/writeDb/withDb either way. In Postgres mode the
- * whole document is held in memory (one API process) and saved to the database after every
- * write, in order, so a restart loses nothing that was acknowledged more than a moment ago.
+ * whole document is held in memory and saved to the database after every write, in order.
+ *
+ * During an update the old and the new server run side by side for a moment. To keep either from
+ * overwriting the other's work:
+ *  - every API request first checks for changes saved by the other server (refreshDb);
+ *  - a save only succeeds if the database still holds the version it was based on. If not, the
+ *    change is dropped, the newer data is loaded and the browser is told to send it again;
+ *  - an API answer that changed something is only sent once the change is saved (settled).
+ *
+ * The first save of each day also keeps a copy of the data as it was before (table pulse_backups,
+ * 30 days). `npm run server:backups` lists them and puts one back.
  */
+import { AsyncLocalStorage } from 'async_hooks';
+import { randomUUID } from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -42,8 +53,23 @@ export const STORE_MODE: 'postgres' | 'file' = DATABASE_URL ? 'postgres' : 'file
 
 let pool: pg.Pool | null = null;
 let cache: DbShape | null = null; // Postgres mode only
-let dirty = false;
+let saved: DbShape | null = null; // the last state known to be in the database (writes replace `cache`, never change it)
+let version = ''; // which saved state `saved` is
+let unsure = false; // a save failed half-way: reload before trusting the memory copy
 let saving: Promise<void> | null = null;
+
+/** Every write gets a number; a batch of writes succeeds or fails together. */
+let lastWrite = 0;
+let settledUpTo = 0;
+const lost = new Set<number>();
+export const BACKUP_DAYS = 30;
+
+/** Remembers the last write made while handling one request. */
+const requestWrites = new AsyncLocalStorage<{ last: number }>();
+export const trackWrites = <T>(fn: () => T): T => requestWrites.run({ last: 0 }, fn);
+
+// updated_at doubles as the version. Servers from before this check also set it on every save.
+const VERSION_SQL = `to_char(updated_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US')`;
 
 /** Accepts a certificate pasted with real line breaks, literal "\\n", or all on one line (some
  *  hosts collapse line breaks into spaces) and rebuilds standard PEM text. */
@@ -135,45 +161,136 @@ export async function initDb(): Promise<void> {
     data bytea NOT NULL,
     updated_at timestamptz NOT NULL DEFAULT now()
   )`);
-  const r = await p.query('SELECT data FROM pulse_state WHERE id = 1');
+  await p.query(`CREATE TABLE IF NOT EXISTS pulse_backups (
+    day date PRIMARY KEY,
+    data jsonb NOT NULL,
+    taken_at timestamptz NOT NULL DEFAULT now()
+  )`);
+  // Supabase serves public tables over the web; with row security and no policy nobody gets in that way
+  await p.query('ALTER TABLE pulse_backups ENABLE ROW LEVEL SECURITY');
+  await load();
+}
+
+async function load(): Promise<void> {
+  const before = lastWrite;
+  const r = await getPool().query(`SELECT data, ${VERSION_SQL} AS version FROM pulse_state WHERE id = 1`);
+  if (lastWrite !== before || (lastWrite !== settledUpTo && !unsure)) return; // something was written meanwhile; its save does the version check
   if (r.rows[0]) {
     const loaded = r.rows[0].data as DbShape;
     loaded.sessions ||= [];
-    cache = loaded;
+    cache = saved = loaded;
+    version = r.rows[0].version;
   } else {
-    cache = null;
+    cache = saved = null;
+    version = '';
+  }
+  unsure = false;
+}
+
+/** Picks up changes saved by another running server. Cheap when there are none. */
+export async function refreshDb(): Promise<void> {
+  if (STORE_MODE === 'file') return;
+  while (saving) await saving;
+  if (!unsure) {
+    const r = await getPool().query(`SELECT ${VERSION_SQL} AS version FROM pulse_state WHERE id = 1`);
+    if (saving || (r.rows[0]?.version ?? '') === version) return;
+  }
+  await load();
+}
+
+const pause = (ms: number) => new Promise((r) => setTimeout(r, ms));
+
+/** Saves one state if the database still holds the version it was based on. */
+async function saveOnce(data: DbShape, saveId: string): Promise<'saved' | 'conflict'> {
+  const client = await getPool().connect();
+  let broken: Error | undefined;
+  try {
+    await client.query('BEGIN');
+    const cur = await client.query(`SELECT ${VERSION_SQL} AS version, data->>'saveId' AS save_id FROM pulse_state WHERE id = 1 FOR UPDATE`);
+    const now = cur.rows[0];
+    if (now?.save_id === saveId) { // an earlier attempt did arrive, only its answer was lost
+      await client.query('COMMIT');
+      version = now.version;
+      return 'saved';
+    }
+    if (!now || now.version !== version) {
+      await client.query('ROLLBACK');
+      return 'conflict';
+    }
+    const kept = await client.query(`INSERT INTO pulse_backups (day, data) SELECT CURRENT_DATE, data FROM pulse_state WHERE id = 1 ON CONFLICT (day) DO NOTHING`);
+    if (kept.rowCount) await client.query(`DELETE FROM pulse_backups WHERE day < CURRENT_DATE - ${BACKUP_DAYS}`);
+    const r = await client.query(
+      `UPDATE pulse_state SET data = $1::jsonb, updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
+       WHERE id = 1 RETURNING ${VERSION_SQL} AS version`,
+      [JSON.stringify({ ...data, saveId })]
+    );
+    await client.query('COMMIT');
+    version = r.rows[0].version;
+    return 'saved';
+  } catch (e) {
+    broken = e as Error;
+    throw e;
+  } finally {
+    client.release(broken); // a failed connection is closed, which also undoes its unfinished work
   }
 }
 
 async function persist(): Promise<void> {
-  while (dirty && cache) {
-    dirty = false;
-    const snapshot = JSON.stringify(cache);
-    try {
-      await getPool().query(
-        `INSERT INTO pulse_state (id, data, updated_at) VALUES (1, $1::jsonb, now())
-         ON CONFLICT (id) DO UPDATE SET data = EXCLUDED.data, updated_at = now()`,
-        [snapshot]
-      );
-    } catch (e) {
-      dirty = true; // try again on the next write or flush
-      console.error('Could not save to the database:', (e as Error).message);
-      return;
+  while (cache && settledUpTo < lastWrite) {
+    const upTo = lastWrite;
+    const data = cache;
+    const saveId = randomUUID();
+    let result: 'saved' | 'conflict' | 'failed' = 'failed';
+    for (let attempt = 0; attempt < 3 && result === 'failed'; attempt++) {
+      if (attempt) await pause(300 * attempt);
+      try {
+        result = await saveOnce(data, saveId);
+      } catch (e) {
+        console.error('Could not save to the database:', (e as Error).message);
+      }
     }
+    if (result === 'saved') {
+      saved = data;
+      settledUpTo = upTo;
+      continue;
+    }
+    // Nothing since the last good save was stored. Forget it, so what people see is what is saved.
+    for (let n = settledUpTo + 1; n <= lastWrite; n++) lost.add(n);
+    settledUpTo = lastWrite;
+    cache = saved;
+    unsure = true;
+    if (result === 'conflict') await load().catch((e) => console.error('Could not reload the data:', (e as Error).message));
+    setTimeout(() => lost.clear(), 60_000).unref?.();
   }
 }
 
 function schedulePersist() {
-  dirty = true;
-  if (!saving) {
-    saving = persist().finally(() => { saving = null; if (dirty) schedulePersist(); });
+  if (!saving) saving = persist().finally(() => { saving = null; if (settledUpTo < lastWrite) schedulePersist(); });
+}
+
+/** Waits until this request's changes are in the database. False = they were not saved. */
+export async function settled(): Promise<boolean> {
+  const mine = requestWrites.getStore()?.last || 0;
+  if (!mine) return true;
+  while (settledUpTo < mine && saving) await saving;
+  return !lost.has(mine);
+}
+
+/** For work outside a request: makes a change and repeats it on fresh data until it is saved. */
+export async function commitDb<T>(mutator: (db: DbShape) => T): Promise<T> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    await refreshDb();
+    const out = await trackWrites(async () => {
+      const value = withDb(mutator);
+      return { value, ok: await settled() };
+    });
+    if (out.ok) return out.value;
   }
+  throw new Error('The change could not be saved.');
 }
 
 /** Waits for pending saves (used on shutdown and by the seed script). */
 export async function flushDb(): Promise<void> {
-  if (STORE_MODE === 'file') return;
-  if (dirty && !saving) schedulePersist();
   while (saving) await saving;
 }
 
@@ -194,7 +311,7 @@ export async function saveNewDb(db: DbShape): Promise<void> {
     [JSON.stringify(db)]
   );
   if (r.rowCount === 0) console.log('A database already exists, so the seed did nothing (your data is untouched).');
-  else cache = db;
+  else await load();
 }
 
 export function dbExists(): boolean {
@@ -224,6 +341,9 @@ export function readDb(): DbShape {
 export function writeDb(db: DbShape): void {
   if (STORE_MODE === 'postgres') {
     cache = structuredClone(db);
+    lastWrite++;
+    const request = requestWrites.getStore();
+    if (request) request.last = lastWrite;
     schedulePersist();
     return;
   }

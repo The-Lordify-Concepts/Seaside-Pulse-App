@@ -81,7 +81,7 @@ export const RulesAndWeightsModal: React.FC = () => {
               PULSE Point Rules & Weighting
             </h1>
             <p className="text-xs sm:text-sm text-slate-600 mt-1 max-w-2xl leading-relaxed">
-              Transparent, balanced criteria designed to recognize both student positive development and family engagement.
+              Transparent, balanced criteria designed to recognize both student positive development and family engagement. Saving new weights recalculates every score for this term straight away.
             </p>
           </div>
 
@@ -166,7 +166,7 @@ export const RulesAndWeightsModal: React.FC = () => {
                 Student Habits & Achievements
               </h2>
               <p className="text-xs text-slate-500">
-                Accounts for 80% of Family Impact Score
+                Accounts for {studentSum}% of Family Impact Score
               </p>
             </div>
             <span className="font-mono text-xs sm:text-sm font-bold text-indigo-700 tabular-nums">
@@ -215,7 +215,7 @@ export const RulesAndWeightsModal: React.FC = () => {
                 Parent Participation & Partnership
               </h2>
               <p className="text-xs text-slate-500">
-                Accounts for 20% of Family Impact Score
+                Accounts for {parentSum}% of Family Impact Score
               </p>
             </div>
             <span className="font-mono text-xs sm:text-sm font-bold text-emerald-700 tabular-nums">

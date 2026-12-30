@@ -81,7 +81,15 @@
 }
 
 
+/* A slow glint across the first-place medal */
+@keyframes medal-shine {
+  0%, 60% { transform: translateX(-30px); }
+  100% { transform: translateX(120px); }
+}
+.medal-shine { animation: medal-shine 4.5s ease-in-out infinite; }
+
 @media (prefers-reduced-motion: reduce) {
+  .medal-shine { animation: none !important; }
   *, *::before, *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;

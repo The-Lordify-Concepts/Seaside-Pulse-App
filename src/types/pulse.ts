@@ -135,6 +135,8 @@ export interface FamilyChild {
   yearGroup: string;
   className: string;
   classId?: string;
+  /** How much of the family's Impact Score this child earned this term */
+  impact?: number;
 }
 
 export interface Family {
@@ -145,7 +147,12 @@ export interface Family {
   weeklyScore: number;
   monthlyScore: number;
   termlyScore: number;
+  /** This term's Impact Score split by category (see shared/scoring.ts) */
   categoryScores: Record<CategoryId, number>;
+  /** The same split for the last 7 and 30 days */
+  recentCategoryScores?: { weekly: Record<CategoryId, number>; monthly: Record<CategoryId, number> };
+  /** Score brought into this term from the one before */
+  carried?: { total: number; categories: Partial<Record<CategoryId, number>> };
   privateRank?: number;
   previousTermScore?: number;
   /** Named automatically after a surname during a CSV import (unrelated families can share a surname) */

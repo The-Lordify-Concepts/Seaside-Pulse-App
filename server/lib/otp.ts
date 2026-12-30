@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import { readDb, withDb } from '../db.js';
+import { commitDb, readDb, withDb } from '../db.js';
 import { normalizePhone } from '../../shared/phone.js';
 import { sendTemplate, providerMode } from './whatsapp.js';
 
@@ -41,7 +41,7 @@ export async function requestCode(rawPhone: string): Promise<RequestOutcome> {
   if (recent.length >= PER_PHONE_PER_15_MIN) return {};
 
   const code = sixDigits();
-  withDb((d) => {
+  await commitDb((d) => { // saved before it is sent, so the code always works
     d.otps = [...(d.otps || []).filter((o) => new Date(o.expiresAt).getTime() > now), {
       id: crypto.randomBytes(6).toString('hex'), userId: user.id, codeHash: hashCode(user.id, code),
       expiresAt: new Date(now + TTL_MS).toISOString(), attempts: 0, createdAt: new Date(now).toISOString()

@@ -5,19 +5,20 @@ import type { AppSettings, CategoryRule, Family, LeaderboardCategory, PointEntry
 export const effectivePoints = (a: PointEntry): number => (a.status === 'voided' ? 0 : a.rawPoints);
 
 export const familyScoreFor = (fam: Family, timeframe: Timeframe, category: LeaderboardCategory): number => {
-  const c = fam.categoryScores || ({} as Family['categoryScores']);
+  const recent = timeframe === 'termly' ? undefined : fam.recentCategoryScores?.[timeframe];
+  const c = (timeframe === 'termly' ? fam.categoryScores : recent) || ({} as Family['categoryScores']);
   switch (category) {
     case 'overall':
       return timeframe === 'weekly' ? fam.weeklyScore : timeframe === 'monthly' ? fam.monthlyScore : fam.termlyScore;
     case 'punctuality':
-      return c.attendance_punctuality || 0;
+      return Math.round(c.attendance_punctuality || 0);
     case 'assignments':
-      return (c.assignments || 0) + (c.projects || 0);
+      return Math.round((c.assignments || 0) + (c.projects || 0));
     case 'behaviour':
     case 'character':
-      return (c.behaviour_character || 0) + (c.participation || 0);
+      return Math.round((c.behaviour_character || 0) + (c.participation || 0));
     case 'parent_participation':
-      return (c.pta_meetings || 0) + (c.event_attendance || 0) + (c.communication || 0) + (c.volunteering || 0);
+      return Math.round((c.pta_meetings || 0) + (c.event_attendance || 0) + (c.communication || 0) + (c.volunteering || 0));
     case 'most_improved':
       return Math.max(0, fam.termlyScore - (fam.previousTermScore ?? fam.termlyScore));
     default:

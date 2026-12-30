@@ -17,6 +17,12 @@ export const SCHOOL_CLASSES: { section: Section; base: string; arms: string[] }[
 export const allClassNames = (): { name: string; section: Section; base: string; arm?: string }[] =>
   SCHOOL_CLASSES.flatMap((c) => (c.arms.length ? c.arms.map((arm) => ({ name: `${c.base} ${arm}`, section: c.section, base: c.base, arm })) : [{ name: c.base, section: c.section, base: c.base }]));
 
+/** Year groups in teaching order; any the school list does not know come last. */
+export const sortYearGroups = (groups: string[]): string[] => {
+  const order = (g: string) => { const i = SCHOOL_CLASSES.findIndex((c) => c.base === g); return i < 0 ? SCHOOL_CLASSES.length : i; };
+  return [...new Set(groups.filter(Boolean))].sort((a, b) => order(a) - order(b) || a.localeCompare(b, undefined, { numeric: true }));
+};
+
 const squash = (s: unknown) => String(s ?? '').trim().replace(/\s+/g, ' ');
 
 export const titleCase = (s: string) => s.toLowerCase().replace(/(^|[\s'’-])([a-z\u00c0-\u024f])/g, (_m, p, c) => p + c.toUpperCase());

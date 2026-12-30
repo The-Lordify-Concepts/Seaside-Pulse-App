@@ -7,6 +7,7 @@
 import 'dotenv/config';
 import express from 'express';
 import { spawnSync } from 'child_process';
+import { createRequire } from 'module';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import authRoutes from './routes/auth.js';
@@ -35,7 +36,9 @@ async function ensureSeeded() {
   }
   console.log('No database found — running seed…');
   const seedPath = path.join(__dirname, 'seed.ts');
-  const result = spawnSync('npx', ['tsx', seedPath], {
+  // Run tsx through Node itself: Windows cannot start `npx` without a shell.
+  const tsxCli = createRequire(import.meta.url).resolve('tsx/cli');
+  const result = spawnSync(process.execPath, [tsxCli, seedPath], {
     env: { ...process.env },
     stdio: 'inherit',
     shell: false

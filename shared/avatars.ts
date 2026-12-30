@@ -18,7 +18,7 @@ export const avatarKeyForUser = (u: KeyUser | null | undefined): string | null =
   if (u.role === 'student') return le.studentId ? `student:${le.studentId}` : null;
   if (u.role === 'parent') return le.parentId ? `parent:${le.parentId}` : null;
   if (u.role === 'teacher') return le.teacherId ? `teacher:${le.teacherId}` : null;
-  if (u.role === 'admin') return `admin:${u.id}`;
+  if (u.role === 'admin' || u.role === 'section_admin' || u.role === 'executive') return `admin:${u.id}`;
   return null;
 };
 

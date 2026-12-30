@@ -49,7 +49,7 @@ export const Pill: React.FC<{ tone?: 'green' | 'amber' | 'rose' | 'slate' | 'blu
 export const CredentialsDialog: React.FC<{ credentials: TempCredential[]; onClose: () => void }> = ({ credentials, onClose }) => {
   const [copied, setCopied] = useState(false);
   const many = credentials.length > 1;
-  const roleName = (r?: string) => (r === 'parent' ? 'Parent' : r === 'student' ? 'Student' : r === 'teacher' ? 'Teacher' : r === 'admin' ? 'Admin' : '');
+  const roleName = (r?: string) => (r === 'parent' ? 'Parent' : r === 'student' ? 'Student' : r === 'teacher' ? 'Teacher' : r === 'admin' ? 'Super admin' : r === 'section_admin' ? 'Section admin' : r === 'executive' ? 'School leader' : '');
   const text = credentials
     .map((c) => `${c.name}${c.role ? ` (${roleName(c.role)}${c.detail ? `, ${c.detail}` : ''})` : ''}\n  Username: ${c.username || c.email}\n  Temporary password: ${c.tempPassword}`)
     .join('\n\n');

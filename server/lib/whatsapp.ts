@@ -6,7 +6,7 @@
  *   WHATSAPP_PHONE_NUMBER_ID   the sending number's ID from Meta (not the phone number itself)
  *   WHATSAPP_API_VERSION       optional, default v23.0
  *   WHATSAPP_TEMPLATE_LANG     optional, default en
- *   WHATSAPP_TEMPLATE_OTP / _POINTS / _NOTICE / _CONFIRM   optional template-name overrides
+ *   WHATSAPP_TEMPLATE_OTP / _POINTS / _NOTICE / _CONFIRM / _MESSAGE / _ASSIGNMENT / _SUMMARY   optional template-name overrides
  *   WHATSAPP_API_BASE          test only: replaces https://graph.facebook.com
  *
  * With no token configured the provider is "console" outside production: messages are printed to the
@@ -14,13 +14,16 @@
  */
 import { waNumber } from '../../shared/phone.js';
 
-export type TemplateKind = 'otp' | 'points' | 'notice' | 'confirm';
+export type TemplateKind = 'otp' | 'points' | 'notice' | 'confirm' | 'message' | 'assignment' | 'summary';
 
 export const TEMPLATE_NAMES: Record<TemplateKind, string> = {
   otp: process.env.WHATSAPP_TEMPLATE_OTP || 'pulse_login_code',
   points: process.env.WHATSAPP_TEMPLATE_POINTS || 'pulse_points_update',
   notice: process.env.WHATSAPP_TEMPLATE_NOTICE || 'pulse_school_notice',
-  confirm: process.env.WHATSAPP_TEMPLATE_CONFIRM || 'pulse_confirm_request'
+  confirm: process.env.WHATSAPP_TEMPLATE_CONFIRM || 'pulse_confirm_request',
+  message: process.env.WHATSAPP_TEMPLATE_MESSAGE || 'pulse_school_message',
+  assignment: process.env.WHATSAPP_TEMPLATE_ASSIGNMENT || 'pulse_assignment',
+  summary: process.env.WHATSAPP_TEMPLATE_SUMMARY || 'pulse_daily_summary'
 };
 
 export type Provider = 'meta' | 'console' | 'none';
@@ -46,7 +49,7 @@ export const cleanParam = (v: string, max = 200): string =>
 
 export function buildPayload(kind: TemplateKind, to: string, params: string[]) {
   const language = { code: process.env.WHATSAPP_TEMPLATE_LANG || 'en' };
-  const text = (t: string) => ({ type: 'text', text: cleanParam(t, kind === 'otp' ? 16 : 200) });
+  const text = (t: string) => ({ type: 'text', text: cleanParam(t, kind === 'otp' ? 16 : ['message', 'assignment', 'summary'].includes(kind) ? 600 : 200) });
   const components: unknown[] = [{ type: 'body', parameters: params.map(text) }];
   if (kind === 'otp') {
     // Authentication templates carry a "copy code" button that repeats the code

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { PulseProvider, usePulse } from './context/PulseContext';
 import { Navbar } from './components/Navbar';
@@ -16,9 +16,17 @@ import { AuditLogModal } from './components/AuditLogModal';
 import { AdminHub } from './components/AdminHub';
 import { ReportsView } from './components/ReportsView';
 import { FairFormula } from './components/FairFormula';
+import { CalendarView } from './components/CalendarView';
 import { OnboardingBanner } from './components/OnboardingBanner';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { ErrorScreen, LoadingScreen } from './components/ui/AppStates';
+import { isAwarder, isLeader } from './utils/permissions';
+import { AwardReminder } from './components/AwardReminder';
+import { PushInvite } from './components/NotificationSettings';
+import { WeekCard } from './components/WeekCard';
+import { CertificatesView } from './components/CertificatesView';
+import { QuoteCard } from './components/QuoteCard';
+import { VoiceView } from './components/VoiceView';
 import { TeacherRecordModal } from './components/TeacherRecordModal';
 import { X, CheckCircle2, AlertTriangle, Info, ShieldCheck, ShieldAlert, ArrowLeft } from 'lucide-react';
 
@@ -33,10 +41,30 @@ const AuthenticatedApp: React.FC = () => {
     if (role === 'student') return 'student-portal';
     if (role === 'parent') return 'parent-portal';
     if (role === 'teacher') return 'my-classes';
-    if (role === 'admin') return 'leaderboard';
+    if (role === 'section_admin' || role === 'executive') return 'admin';
     return 'leaderboard';
   };
 
+  // Check if currentTab is authorized for this role
+  const isTabAllowed = (tab: string, userRole: string): boolean => {
+    if (userRole === 'admin') return true;
+    if (userRole === 'section_admin' || userRole === 'executive') {
+      return ['leaderboard', 'parent-portal', 'point-records', 'communications', 'corrections', 'reports', 'fair-formula', 'calendar', 'admin'].includes(tab);
+    }
+    if (userRole === 'teacher') {
+      return ['my-classes', 'leaderboard', 'point-records', 'communications', 'corrections', 'parent-portal', 'reports', 'fair-formula', 'calendar'].includes(tab);
+    }
+    if (userRole === 'parent') {
+      return ['parent-portal', 'leaderboard', 'point-records', 'communications', 'corrections', 'fair-formula', 'calendar', 'voice', 'certificates'].includes(tab);
+    }
+    if (userRole === 'student') {
+      return ['student-portal', 'point-records', 'communications', 'student-profile', 'fair-formula', 'calendar', 'certificates'].includes(tab);
+    }
+    return false;
+  };
+
+  /** The administration page to start on, when a notification leads there */
+  const [hubSection, setHubSection] = useState<'voice' | 'certificates' | undefined>(undefined);
   const [currentTab, setCurrentTab] = useState<string>(getDefaultTab());
   const [isRecordModalOpen, setIsRecordModalOpen] = useState<boolean>(false);
   const [selectedStudentForModal, setSelectedStudentForModal] = useState<string | undefined>(undefined);
@@ -50,31 +78,33 @@ const AuthenticatedApp: React.FC = () => {
         setCurrentTab('parent-portal');
       } else if (currentUser.role === 'teacher') {
         setCurrentTab('my-classes');
-      } else if (currentUser.role === 'admin') {
-        setCurrentTab('leaderboard');
+      } else {
+        setCurrentTab(getDefaultTab());
       }
     }
   }, [currentUser?.id, currentUser?.role]);
 
-  // Protected route enforcement
+  // Tapping a notification opens the page it is about
+  const wanted = useRef(new URLSearchParams(window.location.search).get('open'));
+  useEffect(() => {
+    if (!currentUser) return;
+    const go = (open: string) => {
+      if (isLeader(currentUser) && (open === 'voice' || open === 'certificates')) { setHubSection(open); setCurrentTab('admin'); return; }
+      setCurrentTab(open === 'home' || !isTabAllowed(open, currentUser.role) ? getDefaultTab() : open);
+    };
+    if (wanted.current) {
+      go(wanted.current);
+      wanted.current = null;
+      window.history.replaceState(null, '', window.location.pathname);
+    }
+    const onMessage = (e: MessageEvent) => { if (e.data?.type === 'pulse-open') go(String(e.data.open)); };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
+  }, [currentUser?.id, currentUser?.role]);
+
   if (!isAuthenticated || !currentUser) {
     return <LoginPage />;
   }
-
-  // Check if currentTab is authorized for this role
-  const isTabAllowed = (tab: string, userRole: string): boolean => {
-    if (userRole === 'admin') return true;
-    if (userRole === 'teacher') {
-      return ['my-classes', 'leaderboard', 'point-records', 'communications', 'corrections', 'parent-portal', 'reports', 'fair-formula'].includes(tab);
-    }
-    if (userRole === 'parent') {
-      return ['parent-portal', 'leaderboard', 'point-records', 'communications', 'corrections', 'fair-formula'].includes(tab);
-    }
-    if (userRole === 'student') {
-      return ['student-portal', 'point-records', 'communications', 'student-profile', 'fair-formula'].includes(tab);
-    }
-    return false;
-  };
 
   return (
     <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
@@ -122,6 +152,12 @@ const AuthenticatedApp: React.FC = () => {
         ) : (
           <>
             <OnboardingBanner onGo={setCurrentTab} />
+            {currentTab === getDefaultTab() && <QuoteCard />}
+            {(currentTab === 'student-portal' || currentTab === 'my-classes' || (currentTab === getDefaultTab() && isLeader(currentUser))) && <PushInvite />}
+            {currentTab === 'my-classes' && role === 'teacher' && (
+              <AwardReminder onAward={() => { setSelectedStudentForModal(undefined); setIsRecordModalOpen(true); }} />
+            )}
+            {(currentTab === 'my-classes' || currentTab === 'student-portal' || (currentTab === getDefaultTab() && isLeader(currentUser))) && <WeekCard onOpen={() => setCurrentTab('calendar')} />}
             {currentTab === 'student-portal' && (
               <StudentDashboard 
                 onNavigateToPoints={() => setCurrentTab('point-records')}
@@ -149,7 +185,7 @@ const AuthenticatedApp: React.FC = () => {
               <LeaderboardView onNavigateToParentPortal={() => setCurrentTab('parent-portal')} />
             )}
             {currentTab === 'parent-portal' && (
-              <ParentPortal onNavigateToCommunications={() => setCurrentTab('communications')} />
+              <ParentPortal onNavigateToCommunications={() => setCurrentTab('communications')} onOpenCalendar={() => setCurrentTab('calendar')} onOpenVoice={() => setCurrentTab('voice')} />
             )}
             {currentTab === 'communications' && <CommunicationCenter />}
             {currentTab === 'point-records' && (
@@ -163,15 +199,18 @@ const AuthenticatedApp: React.FC = () => {
             {currentTab === 'corrections' && <CorrectionsQueue />}
             {currentTab === 'rules' && <RulesAndWeightsModal />}
             {currentTab === 'audit-logs' && <AuditLogModal />}
-            {currentTab === 'admin' && <AdminHub />}
+            {currentTab === 'admin' && <AdminHub key={hubSection || 'hub'} initial={hubSection} />}
             {currentTab === 'reports' && <ReportsView />}
             {currentTab === 'fair-formula' && <FairFormula />}
+            {currentTab === 'calendar' && <CalendarView />}
+            {currentTab === 'voice' && role === 'parent' && <VoiceView />}
+            {currentTab === 'certificates' && (role === 'parent' || role === 'student') && <CertificatesView />}
           </>
         )}
       </main>
 
       {/* Teacher Point Recording Modal */}
-      {(role === 'teacher' || role === 'admin') && (
+      {isAwarder(currentUser) && (
         <TeacherRecordModal
           isOpen={isRecordModalOpen}
           onClose={() => {

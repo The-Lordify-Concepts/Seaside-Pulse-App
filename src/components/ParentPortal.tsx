@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { isAwarder, isLeader } from '../utils/permissions';
 import { designedMix } from '../../shared/scoring';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
@@ -26,8 +27,12 @@ import { effectivePoints } from '../../shared/points';
 import { Lock } from 'lucide-react';
 import { FamilyWeekCard } from './FamilyWeekCard';
 import { InstallPrompt } from './InstallPrompt';
+import { DaySummaryCard } from './DaySummaryCard';
+import { PushInvite } from './NotificationSettings';
+import { PollInvite } from './VoiceView';
+import { WeekCard } from './WeekCard';
 
-export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> = ({ onNavigateToCommunications }) => {
+export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; onOpenCalendar: () => void; onOpenVoice?: () => void }> = ({ onNavigateToCommunications, onOpenCalendar, onOpenVoice }) => {
   const { currentUser } = useAuth();
   const { 
     currentFamily: contextFamily, 
@@ -65,12 +70,12 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
   // Staff have no family of their own, so start them on the first one they may see
   const firstFamilyId = allowedFamilies[0]?.id;
   useEffect(() => {
-    if ((role === 'admin' || role === 'teacher') && !contextFamily && firstFamilyId) setCurrentFamilyId(firstFamilyId);
+    if ((role === 'teacher' || isLeader(currentUser)) && !contextFamily && firstFamilyId) setCurrentFamilyId(firstFamilyId);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [role, contextFamily?.id, firstFamilyId]);
 
   // Staff opening a family record is written to the audit log (once per record per 10 minutes)
-  const staffViewing = role === 'admin' || role === 'teacher';
+  const staffViewing = role === 'teacher' || isLeader(currentUser);
   useEffect(() => {
     if (staffViewing && currentFamily) logRecordView('family', currentFamily.id, currentFamily.displayTitle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -124,6 +129,10 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
             pendingCount={pendingActionMessages.length}
             onOpenMessages={onNavigateToCommunications}
           />
+          <PushInvite />
+          <DaySummaryCard key={currentFamily.id} family={currentFamily} />
+          <WeekCard onOpen={onOpenCalendar} />
+          {role === 'parent' && onOpenVoice && <PollInvite onOpen={onOpenVoice} />}
           <InstallPrompt />
         </>
       )}
@@ -147,7 +156,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
             </div>
 
             {/* Staff Family Inspector Switcher */}
-            {(role === 'admin' || role === 'teacher') && (
+            {staffViewing && (
               <div className="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200 text-xs">
                 <span className="font-semibold text-slate-600">Inspect Family:</span>
                 <select
@@ -259,7 +268,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
               <div>
                 <div className="flex items-center justify-between mb-3 sm:mb-4">
                   <div className="flex items-center gap-3">
-                    <EditableAvatar name={child.name} avatarKey={`student:${child.id}`} size="md" role="student" rounded="xl" editable={role === 'parent' || role === 'admin' || role === 'teacher'} />
+                    <EditableAvatar name={child.name} avatarKey={`student:${child.id}`} size="md" role="student" rounded="xl" editable={role === 'parent' || isAwarder(currentUser)} />
                     <div>
                       <h3 className="text-sm sm:text-base font-bold text-slate-900">{child.name}</h3>
                       <div className="text-xs text-slate-500">

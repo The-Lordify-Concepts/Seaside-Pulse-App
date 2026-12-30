@@ -102,7 +102,7 @@ export const CorrectionsQueue: React.FC = () => {
             {role === 'parent' ? 'Your Pending Requests' : `Pending Inquiries (${pendingList.length})`}
           </h2>
           <span className="text-[11px] sm:text-xs text-slate-500">
-            {role === 'parent' ? 'Awaiting school staff review' : role === 'teacher' ? `Assigned to ${assignedClasses.join(', ')}` : 'School-wide action queue'}
+            {role === 'parent' ? 'Awaiting school staff review' : role === 'teacher' ? `Assigned to ${assignedClasses.join(', ')}` : role === 'section_admin' ? 'Your section' : 'School-wide action queue'}
           </span>
         </div>
 

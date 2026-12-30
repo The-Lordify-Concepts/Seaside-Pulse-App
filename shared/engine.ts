@@ -8,13 +8,14 @@
 // handling are therefore written, and tested, once.
 // ============================================================
 import { normalizePhone } from './phone';
-import { allClassNames, familyTitleFromSurname, fullName, parseSchoolClass, tidyName } from './school';
+import { SECTIONS, allClassNames, sectionOfClass, familyTitleFromSurname, fullName, parseSchoolClass, tidyName } from './school';
 import type {
   AcademicTerm,
   AppSettings,
   AuditLogEntry,
   CategoryId,
   CategoryRule,
+  Certificate,
   CorrectionRequest,
   Family,
   FamilyChild,
@@ -22,15 +23,25 @@ import type {
   Message,
   Parent,
   PointEntry,
+  Poll,
+  PollAnswer,
+  PollQuestion,
   SchoolClass,
+  SchoolEvent,
   Student,
   Teacher,
   Timeframe,
-  UserAccount
+  UserAccount,
+  VoiceKind,
+  VoiceNote
 } from '../src/types/pulse';
-import { DEFAULT_SETTINGS, canSeeFamilyDetail, canSeeStudentDetail, emptyCategoryScores, publicFamilyView, scopeActivities, scopeAuditLogs, scopeCorrections, scopeFamilies, scopeParents, scopeStudents, viewerClassNames, viewerFamilyId, viewerStaffIds, type Viewer } from './privacy';
+import { DEFAULT_SETTINGS, canSeeFamilyDetail, canSeeStudentDetail, emptyCategoryScores, publicFamilyView, scopeActivities, scopeAuditLogs, scopeCorrections, scopeFamilies, scopeParents, scopeStudents, isClassStaff, seesWholeSchool, teacherInScope, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, withSectionClasses, type Viewer } from './privacy';
+import { eventsForSections, isDay, viewerSections, type CalendarRow } from './calendar';
 import { isMessageVisibleTo, notificationCounts, redactMessage, visibleMessagesFor } from './messages';
 import { effectivePoints, evaluateAwardFlags, rankFamilies } from './points';
+import { certificateLevel, certificateTerm, strongestArea, termAwards } from './certificates';
+import { VOICE_KINDS, VOICE_POINTS, VOICE_POINTS_DAYS, pollIsOpen, readAnswers, voiceLabel } from './voice';
+import { schoolDay } from './oversight';
 import { addOpeningBalances, scoreFamilies, scoringTermId } from './scoring';
 
 // ------------------------------------------------------------
@@ -50,6 +61,11 @@ export interface DbState {
   auditLogs: AuditLogEntry[];
   terms: AcademicTerm[];
   settings: AppSettings;
+  calendar: SchoolEvent[];
+  polls: Poll[];
+  pollAnswers: PollAnswer[];
+  voices: VoiceNote[];
+  certificates: Certificate[];
 }
 
 export type Actor = Viewer & { name: string };
@@ -67,13 +83,20 @@ const fail = (message: string): ActionResult => ({ ok: false, message, tone: 'wa
 
 const uid = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
-const roleLabel = (u: Viewer) => (u.role === 'admin' ? 'School Admin' : u.role === 'teacher' ? 'Teacher' : u.role === 'student' ? 'Student' : 'Parent');
+const roleLabel = (u: Viewer) => (u.role === 'admin' ? 'School Admin' : u.role === 'section_admin' ? `${u.linkedEntities?.section || 'Section'} Admin` : u.role === 'executive' ? u.title || 'School Leadership' : u.role === 'teacher' ? 'Teacher' : u.role === 'student' ? 'Student' : 'Parent');
 const staffIdOf = (u: Viewer) => u.linkedEntities?.teacherId || u.id;
+/** The super admin. Section admins and leaders get their own, narrower permissions one by one. */
 const isAdmin = (u: Viewer) => u.role === 'admin';
+const isLeader = (u: Viewer) => u.role === 'admin' || u.role === 'section_admin' || u.role === 'executive';
+/** How a leader's name appears on what they send: "Mrs. Bello (Head of Schools)". */
+const signedName = (u: Actor) => (u.role === 'section_admin' || u.role === 'executive' ? `${u.name} (${roleLabel(u)})` : u.name);
 
 // ------------------------------------------------------------
 // Migration – makes databases created by older versions valid
 // ------------------------------------------------------------
+/** Took the place of PTA / consultation attendance. */
+const OPEN_DAY = { name: 'Open Day Attendance', description: 'Attending the school’s Open Day', examples: ['Attended Open Day (+10 pts)'] };
+
 export const migrateDb = (db: Partial<DbState> & Record<string, unknown>): DbState => {
   const d = db as DbState;
   d.users ||= [];
@@ -87,6 +110,11 @@ export const migrateDb = (db: Partial<DbState> & Record<string, unknown>): DbSta
   d.corrections ||= [];
   d.categoryRules ||= [];
   d.auditLogs ||= [];
+  d.calendar ||= [];
+  d.polls ||= [];
+  d.pollAnswers ||= [];
+  d.voices ||= [];
+  d.certificates ||= [];
   d.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) };
   if (!Array.isArray(d.terms) || d.terms.length === 0) {
     d.terms = [{ id: 'term-initial', name: 'Current Term', startedAt: new Date().toISOString(), status: 'active' }];
@@ -101,6 +129,8 @@ export const migrateDb = (db: Partial<DbState> & Record<string, unknown>): DbSta
     f.monthlyScore ||= 0;
     f.termlyScore ||= 0;
   });
+  const openDay = d.categoryRules.find((r) => r.id === 'pta_meetings');
+  if (openDay && /PTA|Consultation/i.test(openDay.name)) Object.assign(openDay, { name: OPEN_DAY.name, description: OPEN_DAY.description, examples: OPEN_DAY.examples });
   if (addOpeningBalances(d)) d.families = scoreFamilies(d);
   return d;
 };
@@ -132,7 +162,7 @@ const denied = (db: DbState, actor: Actor, details: string, message: string): Ac
   return fail(message);
 };
 
-const visCtx = (db: DbState) => ({ families: db.families, students: db.students });
+const visCtx = (db: DbState) => ({ families: db.families, students: db.students, classes: db.classes });
 
 // ------------------------------------------------------------
 // Awarding points
@@ -147,12 +177,12 @@ export interface AwardArgs {
   timeframe?: Timeframe;
 }
 
-const canAwardToStudent = (actor: Actor, s: Student) => isAdmin(actor) || (actor.role === 'teacher' && viewerClassNames(actor).includes(s.className));
+const canAwardToStudent = (actor: Actor, s: Student) => isAdmin(actor) || (isClassStaff(actor) && viewerClassNames(actor).includes(s.className));
 const canAwardToFamily = (actor: Actor, f: Family) =>
-  isAdmin(actor) || (actor.role === 'teacher' && f.children.some((c) => viewerClassNames(actor).includes(c.className)));
+  isAdmin(actor) || (isClassStaff(actor) && f.children.some((c) => viewerClassNames(actor).includes(c.className)));
 
 const award = (db: DbState, actor: Actor, a: AwardArgs): ActionResult<{ activity: PointEntry }> => {
-  if (actor.role !== 'teacher' && actor.role !== 'admin') return denied(db, actor, `${actor.name} (${actor.role}) tried to award points.`, 'Only teachers and administrators can award points.') as ActionResult<{ activity: PointEntry }>;
+  if (!isClassStaff(actor) && !isAdmin(actor)) return denied(db, actor, `${actor.name} (${actor.role}) tried to award points.`, 'Only teachers and administrators can award points.') as ActionResult<{ activity: PointEntry }>;
   const term = activeTermOf(db);
   if (!term) return fail('There is no active term. Ask an administrator to start a new term.') as ActionResult<{ activity: PointEntry }>;
   const pts = Math.round(Number(a.points));
@@ -190,7 +220,7 @@ const award = (db: DbState, actor: Actor, a: AwardArgs): ActionResult<{ activity
     studentName: student?.name,
     awardedByTeacherId: awarderId,
     recordedByTeacher: actor.name,
-    awardedByRole: isAdmin(actor) ? 'admin' : 'teacher',
+    awardedByRole: isLeader(actor) ? 'admin' : 'teacher',
     categoryId: a.categoryId,
     categoryName: rule?.name || a.categoryId,
     categoryType: rule?.type || (student ? 'student' : 'parent'),
@@ -212,7 +242,7 @@ const award = (db: DbState, actor: Actor, a: AwardArgs): ActionResult<{ activity
     id: uid('msg-auto'),
     sender: `PULSE (${actor.name})`,
     senderId: awarderId,
-    senderRole: isAdmin(actor) ? 'admin' : 'teacher',
+    senderRole: isLeader(actor) ? 'admin' : 'teacher',
     recipientFamilyId: familyId,
     recipientStudentId: student?.id,
     recipientName: family.displayTitle,
@@ -224,7 +254,8 @@ const award = (db: DbState, actor: Actor, a: AwardArgs): ActionResult<{ activity
     sentAt: activity.timestamp,
     relatedStudentId: student?.id,
     relatedChildName: student?.name,
-    isAutomated: true
+    isAutomated: true,
+    automatedType: 'points_awarded'
   });
   return ok(`${pts > 0 ? '+' : ''}${pts} points recorded for ${student ? student.name : family.displayTitle}.`, { activity });
 };
@@ -282,6 +313,9 @@ const submitCorrection = (db: DbState, actor: Actor, a: { activityId: string; re
   return ok('Correction submitted. School staff will review your request shortly.', undefined, 'info');
 };
 
+/** An award that belongs to the classes this person looks after. */
+const awardInScope = (db: DbState, actor: Actor, e: PointEntry) => scopeActivities(actor, [e], db.students, db.families).length > 0;
+
 const resolveCorrection = (db: DbState, actor: Actor, a: { correctionId: string; decision: 'resolved' | 'declined'; note: string; pointsDelta?: number }): ActionResult => {
   const c = db.corrections.find((x) => x.id === a.correctionId);
   if (!c) return fail('That request could not be found.');
@@ -289,7 +323,8 @@ const resolveCorrection = (db: DbState, actor: Actor, a: { correctionId: string;
   if (a.decision !== 'resolved' && a.decision !== 'declined') return fail('Choose whether to approve or decline.');
   const act = db.activities.find((x) => x.id === c.activityId);
   const isOwn = !!act && viewerStaffIds(actor).includes(act.awardedByTeacherId);
-  if (!(isAdmin(actor) || (actor.role === 'teacher' && isOwn))) {
+  const inMySection = actor.role === 'section_admin' && !!act && awardInScope(db, actor, act);
+  if (!(isAdmin(actor) || inMySection || (actor.role === 'teacher' && isOwn))) {
     return denied(db, actor, `Unauthorized attempt by ${actor.name} to resolve a correction for "${c.activityTitle}".`, 'Teachers can only review corrections for their own awards. School administrators can resolve all requests.');
   }
   const note = String(a.note || '').trim();
@@ -311,7 +346,7 @@ const resolveCorrection = (db: DbState, actor: Actor, a: { correctionId: string;
     id: uid('msg-res'),
     sender: actor.name,
     senderId: staffIdOf(actor),
-    senderRole: isAdmin(actor) ? 'admin' : 'teacher',
+    senderRole: isLeader(actor) ? 'admin' : 'teacher',
     recipientFamilyId: c.familyId,
     recipientName: c.parentName,
     targetAudience: 'family',
@@ -329,7 +364,10 @@ const resolveCorrection = (db: DbState, actor: Actor, a: { correctionId: string;
 // Admin oversight of points
 // ------------------------------------------------------------
 const overridePoints = (db: DbState, actor: Actor, a: { activityId: string; action: 'adjust' | 'void' | 'restore'; newPoints?: number; reason: string }): ActionResult => {
-  if (!isAdmin(actor)) return denied(db, actor, `Unauthorized attempt by ${actor.name} (${actor.role}) to override a point entry.`, 'Only School Administrators can override point entries.');
+  const target = db.activities.find((x) => x.id === a.activityId);
+  // Section admins act on their own section. The school's leaders may only reject an award.
+  const allowed = isAdmin(actor) || (actor.role === 'section_admin' && !!target && awardInScope(db, actor, target)) || (actor.role === 'executive' && a.action === 'void');
+  if (!allowed) return denied(db, actor, `Unauthorized attempt by ${actor.name} (${actor.role}) to override a point entry.`, actor.role === 'executive' ? 'You can reject an award, but only an administrator can change or restore one.' : 'Only School Administrators can override point entries.');
   const reason = String(a.reason || '').trim();
   if (reason.length < 5) return fail('A reason of at least 5 characters is required for every override.');
   const e = db.activities.find((x) => x.id === a.activityId);
@@ -363,13 +401,20 @@ const overridePoints = (db: DbState, actor: Actor, a: { activityId: string; acti
     e.flagReviewedBy = actor.name;
   }
   audit(db, actor, 'ADMIN_OVERRIDE_POINTS', `${a.action.toUpperCase()} on "${e.title}" (${e.studentName || 'Parent entry'}): ${before} → ${after} pts. Reason: "${reason}"`, { familyId: e.familyId, studentId: e.studentId });
+  if (a.action === 'void' && actor.role !== 'admin' && e.awardedByRole !== 'automated') { // tell whoever gave it, privately
+    db.messages.unshift({
+      id: uid('msg-rej'), sender: signedName(actor), senderId: actor.id, senderRole: 'admin', targetAudience: 'staff', recipientStaffId: e.awardedByTeacherId, recipientName: e.recordedByTeacher,
+      title: `Award not accepted: ${e.title}`, body: `The award of ${before} points to ${e.studentName || 'the family'} was not accepted. Reason: ${reason}`,
+      priority: 'personal', channels: ['app'], sentAt: now, isAutomated: false
+    });
+  }
   const delta = after - before;
   return ok(`Entry updated (${delta >= 0 ? '+' : ''}${delta} points).`);
 };
 
 const reviewFlag = (db: DbState, actor: Actor, a: { activityId: string; note?: string }): ActionResult => {
-  if (!isAdmin(actor)) return fail('Only School Administrators can review flagged awards.');
   const e = db.activities.find((x) => x.id === a.activityId);
+  if (!isAdmin(actor) && !(actor.role === 'section_admin' && !!e && awardInScope(db, actor, e))) return fail('Only School Administrators can review flagged awards.');
   if (!e || !e.flagged) return fail('That entry is not flagged.');
   e.flagReviewedAt = new Date().toISOString();
   e.flagReviewedBy = actor.name;
@@ -395,33 +440,35 @@ export interface SendArgs {
   pointsOnAcknowledge?: number;
   relatedStudentId?: string;
   relatedChildName?: string;
+  /** With audience 'staff': one teacher (their account), or nobody for all teachers of targetFilter (a section) */
+  recipientStaffId?: string;
 }
 
 const sendMessage = (db: DbState, actor: Actor, a: SendArgs): ActionResult<{ message: Message }> => {
-  if (actor.role !== 'teacher' && actor.role !== 'admin') return denied(db, actor, `${actor.name} (${actor.role}) tried to send a message.`, 'Only staff can send messages.') as ActionResult<{ message: Message }>;
+  if (!isLeader(actor)) return denied(db, actor, `${actor.name} (${actor.role}) tried to send a message.`, actor.role === 'teacher' ? 'Teachers send daily assignments. Other messages to parents come from the section’s admin.' : 'Only the school office can send messages.') as ActionResult<{ message: Message }>;
   const title = String(a.title || '').trim();
   const body = String(a.body || '').trim();
   if (!title || !body) return fail('Please add a headline and some message content.') as ActionResult<{ message: Message }>;
   const audience = a.targetAudience;
-  if (!['all', 'class', 'year', 'family', 'individual', 'student', 'staff'].includes(audience)) return fail('Choose who the message is for.') as ActionResult<{ message: Message }>;
+  if (!['all', 'section', 'class', 'year', 'family', 'individual', 'student', 'staff'].includes(audience)) return fail('Choose who the message is for.') as ActionResult<{ message: Message }>;
 
-  if (actor.role === 'teacher') {
+  const teacher = audience === 'staff' && a.recipientStaffId ? db.users.find((u) => (u.id === a.recipientStaffId || u.linkedEntities?.teacherId === a.recipientStaffId) && u.role === 'teacher' && u.isActive !== false) : undefined;
+  const teacherRecord = teacher && db.teachers.find((t) => t.id === teacher.linkedEntities?.teacherId);
+  if (actor.role === 'section_admin') {
     const mine = viewerClassNames(actor);
-    let allowed = false;
-    if (audience === 'class') allowed = !!a.targetFilter && mine.includes(a.targetFilter);
-    else if (audience === 'family') {
-      const f = db.families.find((x) => x.id === a.recipientFamilyId);
-      allowed = !!f && canSeeFamilyDetail(actor, f);
-    } else if (audience === 'student') {
-      const s = db.students.find((x) => x.id === a.recipientStudentId);
-      allowed = !!s && canSeeStudentDetail(actor, s);
-    } else if (audience === 'individual') {
-      const p = db.parents.find((x) => x.id === a.recipientParentId);
-      const f = p && db.families.find((x) => x.id === p.familyId);
-      allowed = !!f && canSeeFamilyDetail(actor, f);
-    } else if (audience === 'staff') allowed = true;
+    const section = viewerSection(actor);
+    const family = (id?: string) => { const f = db.families.find((x) => x.id === id); return !!f && canSeeFamilyDetail(actor, f); };
+    const allowed =
+      audience === 'section' ? !!section && a.targetFilter === section
+      : audience === 'class' ? !!a.targetFilter && mine.includes(a.targetFilter)
+      : audience === 'year' ? db.classes.some((c) => c.yearGroup === a.targetFilter) && db.classes.filter((c) => c.yearGroup === a.targetFilter).every((c) => mine.includes(c.name))
+      : audience === 'family' ? family(a.recipientFamilyId)
+      : audience === 'student' ? db.students.some((s) => s.id === a.recipientStudentId && canSeeStudentDetail(actor, s))
+      : audience === 'individual' ? family(db.parents.find((p) => p.id === a.recipientParentId)?.familyId)
+      : audience === 'staff' ? (a.recipientStaffId ? !!teacherRecord && teacherInScope(actor, teacherRecord) : !!section && a.targetFilter === section)
+      : false;
     if (!allowed) {
-      return denied(db, actor, `Unauthorized message dispatch attempt by ${actor.name} to audience "${audience}${a.targetFilter ? `: ${a.targetFilter}` : ''}".`, 'Teachers can message their own classes, and the students and families in them – not the whole school or other classes.') as ActionResult<{ message: Message }>;
+      return denied(db, actor, `Unauthorized message dispatch attempt by ${actor.name} to audience "${audience}${a.targetFilter ? `: ${a.targetFilter}` : ''}".`, `You can message the teachers, classes and families of the ${section || 'section you run'}, not other parts of the school.`) as ActionResult<{ message: Message }>;
     }
   }
 
@@ -432,22 +479,24 @@ const sendMessage = (db: DbState, actor: Actor, a: SendArgs): ActionResult<{ mes
     : audience === 'family' ? db.families.some((f) => f.id === a.recipientFamilyId)
     : audience === 'student' ? db.students.some((s) => s.id === a.recipientStudentId)
     : audience === 'individual' ? db.parents.some((p) => p.id === a.recipientParentId)
+    : audience === 'section' ? SECTIONS.some((x) => x === a.targetFilter)
+    : audience === 'staff' ? (a.recipientStaffId ? !!teacher : !a.targetFilter || SECTIONS.some((x) => x === a.targetFilter))
     : true;
   if (!exists) return fail(audience === 'year' ? 'Choose a year group that has students in it.' : 'Choose who the message is for.') as ActionResult<{ message: Message }>;
 
   const needsAction = !!a.requiresAcknowledgement && audience !== 'student' && audience !== 'staff';
-  const maxPts = isAdmin(actor) ? 10 : 5;
   const now = new Date().toISOString();
   const cls = audience === 'class' ? db.classes.find((c) => c.name === a.targetFilter) : undefined;
   const message: Message = {
     id: uid('msg'),
-    sender: actor.name,
+    sender: signedName(actor),
     senderId: actor.id,
-    senderRole: isAdmin(actor) ? 'admin' : 'teacher',
+    senderRole: isLeader(actor) ? 'admin' : 'teacher',
     recipientFamilyId: a.recipientFamilyId,
     recipientStudentId: a.recipientStudentId,
     recipientParentId: a.recipientParentId,
-    recipientName: a.recipientName,
+    recipientStaffId: teacher?.id,
+    recipientName: teacher?.name || a.recipientName,
     targetAudience: audience,
     targetFilter: a.targetFilter,
     targetClassId: cls?.id,
@@ -457,7 +506,7 @@ const sendMessage = (db: DbState, actor: Actor, a: SendArgs): ActionResult<{ mes
     channels: a.channels?.includes('app') ? a.channels : ['app', ...(a.channels || [])],
     sentAt: now,
     requiresAcknowledgement: needsAction,
-    pointsOnAcknowledge: needsAction ? clamp(Math.round(Number(a.pointsOnAcknowledge ?? 5)) || 5, 1, maxPts) : undefined,
+    pointsOnAcknowledge: needsAction ? clamp(Math.round(Number(a.pointsOnAcknowledge ?? 5)) || 5, 1, 10) : undefined,
     acknowledgements: [],
     readBy: { [actor.id]: now },
     relatedStudentId: a.relatedStudentId,
@@ -467,6 +516,33 @@ const sendMessage = (db: DbState, actor: Actor, a: SendArgs): ActionResult<{ mes
   db.messages.unshift(message);
   audit(db, actor, 'DISPATCH_MESSAGE', `Sent "${title}" to ${audience}${a.targetFilter ? ` (${a.targetFilter})` : ''}${needsAction ? ' – confirmation required' : ''}.`);
   return ok(needsAction ? 'Message sent. Families will be asked to confirm and earn points.' : 'Message delivered to the selected audience.', { message });
+};
+
+/** Homework for one class. Parents get it in the app and, if they agreed to alerts, on WhatsApp. */
+const sendAssignment = (db: DbState, actor: Actor, a: { className: string; subject?: string; title: string; details?: string; dueOn?: string }): ActionResult => {
+  const className = String(a.className || '');
+  if (!(isAdmin(actor) || isClassStaff(actor)) || (!isAdmin(actor) && !viewerClassNames(actor).includes(className))) {
+    return denied(db, actor, `${actor.name} (${actor.role}) tried to send an assignment to ${className || 'no class'}.`, 'You can send assignments only to the classes you teach.');
+  }
+  const cls = db.classes.find((c) => c.name === className && !c.isArchived);
+  if (!cls) return fail('Please choose a class.');
+  const title = String(a.title || '').trim().slice(0, 120);
+  if (!title) return fail('Please say what the assignment is.');
+  const details = String(a.details || '').trim().slice(0, 2000);
+  const subject = String(a.subject || '').trim().slice(0, 60) || 'Assignment';
+  const dueOn = String(a.dueOn || '').trim();
+  if (dueOn && (!/^\d{4}-\d{2}-\d{2}$/.test(dueOn) || Number.isNaN(Date.parse(dueOn)))) return fail('Please choose a valid due date.');
+  const now = new Date().toISOString();
+  const due = dueOn ? new Date(`${dueOn}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) : '';
+  db.messages.unshift({
+    id: uid('msg-hw'), sender: signedName(actor), senderId: actor.id, senderRole: isLeader(actor) ? 'admin' : 'teacher',
+    targetAudience: 'class', targetFilter: cls.name, targetClassId: cls.id,
+    title: `${subject}: ${title}`, body: [details || title, due && `Due: ${due}.`].filter(Boolean).join('\n\n'),
+    priority: 'general', channels: ['app', 'whatsapp'], sentAt: now, readBy: { [actor.id]: now }, isAutomated: false,
+    assignment: { subject, className: cls.name, ...(dueOn ? { dueOn } : {}) }
+  });
+  audit(db, actor, 'SEND_ASSIGNMENT', `Sent an assignment to ${cls.name}: ${subject}, "${title}".`);
+  return ok(`Assignment sent to ${cls.name} and their parents.`);
 };
 
 const replyToMessage = (db: DbState, actor: Actor, a: { messageId: string; body: string }): ActionResult => {
@@ -585,6 +661,26 @@ const updateSettings = (db: DbState, actor: Actor, a: { patch: Partial<AppSettin
   next.showPublicLeaderboard = !!next.showPublicLeaderboard;
   next.showScoresOnPublicLeaderboard = !!next.showScoresOnPublicLeaderboard;
   next.showChildFirstNamesOnPublicLeaderboard = !!next.showChildFirstNamesOnPublicLeaderboard;
+  next.eventNoticeDays = clamp(Math.round(Number(next.eventNoticeDays)) || 3, 1, 14);
+  next.teacherReminders = !!next.teacherReminders;
+  next.quietTeacherAlerts = !!next.quietTeacherAlerts;
+  next.whatsappSummary = !!next.whatsappSummary;
+  next.pollsOpen = !!next.pollsOpen;
+  next.certificatesOpen = !!next.certificatesOpen;
+  const term = activeTermOf(db);
+  if (next.certificatesOpen && !term) return fail('There is no active term. Certificates for the last term can be requested already.');
+  if (![next.morningTime, next.teacherReminderTime, next.dayEndTime].every((t) => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(t)))) return fail('Please give each time as hours and minutes, for example 16:00.');
+  // phones stay quiet from 9 pm to 6 am, so these must fall inside the day
+  if (next.morningTime < '06:00' || next.dayEndTime > '20:30') return fail('Choose times between 6:00 am and 8:30 pm.');
+  if (!(next.morningTime < next.teacherReminderTime && next.teacherReminderTime < next.dayEndTime)) return fail('The times must follow each other: morning reminders, then the teachers’ reminder, then the daily summary.');
+  if (next.certificatesOpen && !db.settings.certificatesOpen) {
+    const now = new Date().toISOString();
+    db.messages.unshift({
+      id: uid('msg-cert'), sender: 'The Seaside Schools', senderId: actor.id, senderRole: 'admin', targetAudience: 'all', automatedType: 'certificates',
+      title: `Certificates for ${term!.name} are ready`, body: 'Open Certificates in PULSE to request yours, then save or print it.',
+      priority: 'general', channels: ['app'], sentAt: now, readBy: { [actor.id]: now }, isAutomated: false
+    });
+  }
   db.settings = next;
   audit(db, actor, 'UPDATE_SETTINGS', `Changed system settings: ${Object.keys(a.patch || {}).join(', ')}.`);
   return ok('Settings saved.');
@@ -607,6 +703,7 @@ const startTerm = (db: DbState, actor: Actor, a: { name: string; carryForwardPer
     ...db.terms.map((t) => (t.status === 'active' ? { ...t, status: 'archived' as const, endedAt: now, standings } : t)),
     { id: uid('term'), name, startedAt: now, status: 'active' as const, carryForwardPercent: pct }
   ];
+  db.settings = { ...db.settings, certificatesOpen: false }; // the term that just ended now has its certificates
   db.families = finished.map((f) => ({
     ...f,
     previousTermScore: f.termlyScore,
@@ -634,12 +731,12 @@ const archiveTerm = (db: DbState, actor: Actor): ActionResult => {
 // Audit of sensitive views (staff only, once per 10 minutes per record)
 // ------------------------------------------------------------
 const logView = (db: DbState, actor: Actor, a: { kind: 'family' | 'student'; id: string; label?: string }): ActionResult => {
-  if (actor.role !== 'admin' && actor.role !== 'teacher') return ok('', undefined, 'info');
+  if (!seesWholeSchool(actor) && !isClassStaff(actor)) return ok('', undefined, 'info');
   const action = a.kind === 'family' ? 'VIEW_FAMILY_RECORD' : 'VIEW_STUDENT_RECORD';
   const tenMin = Date.now() - 10 * 60 * 1000;
   const related = a.kind === 'family' ? { familyId: a.id } : { studentId: a.id };
   // access check: teachers can only "view" records they are allowed to see
-  if (actor.role === 'teacher') {
+  if (isClassStaff(actor)) {
     const fam = a.kind === 'family' ? db.families.find((f) => f.id === a.id) : undefined;
     const stu = a.kind === 'student' ? db.students.find((s) => s.id === a.id) : undefined;
     if ((fam && !canSeeFamilyDetail(actor, fam)) || (stu && !canSeeStudentDetail(actor, stu)) || (!fam && !stu)) return fail('That record is not available to you.');
@@ -656,6 +753,20 @@ const logView = (db: DbState, actor: Actor, a: { kind: 'family' | 'student'; id:
 // ------------------------------------------------------------
 const requireAdmin = (db: DbState, actor: Actor, what: string): ActionResult | null =>
   isAdmin(actor) ? null : denied(db, actor, `Unauthorized attempt by ${actor.name} (${actor.role}) to ${what}.`, 'Only School Administrators can do this.');
+
+/** The super admin, or the section's own admin when the person or class concerned is in their section. */
+const requireSection = (db: DbState, actor: Actor, what: string, inSection: boolean): ActionResult | null =>
+  isAdmin(actor) || (actor.role === 'section_admin' && inSection) ? null
+    : denied(db, actor, `Unauthorized attempt by ${actor.name} (${actor.role}) to ${what}.`, actor.role === 'section_admin' ? 'That is outside your section. The super admin can do this.' : 'Only School Administrators can do this.');
+
+/** Teachers, parents and students of the section. Never other administrators or leaders. */
+export const accountInSection = (db: DbState, actor: Viewer, u: UserAccount | undefined): boolean => {
+  if (!u || actor.role !== 'section_admin') return false;
+  if (u.role === 'teacher') { const t = db.teachers.find((x) => x.id === u.linkedEntities?.teacherId); return !!t && teacherInScope(actor, t); }
+  if (u.role === 'student') return db.students.some((s) => s.id === u.linkedEntities?.studentId && canSeeStudentDetail(actor, s));
+  if (u.role === 'parent') return db.families.some((f) => f.id === u.linkedEntities?.familyId && canSeeFamilyDetail(actor, f));
+  return false;
+};
 
 const hasParentLogin = (db: DbState, familyId: string) => db.users.some((u) => u.role === 'parent' && u.isActive !== false && u.linkedEntities?.familyId === familyId);
 
@@ -692,9 +803,10 @@ const addStudent = (db: DbState, actor: Actor, a: { name: string; yearGroup?: st
 };
 
 const updateStudent = (db: DbState, actor: Actor, a: { id: string; name?: string; yearGroup?: string; className?: string }): ActionResult => {
-  const d = requireAdmin(db, actor, 'edit a student');
-  if (d) return d;
   const s = db.students.find((x) => x.id === a.id);
+  const mine = viewerClassNames(actor);
+  const d = requireSection(db, actor, 'edit a student', !!s && mine.includes(s.className) && (!a.className || mine.includes(a.className)));
+  if (d) return d;
   if (!s) return fail('Student not found.');
   const name = String(a.name ?? s.name).trim();
   if (!name) return fail('The student’s name cannot be empty.');
@@ -716,9 +828,9 @@ const updateStudent = (db: DbState, actor: Actor, a: { id: string; name?: string
 };
 
 const setStudentActive = (db: DbState, actor: Actor, a: { id: string; active: boolean }): ActionResult => {
-  const d = requireAdmin(db, actor, 'change a student status');
-  if (d) return d;
   const s = db.students.find((x) => x.id === a.id);
+  const d = requireSection(db, actor, 'change a student status', !!s && viewerClassNames(actor).includes(s.className));
+  if (d) return d;
   if (!s) return fail('Student not found.');
   s.isActive = !!a.active;
   audit(db, actor, a.active ? 'ACTIVATE_STUDENT' : 'DEACTIVATE_STUDENT', `${a.active ? 'Reactivated' : 'Deactivated'} ${s.name}. History is kept.`, { familyId: s.familyId, studentId: s.id });
@@ -831,9 +943,9 @@ const addParent = (db: DbState, actor: Actor, a: { name: string; email?: string;
 
 /** Office sets a person's phone number and records whether they agreed to WhatsApp alerts. */
 const setContact = (db: DbState, actor: Actor, a: { userId: string; phone?: string; whatsappConsent?: boolean }): ActionResult => {
-  const d = requireAdmin(db, actor, 'change a phone number');
-  if (d) return d;
   const user = db.users.find((u) => u.id === a.userId);
+  const d = requireSection(db, actor, 'change a phone number', accountInSection(db, actor, user));
+  if (d) return d;
   if (!user) return fail('Account not found.');
   const raw = String(a.phone ?? '').trim();
   const phone = raw ? normalizePhone(raw) : null;
@@ -858,9 +970,9 @@ const setContact = (db: DbState, actor: Actor, a: { userId: string; phone?: stri
  * API issues a one-time temporary password (shown to the administrator once); the person must choose a new one.
  */
 const resetPassword = (db: DbState, actor: Actor, a: { userId: string }): ActionResult => {
-  const d = requireAdmin(db, actor, 'reset a password');
-  if (d) return d;
   const user = db.users.find((u) => u.id === a.userId);
+  const d = requireSection(db, actor, 'reset a password', accountInSection(db, actor, user));
+  if (d) return d;
   if (!user) return fail('Account not found.');
   if (user.id === actor.id) return fail('To change your own password, use Change password in your account menu.');
   if (user.isActive === false) return fail('This account is deactivated. Reactivate it first.');
@@ -871,9 +983,271 @@ const resetPassword = (db: DbState, actor: Actor, a: { userId: string }): Action
 };
 
 /** A person turns their own WhatsApp alerts on or off. */
-const setNotificationPrefs = (db: DbState, actor: Actor, a: { whatsapp: boolean }): ActionResult => {
+// ------------------------------------------------------------
+// School calendar
+// ------------------------------------------------------------
+const mayEditEvent = (actor: Actor, section?: string) => isAdmin(actor) || (actor.role === 'section_admin' && !!section && section === viewerSection(actor));
+
+/** Checks one calendar entry and gives it back tidied, or says what is wrong. */
+const readEvent = (a: Partial<CalendarRow>): CalendarRow | string => {
+  const text = (v: unknown, max: number) => String(v ?? '').trim().replace(/\s+/g, ' ').slice(0, max) || undefined;
+  const title = text(a.title, 100);
+  if (!title) return 'Please give the activity a name.';
+  if (!isDay(a.startsOn)) return 'Please choose the date.';
+  if (a.endsOn && !isDay(a.endsOn)) return 'Please choose a valid last day.';
+  if (a.endsOn && a.endsOn < a.startsOn) return 'The last day cannot be before the first day.';
+  if (a.section && !SECTIONS.some((s) => s === a.section)) return 'Choose a section of the school.';
+  return { title, startsOn: a.startsOn, endsOn: a.endsOn && a.endsOn !== a.startsOn ? a.endsOn : undefined, time: text(a.time, 30), section: a.section || undefined, noSchool: a.noSchool ? true : undefined, note: text(a.note, 400) };
+};
+const eventDenied = (db: DbState, actor: Actor) =>
+  denied(db, actor, `${actor.name} (${actor.role}) tried to change the school calendar.`, actor.role === 'section_admin' ? 'You can change the activities of your own section. The super admin looks after the rest.' : 'Only the school’s administrators can change the calendar.');
+
+const saveEvent = (db: DbState, actor: Actor, a: Partial<CalendarRow> & { id?: string }): ActionResult => {
+  const old = a.id ? db.calendar.find((e) => e.id === a.id) : undefined;
+  if (!mayEditEvent(actor, a.section) || (old && !mayEditEvent(actor, old.section))) return eventDenied(db, actor);
+  if (a.id && !old) return fail('That activity is no longer on the calendar.');
+  const e = readEvent(a);
+  if (typeof e === 'string') return fail(e);
+  if (!old && db.calendar.length >= 1000) return fail('The calendar is full. Remove some old activities first.');
+  if (old) {
+    const moved = old.startsOn !== e.startsOn || old.section !== e.section;
+    db.calendar = db.calendar.map((x) => (x === old ? { ...e, id: old.id, reminded: moved ? undefined : old.reminded } : x)); // a new date is announced again
+  } else db.calendar = [...db.calendar, { ...e, id: uid('ev') }];
+  audit(db, actor, old ? 'UPDATE_EVENT' : 'ADD_EVENT', `${old ? 'Changed' : 'Added'} “${e.title}” (${e.startsOn}${e.endsOn ? ` to ${e.endsOn}` : ''}) ${old ? 'on' : 'to'} the calendar.`);
+  return ok(old ? 'Activity saved.' : `${e.title} is on the calendar.`);
+};
+
+const deleteEvent = (db: DbState, actor: Actor, a: { id: string }): ActionResult => {
+  const e = db.calendar.find((x) => x.id === a.id);
+  if (!e) return fail('That activity is no longer on the calendar.');
+  if (!mayEditEvent(actor, e.section)) return eventDenied(db, actor);
+  db.calendar = db.calendar.filter((x) => x !== e);
+  audit(db, actor, 'DELETE_EVENT', `Removed “${e.title}” (${e.startsOn}) from the calendar.`);
+  return ok(`${e.title} was removed from the calendar.`);
+};
+
+const importEvents = (db: DbState, actor: Actor, a: { events: Partial<CalendarRow>[] }): ActionResult => {
+  const rows = Array.isArray(a.events) ? a.events : [];
+  if (!rows.length) return fail('There are no activities to add.');
+  if (db.calendar.length + rows.length > 1000) return fail('That is too many activities (1,000 at most).');
+  if (!rows.every((r) => mayEditEvent(actor, r?.section))) return eventDenied(db, actor);
+  const key = (e: Partial<CalendarRow>) => `${e.startsOn}|${e.section || ''}|${String(e.title).toLowerCase()}`;
+  const known = new Set(db.calendar.map(key));
+  const fresh: SchoolEvent[] = [];
+  let skipped = 0;
+  for (const r of rows) {
+    const e = readEvent(r);
+    if (typeof e === 'string') return fail(`${r.title || 'One activity'}: ${e}`);
+    if (known.has(key(e))) { skipped++; continue; }
+    known.add(key(e));
+    fresh.push({ ...e, id: uid('ev') });
+  }
+  db.calendar = [...db.calendar, ...fresh];
+  if (fresh.length) audit(db, actor, 'IMPORT_EVENTS', `Added ${fresh.length} activities to the calendar.`);
+  return ok(`${fresh.length} ${fresh.length === 1 ? 'activity' : 'activities'} added${skipped ? `, ${skipped} already there` : ''}.`, undefined, fresh.length ? 'success' : 'info');
+};
+
+// ------------------------------------------------------------
+// Have Your Say: polls, suggestions and complaints from parents
+// ------------------------------------------------------------
+const mayRunPoll = mayEditEvent; // the super admin everywhere, a section admin in their section
+const pollDenied = (db: DbState, actor: Actor) =>
+  denied(db, actor, `${actor.name} (${actor.role}) tried to change a parents’ poll.`, actor.role === 'section_admin' ? 'You can prepare polls for the parents of your own section.' : 'Only the school’s administrators can prepare polls.');
+
+const readQuestions = (raw: unknown): PollQuestion[] | string => {
+  const list = Array.isArray(raw) ? raw : [];
+  if (!list.length) return 'Please add at least one question.';
+  if (list.length > 15) return 'A poll can have up to 15 questions.';
+  const out: PollQuestion[] = [];
+  for (const [i, q] of list.entries()) {
+    const text = String(q?.text ?? '').trim().slice(0, 300);
+    if (!text) return `Please write question ${i + 1}.`;
+    if (!['choice', 'many', 'rating', 'text'].includes(q.kind)) return `Choose how question ${i + 1} is answered.`;
+    const options = (Array.isArray(q.options) ? q.options : []).map((o: unknown) => String(o ?? '').trim().slice(0, 120)).filter(Boolean);
+    const choosing = q.kind === 'choice' || q.kind === 'many';
+    if (choosing && options.length < 2) return `Question ${i + 1} needs at least two answers to choose from.`;
+    if (choosing && (options.length > 12 || new Set(options.map((o: string) => o.toLowerCase())).size !== options.length)) return `Question ${i + 1}: use up to 12 different answers.`;
+    out.push({ id: `q${i + 1}`, kind: q.kind, text, ...(choosing ? { options } : {}), ...(q.optional ? { optional: true } : {}) });
+  }
+  return out;
+};
+
+const savePoll = (db: DbState, actor: Actor, a: Partial<Poll>): ActionResult<{ id: string }> => {
+  type R = ActionResult<{ id: string }>;
+  const old = a.id ? db.polls.find((p) => p.id === a.id) : undefined;
+  if (!mayRunPoll(actor, a.section || undefined) || (old && !mayRunPoll(actor, old.section))) return pollDenied(db, actor) as R;
+  if (a.id && !old) return fail('That poll no longer exists.') as R;
+  const title = String(a.title || '').trim().slice(0, 120);
+  if (!title) return fail('Please give the poll a title.') as R;
+  if (a.section && !SECTIONS.some((s) => s === a.section)) return fail('Choose a section of the school.') as R;
+  if (a.closesOn && !isDay(a.closesOn)) return fail('Please choose a valid last day.') as R;
+  if (a.closesOn && a.closesOn < schoolDay() && a.closesOn !== old?.closesOn) return fail('The last day has already passed.') as R;
+  const words = { title, intro: String(a.intro || '').trim().slice(0, 1000) || undefined, closesOn: a.closesOn || undefined, whatsapp: a.whatsapp ? true : undefined };
+  if (old && db.pollAnswers.some((x) => x.pollId === old.id)) { // answers belong to the questions they were given to
+    db.polls = db.polls.map((p) => (p === old ? { ...old, ...words } : p));
+    audit(db, actor, 'UPDATE_POLL', `Changed the poll “${title}”.`);
+    return ok('Saved. The questions stay as they are, because parents have already answered.', { id: old.id }, 'info');
+  }
+  const questions = readQuestions(a.questions);
+  if (typeof questions === 'string') return fail(questions) as R;
+  if (!old && db.polls.length >= 200) return fail('There are too many polls. Remove some old ones first.') as R;
+  const rest = { ...words, section: a.section || undefined, questions, points: clamp(Math.round(Number(a.points ?? 5)) || 0, 1, 20) };
+  const poll: Poll = old ? { ...old, ...rest } : { ...rest, id: uid('poll'), status: 'draft', createdAt: new Date().toISOString(), createdBy: actor.name };
+  db.polls = old ? db.polls.map((p) => (p === old ? poll : p)) : [poll, ...db.polls];
+  audit(db, actor, old ? 'UPDATE_POLL' : 'ADD_POLL', `${old ? 'Changed' : 'Prepared'} the poll “${title}”.`);
+  return ok(old ? 'Poll saved.' : 'Poll saved. Parents see it once you open it.', { id: poll.id });
+};
+
+const setPollStatus = (db: DbState, actor: Actor, a: { id: string; open: boolean }): ActionResult => {
+  const p = db.polls.find((x) => x.id === a.id);
+  if (!p) return fail('That poll no longer exists.');
+  if (!mayRunPoll(actor, p.section)) return pollDenied(db, actor);
+  if (a.open && !db.settings.pollsOpen) return fail(isAdmin(actor) ? 'Turn on “Have Your Say” first, so that parents can see the poll.' : '“Have Your Say” is switched off for the whole school. Please ask the super admin to turn it on.');
+  const now = new Date().toISOString();
+  const passed = !!p.closesOn && p.closesOn < schoolDay();
+  const next: Poll = { ...p, status: a.open ? 'open' : 'closed', closesOn: a.open && passed ? undefined : p.closesOn, announcedAt: p.announcedAt || (a.open ? now : undefined) };
+  db.polls = db.polls.map((x) => (x === p ? next : x));
+  if (a.open && !p.announcedAt) {
+    db.messages.unshift({
+      id: uid('msg-poll'), sender: signedName(actor), senderId: actor.id, senderRole: 'admin', targetAudience: p.section ? 'section' : 'all', targetFilter: p.section, automatedType: 'poll',
+      title: `Your opinion, please: ${p.title}`, body: `${p.intro ? `${p.intro}\n\n` : ''}Open Have Your Say in PULSE to answer${next.closesOn ? ` by ${new Date(`${next.closesOn}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' })}` : ''}. Your family earns ${p.points} ${p.points === 1 ? 'point' : 'points'}.`,
+      priority: 'general', channels: p.whatsapp ? ['app', 'whatsapp'] : ['app'], sentAt: now, readBy: { [actor.id]: now }, isAutomated: false
+    });
+  }
+  audit(db, actor, a.open ? 'OPEN_POLL' : 'CLOSE_POLL', `${a.open ? 'Opened' : 'Closed'} the poll “${p.title}”.`);
+  return ok(a.open ? (p.announcedAt ? 'The poll is open again.' : 'The poll is open and parents have been told.') : 'The poll is closed. The answers are kept.');
+};
+
+const deletePoll = (db: DbState, actor: Actor, a: { id: string }): ActionResult => {
+  const p = db.polls.find((x) => x.id === a.id);
+  if (!p) return fail('That poll no longer exists.');
+  if (!mayRunPoll(actor, p.section)) return pollDenied(db, actor);
+  const n = db.pollAnswers.filter((x) => x.pollId === p.id).length;
+  db.polls = db.polls.filter((x) => x !== p);
+  if (n) db.pollAnswers = db.pollAnswers.filter((x) => x.pollId !== p.id);
+  audit(db, actor, 'DELETE_POLL', `Removed the poll “${p.title}” with ${n} ${n === 1 ? 'answer' : 'answers'}.`);
+  return ok('The poll was removed. Points already earned stay.');
+};
+
+/** The parent taking part and their family, or why they cannot. */
+const voiceParent = (db: DbState, actor: Actor): Family | ActionResult => {
+  if (actor.role !== 'parent') return denied(db, actor, `${actor.name} (${actor.role}) tried to use the parents’ section.`, 'This section is for parents.');
+  if (!db.settings.pollsOpen) return fail('This section is closed at the moment.');
+  return db.families.find((f) => f.id === viewerFamilyId(actor)) || fail('Your account is not linked to a family yet. Please ask the school office.');
+};
+
+const thankFamily = (db: DbState, family: Family, points: number, title: string, description: string) => {
+  const rule = db.categoryRules.find((r) => r.id === 'communication');
+  db.activities.unshift({
+    id: uid('act'), familyId: family.id, awardedByTeacherId: 'sys-voice', recordedByTeacher: 'PULSE Participation System', awardedByRole: 'automated',
+    categoryId: 'communication', categoryName: rule?.name || 'Message Confirmation & Engagement', categoryType: 'parent',
+    title, description, rawPoints: points, timestamp: new Date().toISOString(), timeframe: 'weekly', status: 'approved', termId: activeTermOf(db)?.id
+  });
+};
+
+const answerPoll = (db: DbState, actor: Actor, a: { pollId: string; answers: unknown }): ActionResult<{ points: number }> => {
+  type R = ActionResult<{ points: number }>;
+  const family = voiceParent(db, actor);
+  if ('ok' in family) return family as R;
+  const p = db.polls.find((x) => x.id === a.pollId);
+  if (!p || p.status === 'draft' || !eventsForSections([p as never], viewerSections(actor, db)).length) return fail('That poll could not be found.') as R;
+  if (!pollIsOpen(p, db.settings)) return fail('This poll has closed. Thank you for your interest.') as R;
+  if (db.pollAnswers.some((x) => x.pollId === p.id && x.userId === actor.id)) return ok('You have already answered this poll. Thank you.', { points: 0 }, 'info');
+  const answers = readAnswers(p.questions, a.answers);
+  if (typeof answers === 'string') return fail(answers) as R;
+  // both parents may answer; the family earns the points once
+  const points = db.pollAnswers.some((x) => x.pollId === p.id && x.familyId === family.id) ? 0 : p.points;
+  db.pollAnswers.unshift({ id: uid('ans'), pollId: p.id, userId: actor.id, familyId: family.id, byName: actor.name, familyName: family.displayTitle, at: new Date().toISOString(), answers });
+  if (points) thankFamily(db, family, points, 'Shared an opinion', `Answered the school’s poll: ${p.title}`);
+  audit(db, actor, 'ANSWER_POLL', `Answered the poll “${p.title}”.`, { familyId: family.id });
+  return ok(points ? `Thank you! Your family earned ${points} ${points === 1 ? 'point' : 'points'}.` : 'Thank you for your answers.', { points });
+};
+
+const sendVoice = (db: DbState, actor: Actor, a: { kind: VoiceKind; text: string; studentId?: string }): ActionResult<{ id: string; points: number }> => {
+  type R = ActionResult<{ id: string; points: number }>;
+  const family = voiceParent(db, actor);
+  if ('ok' in family) return family as R;
+  if (!VOICE_KINDS.some((k) => k.id === a.kind)) return fail('Please choose what you want to send.') as R;
+  const text = String(a.text || '').trim();
+  if (text.length < 10) return fail('Please write a little more, so that the school understands you.') as R;
+  if (text.length > 3000) return fail('Please keep it to 3,000 characters.') as R;
+  const child = a.studentId ? db.students.find((s) => s.id === a.studentId && s.familyId === family.id) : undefined;
+  if (a.studentId && !child) return fail('Please choose one of your own children.') as R;
+  const nowMs = Date.now();
+  const since = (days: number) => new Date(nowMs - days * 86400000).toISOString();
+  if (db.voices.filter((v) => v.userId === actor.id && v.at > since(1)).length >= 5) return fail('You have sent five messages today. Please continue tomorrow, or call the school if it is urgent.') as R;
+  const points = db.voices.some((v) => v.familyId === family.id && v.at > since(VOICE_POINTS_DAYS)) ? 0 : VOICE_POINTS;
+  const section = child ? sectionOfClass(db.classes.find((c) => c.name === child.className) || { name: child.className }) : undefined;
+  const note: VoiceNote = { id: uid('voice'), kind: a.kind, text, at: new Date(nowMs).toISOString(), userId: actor.id, familyId: family.id, byName: actor.name, familyName: family.displayTitle, studentId: child?.id, studentName: child?.name, section, status: 'new' };
+  db.voices.unshift(note);
+  if (points) thankFamily(db, family, points, 'Wrote to the school', 'Shared a thought with the school through Have Your Say');
+  audit(db, actor, 'SEND_VOICE', `Sent a ${a.kind} to the school.`, { familyId: family.id });
+  return ok(`Thank you. Your ${a.kind} has reached the school.${points ? ` Your family earned ${points} points.` : ''}`, { id: note.id, points });
+};
+
+/** Who may read what a parent wrote: the whole-school leaders, and the section's admin when it is about a child there. */
+const maySeeVoice = (user: Viewer, v: VoiceNote) => seesWholeSchool(user) || (user.role === 'section_admin' && !!v.section && v.section === viewerSection(user));
+export const voiceReaders = (db: Pick<DbState, 'users'>, v: VoiceNote) => db.users.filter((u) => u.isActive !== false && maySeeVoice(u, v));
+
+const answerVoice = (db: DbState, actor: Actor, a: { id: string; reply?: string; reopen?: boolean }): ActionResult => {
+  const v = db.voices.find((x) => x.id === a.id);
+  if (!v || !maySeeVoice(actor, v)) return denied(db, actor, `${actor.name} (${actor.role}) tried to handle a parent’s message.`, 'That message could not be found.');
+  if (actor.role === 'executive') return fail('An administrator replies to parents here. You can write to the family from Messages.');
+  if (a.reopen) {
+    db.voices = db.voices.map((x) => (x === v ? { ...v, status: 'new' as const } : x));
+    return ok('Marked as new again.', undefined, 'info');
+  }
+  const reply = String(a.reply || '').trim().slice(0, 2000);
+  const now = new Date().toISOString();
+  db.voices = db.voices.map((x) => (x === v ? { ...v, status: 'handled' as const, reply: reply || v.reply, handledBy: signedName(actor), handledAt: now } : x));
+  if (reply) { // only to the parent who wrote, not to the rest of the family
+    db.messages.unshift({
+      id: uid('msg-voice'), sender: signedName(actor), senderId: actor.id, senderRole: 'admin', targetAudience: 'individual', recipientParentId: v.userId, recipientName: v.byName,
+      title: `Reply to your ${v.kind}`, body: reply, priority: 'personal', channels: ['app'], sentAt: now, readBy: { [actor.id]: now }, isAutomated: false
+    });
+  }
+  audit(db, actor, 'HANDLE_VOICE', `${reply ? 'Replied to' : 'Handled'} a ${voiceLabel(v.kind).toLowerCase()} from ${v.byName}.`, { familyId: v.familyId });
+  return ok(reply ? `Your reply was sent to ${v.byName}.` : 'Marked as handled.');
+};
+
+// ------------------------------------------------------------
+// Certificates
+// ------------------------------------------------------------
+/** Issued at once from the term's records. Asking again gives the same certificate with the latest records. */
+const requestCertificate = (db: DbState, actor: Actor, a: { for: 'student' | 'family'; id: string }): ActionResult<{ id: string }> => {
+  type R = ActionResult<{ id: string }>;
+  const office = isAdmin(actor) || actor.role === 'section_admin';
+  const student = a.for === 'student' ? db.students.find((s) => s.id === a.id) : undefined;
+  const family = db.families.find((f) => f.id === (student ? student.familyId : a.for === 'family' ? a.id : ''));
+  const allowed = student ? (office || actor.role === 'parent' || actor.role === 'student') && canSeeStudentDetail(actor, student) : (office || actor.role === 'parent') && !!family && canSeeFamilyDetail(actor, family);
+  if (!allowed) return denied(db, actor, `${actor.name} (${actor.role}) asked for a certificate outside their reach.`, 'You can request certificates for yourself and your own family.') as R;
+  if (!family) return fail('That family could not be found.') as R;
+  const term = certificateTerm(db.terms, db.settings);
+  if (!term) return fail('Certificates open at the end of the term.') as R;
+  const old = db.certificates.find((c) => c.termId === term.id && c.for === a.for && (student ? c.studentId === student.id : c.familyId === family.id));
+  const best = strongestArea(termAwards(db.activities, term, db.terms).filter((x) => (student ? x.studentId === student.id : x.familyId === family.id)));
+  const level = certificateLevel(best?.points || 0);
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const cert: Certificate = {
+    id: old?.id || uid('cert'), code: old?.code || `TSS-${Array.from({ length: 6 }, () => letters[Math.floor(Math.random() * letters.length)]).join('')}`,
+    termId: term.id, termName: term.name, for: a.for, familyId: family.id, studentId: student?.id,
+    name: student ? student.name : family.displayTitle, className: student?.className,
+    areaId: best?.areaId, level, points: best?.points || 0, issuedAt: new Date().toISOString(), requestedBy: old?.requestedBy || actor.name,
+    signer: db.users.find((u) => u.role === 'executive' && u.title === 'Head of Schools' && u.isActive !== false)?.name
+  };
+  db.certificates = old ? db.certificates.map((c) => (c === old ? cert : c)) : [cert, ...db.certificates];
+  audit(db, actor, old ? 'UPDATE_CERTIFICATE' : 'ISSUE_CERTIFICATE', `${old ? 'Updated' : 'Issued'} certificate ${cert.code} for ${cert.name} (${term.name}).`, { familyId: family.id, studentId: student?.id });
+  return ok(old ? 'The certificate has the latest records.' : `The certificate for ${cert.name} is ready.`, { id: cert.id });
+};
+
+const setNotificationPrefs = (db: DbState, actor: Actor, a: { whatsapp?: boolean; awardAlerts?: 'now' | 'day_end' }): ActionResult => {
   const user = db.users.find((u) => u.id === actor.id);
   if (!user) return fail('Account not found.');
+  if (a.awardAlerts !== undefined) {
+    if (user.role !== 'parent') return fail('This choice is for parents.');
+    user.awardAlerts = a.awardAlerts === 'day_end' ? 'day_end' : 'now';
+    return ok(user.awardAlerts === 'now' ? 'You will hear about each award straight away, and get the daily summary.' : 'You will get one summary at the end of the school day.');
+  }
   if (!user.phone) return fail('There is no phone number on your account yet. Please ask the school office to add it.');
   user.whatsappOptIn = !!a.whatsapp;
   user.whatsappOptInSource = a.whatsapp ? 'self' : undefined;
@@ -909,11 +1283,13 @@ const setTeacherClasses = (db: DbState, teacherId: string, classNames: string[])
 };
 
 const addTeacher = (db: DbState, actor: Actor, a: { name: string; email: string; assignedClasses?: string[] }): ActionResult<{ newUserIds: string[] }> => {
-  const d = requireAdmin(db, actor, 'add a teacher');
+  const wanted = a.assignedClasses || [];
+  const d = requireSection(db, actor, 'add a teacher', wanted.every((c) => viewerClassNames(actor).includes(c)));
   if (d) return d as ActionResult<{ newUserIds: string[] }>;
   const name = String(a.name || '').trim();
   if (!name) return fail('Please enter the teacher’s name.') as ActionResult<{ newUserIds: string[] }>;
-  const classes = (a.assignedClasses || []).filter((c) => db.classes.some((k) => k.name === c));
+  if (actor.role === 'section_admin' && !wanted.length) return fail('Please choose at least one class for this teacher.') as ActionResult<{ newUserIds: string[] }>;
+  const classes = wanted.filter((c) => db.classes.some((k) => k.name === c));
   const teacher: Teacher = { id: uid('teach'), name, email: String(a.email || '').trim(), assignedClasses: [], isActive: true };
   const r = createUser(db, { name, email: teacher.email || '', role: 'teacher', linkedEntities: { teacherId: teacher.id, assignedClasses: classes } });
   if (typeof r === 'string') return fail(r) as ActionResult<{ newUserIds: string[] }>;
@@ -924,14 +1300,37 @@ const addTeacher = (db: DbState, actor: Actor, a: { name: string; email: string;
 };
 
 const assignTeacher = (db: DbState, actor: Actor, a: { teacherId: string; classNames: string[] }): ActionResult => {
-  const d = requireAdmin(db, actor, 'assign classes');
-  if (d) return d;
   const t = db.teachers.find((x) => x.id === a.teacherId);
+  // a section admin decides only about their own classes; what the teacher has elsewhere stays
+  const mine = viewerClassNames(actor);
+  const wanted = a.classNames || [];
+  const elsewhere = actor.role === 'section_admin' && t ? t.assignedClasses.filter((c) => !mine.includes(c)) : [];
+  const d = requireSection(db, actor, 'assign classes', !!t && teacherInScope(actor, t) && wanted.every((c) => mine.includes(c) || elsewhere.includes(c)));
+  if (d) return d;
   if (!t) return fail('Teacher not found.');
-  const names = (a.classNames || []).filter((c) => db.classes.some((k) => k.name === c && !k.isArchived));
+  const names = [...new Set([...elsewhere, ...wanted])].filter((c) => db.classes.some((k) => k.name === c && !k.isArchived));
   setTeacherClasses(db, t.id, names);
   audit(db, actor, 'ASSIGN_CLASSES', `Assigned ${t.name} to: ${names.join(', ') || 'no classes'}.`);
   return ok(`${t.name} now teaches ${names.join(', ') || 'no classes'}.`);
+};
+
+export const LEADER_TITLES = ['Head of Schools', 'Human Resource Manager', 'Managing Director'] as const;
+
+/** Section admins, the school's leaders, or another super admin. */
+const addLeader = (db: DbState, actor: Actor, a: { name: string; email: string; role: 'admin' | 'section_admin' | 'executive'; section?: string; title?: string }): ActionResult<{ newUserIds: string[] }> => {
+  type R = ActionResult<{ newUserIds: string[] }>;
+  const d = requireAdmin(db, actor, 'create an administrator account');
+  if (d) return d as R;
+  const name = String(a.name || '').trim();
+  if (!name) return fail('Please enter the person’s name.') as R;
+  if (!['admin', 'section_admin', 'executive'].includes(a.role)) return fail('Please choose what this person will do.') as R;
+  if (!EMAIL_RE.test(String(a.email || '').trim())) return fail('Please enter a valid email address.') as R;
+  if (a.role === 'section_admin' && !SECTIONS.some((s) => s === a.section)) return fail('Please choose the section this person will run.') as R;
+  if (a.role === 'executive' && !LEADER_TITLES.some((t) => t === a.title)) return fail('Please choose this person’s position.') as R;
+  const r = createUser(db, { name, email: a.email, role: a.role, linkedEntities: a.role === 'section_admin' ? { section: a.section } : {}, ...(a.role === 'executive' ? { title: a.title } : {}) });
+  if (typeof r === 'string') return fail(r) as R;
+  audit(db, actor, 'ADD_LEADER', `Created a ${roleLabel(r)} account for ${name}.`);
+  return ok(`${name} added as ${a.role === 'admin' ? 'super admin' : roleLabel(r)}.`, { newUserIds: [r.id] });
 };
 
 const setAccountActive = (db: DbState, actor: Actor, a: { userId: string; active: boolean }): ActionResult => {
@@ -946,13 +1345,13 @@ const setAccountActive = (db: DbState, actor: Actor, a: { userId: string; active
   return ok(`${u.name}’s account ${a.active ? 'reactivated' : 'deactivated'}.`);
 };
 
-const createClass = (db: DbState, actor: Actor, a: { name: string; yearGroup?: string }): ActionResult => {
+const createClass = (db: DbState, actor: Actor, a: { name: string; yearGroup?: string; section?: string }): ActionResult => {
   const d = requireAdmin(db, actor, 'create a class');
   if (d) return d;
   const name = String(a.name || '').trim();
   if (!name) return fail('Please name the class (for example “4B”).');
   if (db.classes.some((c) => c.name.toLowerCase() === name.toLowerCase())) return fail('A class with that name already exists.');
-  db.classes.push({ id: `class-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name, yearGroup: String(a.yearGroup || '').trim() || 'Year 1', teacherIds: [], studentIds: [] });
+  db.classes.push({ id: `class-${name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name, yearGroup: String(a.yearGroup || '').trim() || 'Year 1', section: SECTIONS.find((x) => x === a.section) || sectionOfClass({ name, yearGroup: a.yearGroup }), teacherIds: [], studentIds: [] });
   audit(db, actor, 'CREATE_CLASS', `Created class ${name}.`);
   return ok(`Class ${name} created.`);
 };
@@ -1210,7 +1609,7 @@ const moveStudent = (db: DbState, actor: Actor, a: { studentId: string; familyId
   return ok(`${s.name} is now in ${to.displayTitle}.`);
 };
 
-const SAMPLE_ADMIN_IDS = ['user-admin-shaw'];
+const SAMPLE_ADMIN_IDS = ['user-admin-shaw', 'user-section-grade', 'user-exec-head'];
 
 /** Removes the sample school and anything imported so far: everyone except the real administrators.
  *  Classes that were set up for the real school (they have a section) are kept, emptied. */
@@ -1218,7 +1617,7 @@ const clearSampleData = (db: DbState, actor: Actor, a: { confirm?: string }): Ac
   const d = requireAdmin(db, actor, 'clear the school data');
   if (d) return d;
   if (String(a.confirm || '').trim().toUpperCase() !== 'CLEAR') return fail('Type CLEAR to confirm.');
-  const keepUsers = db.users.filter((u) => u.role === 'admin' && !(SAMPLE_ADMIN_IDS.includes(u.id) && u.id !== actor.id));
+  const keepUsers = db.users.filter((u) => isLeader(u) && !(SAMPLE_ADMIN_IDS.includes(u.id) && u.id !== actor.id));
   if (!keepUsers.some((u) => u.id === actor.id)) return fail('Your own account could not be found.');
   const counts = { families: db.families.length, students: db.students.length, parents: db.parents.length, teachers: db.teachers.length, accounts: db.users.length - keepUsers.length };
   db.users = keepUsers;
@@ -1229,12 +1628,18 @@ const clearSampleData = (db: DbState, actor: Actor, a: { confirm?: string }): Ac
   db.activities = [];
   db.messages = [];
   db.corrections = [];
+  db.pollAnswers = [];
+  db.voices = [];
+  db.certificates = [];
+  db.polls = db.polls.filter((p) => !p.id.startsWith('poll-sample'));
   db.classes = db.classes.filter((c) => !!c.section).map((c) => ({ ...c, teacherIds: [], studentIds: [] }));
-  const dbx = db as DbState & { sessions?: { userId: string }[]; avatars?: Record<string, number>; outbox?: unknown[]; otps?: unknown[] };
+  const dbx = db as DbState & { sessions?: { userId: string }[]; avatars?: Record<string, number>; outbox?: unknown[]; otps?: unknown[]; pushQueue?: unknown[]; devices?: { userId: string }[] };
   const keepIds = new Set(keepUsers.map((u) => u.id));
   if (dbx.sessions) dbx.sessions = dbx.sessions.filter((x) => keepIds.has(x.userId));
   dbx.avatars = Object.fromEntries(Object.entries(dbx.avatars || {}).filter(([k]) => k.startsWith('admin:') && keepIds.has(k.slice(6))));
   dbx.outbox = [];
+  dbx.pushQueue = [];
+  if (dbx.devices) dbx.devices = dbx.devices.filter((x) => keepIds.has(x.userId));
   dbx.otps = [];
   audit(db, actor, 'CLEAR_SCHOOL_DATA', `Cleared the school data: ${counts.families} families, ${counts.students} students, ${counts.parents} parents, ${counts.teachers} teachers and ${counts.accounts} accounts removed. Administrators kept.`);
   return ok(`All sample data removed (${counts.students} students, ${counts.parents} parents, ${counts.teachers} teachers). Administrators were kept.`);
@@ -1271,6 +1676,7 @@ export const ACTIONS = {
   overridePoints,
   reviewFlag,
   sendMessage,
+  sendAssignment,
   replyToMessage,
   markRead,
   acknowledgeMessage: acknowledge,
@@ -1289,7 +1695,18 @@ export const ACTIONS = {
   setContact,
   resetPassword,
   setNotificationPrefs,
+  saveEvent,
+  deleteEvent,
+  importEvents,
+  savePoll,
+  setPollStatus,
+  deletePoll,
+  answerPoll,
+  sendVoice,
+  answerVoice,
+  requestCertificate,
   addTeacher,
+  addLeader,
   assignTeacher,
   setAccountActive,
   createClass,
@@ -1310,11 +1727,16 @@ export type ActionName = keyof typeof ACTIONS;
 
 export const isActionName = (n: unknown): n is ActionName => typeof n === 'string' && Object.prototype.hasOwnProperty.call(ACTIONS, n);
 
+/** Actions many people do at the same time. They only add records and edit the message they are about
+ *  (markRead: any message), so the server can run them without copying everything first. */
+const EVERYDAY = new Set<ActionName>(['awardPoints', 'batchAwardPoints', 'sendMessage', 'sendAssignment', 'replyToMessage', 'markRead', 'acknowledgeMessage', 'logView', 'answerPoll', 'sendVoice', 'requestCertificate']);
+export const isEverydayAction = (n: ActionName): boolean => EVERYDAY.has(n);
+
 /** Runs one action against the db (mutates it). Always returns a result; never throws for bad input. */
 export const runAction = (db: DbState, actor: Actor, name: ActionName, args: unknown): ActionResult => {
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const result = (ACTIONS[name] as any)(db, actor, (args || {}) as any) as ActionResult;
+    const result = (ACTIONS[name] as any)(db, withSectionClasses(db.classes, actor), (args || {}) as any) as ActionResult;
     db.families = scoreFamilies(db);
     return result;
   } catch (e) {
@@ -1338,10 +1760,40 @@ export interface LeaderboardResult {
 export const TIMEFRAMES: Timeframe[] = ['weekly', 'monthly', 'termly'];
 export const LB_CATEGORIES: LeaderboardCategory[] = ['overall', 'punctuality', 'assignments', 'behaviour', 'parent_participation', 'most_improved', 'character'];
 
+type Ranked = ReturnType<typeof rankFamilies>;
+const rankings = new WeakMap<Family[], Map<string, Ranked>>();
+
+/** The ranking is the same for every viewer, so for locked data it is worked out once. */
+const rankedFor = (all: Family[], timeframe: Timeframe, category: LeaderboardCategory): Ranked => {
+  if (!Object.isFrozen(all)) return rankFamilies(all, timeframe, category);
+  let known = rankings.get(all);
+  if (!known) rankings.set(all, (known = new Map()));
+  const key = `${timeframe}:${category}`;
+  let ranked = known.get(key);
+  if (!ranked) known.set(key, (ranked = rankFamilies(all, timeframe, category)));
+  return ranked;
+};
+
+let lastScored: { from: unknown[]; families: Family[] } | null = null;
+
+/** Families with their scores as of now. The server's shared data is locked (frozen), so there the
+ *  result is reused by everyone until something it depends on changes, and for one minute at most. */
+const scoredFamilies = (db: DbState): Family[] => {
+  const work = () => {
+    const parents = new Map<string, Parent[]>();
+    db.parents.forEach((p) => { const list = parents.get(p.familyId); if (list) list.push(p); else parents.set(p.familyId, [p]); });
+    return scoreFamilies(db).map((f) => ({ ...f, parentNames: f.parentNames || linkedParentNames({ parents: parents.get(f.id) || [] }, f.id) }));
+  };
+  if (!Object.isFrozen(db)) return work();
+  const from = [db.families, db.students, db.parents, db.activities, db.categoryRules, db.terms, Math.floor(Date.now() / 60_000)];
+  if (!lastScored || from.some((x, i) => x !== lastScored!.from[i])) lastScored = { from, families: Object.freeze(work()) as Family[] };
+  return lastScored.families;
+};
+
 export const buildLeaderboard = (all: Family[], settings: AppSettings, viewer: Viewer, timeframe: Timeframe, category: LeaderboardCategory): LeaderboardResult => {
-  const ranked = rankFamilies(all, timeframe, category);
+  const ranked = rankedFor(all, timeframe, category);
   const topCount = clamp(settings.publicTopCount, 1, 10);
-  const staff = viewer.role === 'admin' || viewer.role === 'teacher';
+  const staff = seesWholeSchool(viewer) || isClassStaff(viewer);
   const publicEnabled = settings.showPublicLeaderboard || staff;
   const scoresHidden = !settings.showScoresOnPublicLeaderboard && !staff;
 
@@ -1349,8 +1801,8 @@ export const buildLeaderboard = (all: Family[], settings: AppSettings, viewer: V
   const topThree = publicEnabled ? topItems.map((r) => ({ family: staff ? scopeFamily0(viewer, r.family, settings) : publicFamilyView(r.family, settings), score: scoresHidden ? 0 : r.score, rank: r.rank })) : [];
 
   let rankedFamilies: LeaderboardResult['rankedFamilies'] = [];
-  if (viewer.role === 'admin') rankedFamilies = ranked;
-  else if (viewer.role === 'teacher') rankedFamilies = ranked.filter((r) => canSeeFamilyDetail(viewer, r.family)).map((r) => ({ ...r, deltaPoints: 0 }));
+  if (seesWholeSchool(viewer)) rankedFamilies = ranked;
+  else if (isClassStaff(viewer)) rankedFamilies = ranked.filter((r) => canSeeFamilyDetail(viewer, r.family)).map((r) => ({ ...r, deltaPoints: 0 }));
 
   const rankByFamily: LeaderboardResult['rankByFamily'] = {};
   ranked.forEach((me) => {
@@ -1388,33 +1840,72 @@ export interface ClientState {
   auditLogs: AuditLogEntry[];
   terms: AcademicTerm[];
   settings: AppSettings;
+  /** The activities of the viewer’s own section(s) and of the whole school */
+  calendar: SchoolEvent[];
+  /** Parents: the open polls. Leaders: the ones they look after. Nobody else gets any. */
+  polls: Poll[];
+  pollAnswers: PollAnswer[];
+  voices: VoiceNote[];
+  certificates: Certificate[];
+  /** The term certificates can be requested for now */
+  certificateTerm?: { id: string; name: string; running: boolean };
   leaderboards: Record<string, LeaderboardResult>;
   notifications: ReturnType<typeof notificationCounts>;
-  /** Admin only */
-  accounts?: { id: string; name: string; email: string; username?: string; role: string; isActive: boolean; linkedEntities: UserAccount['linkedEntities']; phone?: string; phoneVerified?: boolean; whatsappOptIn?: boolean; whatsappOptInSource?: string }[];
+  /** Super admin: everyone. Section admin: the teachers, parents and students of the section. */
+  accounts?: { id: string; title?: string; name: string; email: string; username?: string; role: string; isActive: boolean; linkedEntities: UserAccount['linkedEntities']; phone?: string; phoneVerified?: boolean; whatsappOptIn?: boolean; whatsappOptInSource?: string }[];
 }
 
+/** Polls, parents' messages and certificates, cut down to what this viewer may see. */
+const voiceState = (db: DbState, user: Viewer): Pick<ClientState, 'polls' | 'pollAnswers' | 'voices' | 'certificates' | 'certificateTerm'> => {
+  const term = certificateTerm(db.terms, db.settings);
+  const out: ReturnType<typeof voiceState> = { polls: [], pollAnswers: [], voices: [], certificates: [], certificateTerm: user.role !== 'teacher' && term ? { id: term.id, name: term.name, running: term.status === 'active' } : undefined };
+  if (user.role === 'parent') {
+    const answered = new Set(db.pollAnswers.filter((a) => a.userId === user.id).map((a) => a.pollId));
+    const sections = viewerSections(user, db);
+    out.polls = db.polls
+      .filter((p) => pollIsOpen(p, db.settings) && (!p.section || !sections || sections.includes(p.section)))
+      .map(({ createdBy: _c, whatsapp: _w, announcedAt: _a, ...p }) => ({ ...p, createdBy: '', answered: answered.has(p.id) }));
+    if (db.settings.pollsOpen) out.voices = db.voices.filter((v) => v.userId === user.id);
+    out.certificates = db.certificates.filter((c) => c.familyId === viewerFamilyId(user));
+  } else if (user.role === 'student') {
+    out.certificates = db.certificates.filter((c) => !!c.studentId && c.studentId === user.linkedEntities?.studentId);
+  } else if (isLeader(user)) {
+    out.polls = db.polls.filter((p) => seesWholeSchool(user) || (!!p.section && p.section === viewerSection(user)));
+    const ids = new Set(out.polls.map((p) => p.id));
+    out.pollAnswers = db.pollAnswers.filter((a) => ids.has(a.pollId));
+    out.voices = db.voices.filter((v) => maySeeVoice(user, v));
+    out.certificates = db.certificates.filter((c) => {
+      const s = c.studentId ? db.students.find((x) => x.id === c.studentId) : undefined;
+      const f = db.families.find((x) => x.id === c.familyId);
+      return seesWholeSchool(user) || (s ? canSeeStudentDetail(user, s) : c.for === 'family' && !!f && canSeeFamilyDetail(user, f));
+    });
+  }
+  return out;
+};
+
 /** Builds the full payload for one viewer. Nothing outside it ever reaches that viewer's browser. */
-export const buildClientState = (stored: DbState, user: Actor & Partial<UserAccount>): ClientState => {
+export const buildClientState = (stored: DbState, account: Actor & Partial<UserAccount>): ClientState => {
+  const user = withSectionClasses(stored.classes, account);
   // worked out at the moment of viewing, so "this week" is right even when nothing was saved since
-  const db: DbState = { ...stored, families: scoreFamilies(stored).map((f) => ({ ...f, parentNames: f.parentNames || linkedParentNames(stored, f.id) })) };
+  const db: DbState = { ...stored, families: scoredFamilies(stored) };
   const ctx = visCtx(db);
   const families = scopeFamilies(user, db.families);
   const students = scopeStudents(user, db.students);
   const parents = scopeParents(user, db.parents, db.families);
-  const activities = scopeActivities(user, db.activities, db.students, db.families);
+  // staff of a class or section are not shown that a family wrote to the school's leaders
+  const activities = scopeActivities(user, db.activities, db.students, db.families).filter((a) => a.awardedByTeacherId !== 'sys-voice' || !isClassStaff(user));
   const corrections = scopeCorrections(user, db.corrections, new Set(activities.map((a) => a.id)));
   const messages = visibleMessagesFor(db.messages, user, ctx).map((m) => redactMessage(m, user));
 
   let classes: SchoolClass[];
   let teachers: Teacher[];
-  if (user.role === 'admin') {
+  if (seesWholeSchool(user)) {
     classes = db.classes;
     teachers = db.teachers;
-  } else if (user.role === 'teacher') {
+  } else if (isClassStaff(user)) {
     const mine = viewerClassNames(user);
     classes = db.classes.filter((c) => mine.includes(c.name));
-    teachers = db.teachers.filter((t) => viewerStaffIds(user).includes(t.id));
+    teachers = db.teachers.filter((t) => viewerStaffIds(user).includes(t.id) || teacherInScope(user, t));
   } else {
     const names = new Set(students.map((s) => s.className));
     classes = db.classes.filter((c) => names.has(c.name)).map((c) => ({ ...c, teacherIds: [], studentIds: c.studentIds.filter((id) => students.some((s) => s.id === id)) }));
@@ -1442,11 +1933,13 @@ export const buildClientState = (stored: DbState, user: Actor & Partial<UserAcco
     auditLogs: scopeAuditLogs(user, db.auditLogs).slice(0, 500),
     terms,
     settings,
+    calendar: eventsForSections(db.calendar || [], viewerSections(user, db)).map(({ reminded: _r, ...e }) => e),
+    ...voiceState(db, user),
     leaderboards,
     notifications: notificationCounts(db.messages, user, ctx)
   };
-  if (user.role === 'admin') {
-    state.accounts = db.users.map((u) => ({ id: u.id, name: u.name, email: u.email, username: u.username, role: u.role, isActive: u.isActive !== false, linkedEntities: u.linkedEntities, phone: u.phone, phoneVerified: !!u.phoneVerifiedAt, whatsappOptIn: u.whatsappOptIn, whatsappOptInSource: u.whatsappOptInSource }));
+  if (user.role === 'admin' || user.role === 'section_admin') {
+    state.accounts = db.users.filter((u) => user.role === 'admin' || accountInSection(db, user, u)).map((u) => ({ id: u.id, title: u.title, name: u.name, email: u.email, username: u.username, role: u.role, isActive: u.isActive !== false, linkedEntities: u.linkedEntities, phone: u.phone, phoneVerified: !!u.phoneVerifiedAt, whatsappOptIn: u.whatsappOptIn, whatsappOptInSource: u.whatsappOptInSource }));
   }
   return state;
 };

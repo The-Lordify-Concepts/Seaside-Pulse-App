@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { isAwarder, isLeader, roleTitle } from '../utils/permissions';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import { 
@@ -23,7 +24,8 @@ import { PersonAvatar } from './ui/Visuals';
 import { PhotoDialog } from './PhotoDialog';
 import { avatarKeyForUser } from '../../shared/avatars';
 import { isPlaceholderEmail } from '../../shared/engine';
-import { AtSign, Camera, MessageCircle } from 'lucide-react';
+import { NotificationSettings } from './NotificationSettings';
+import { AtSign, Camera } from 'lucide-react';
 
 interface NavbarProps {
   currentTab: string;
@@ -33,15 +35,19 @@ interface NavbarProps {
 
 export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpenRecordModal }) => {
   const { currentUser, logout, loginAsDemoUser, users, serverMode } = useAuth();
-  const { corrections, notifications, run } = usePulse();
+  const { corrections, notifications, polls, settings } = usePulse();
+  const waitingPolls = polls.filter((p) => !p.answered).length;
   
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
   const [changePasswordOpen, setChangePasswordOpen] = useState(false);
   const [changeUsernameOpen, setChangeUsernameOpen] = useState(false);
   const [photoOpen, setPhotoOpen] = useState(false);
+  const [notificationsOpen, setNotificationsOpen] = useState(false);
   const myPhotoKey = avatarKeyForUser(currentUser as never);
   const dropdownRef = useRef<HTMLDivElement>(null);
+  const [moreOpen, setMoreOpen] = useState(false);
+  const moreRef = useRef<HTMLDivElement>(null);
 
   // Close dropdown on outside click
   useEffect(() => {
@@ -49,6 +55,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
       if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
         setUserDropdownOpen(false);
       }
+      if (moreRef.current && !moreRef.current.contains(e.target as Node)) setMoreOpen(false);
     };
     document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
@@ -65,8 +72,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
     if (c.status !== 'pending') return false;
     if (role === 'parent') return c.familyId === currentUser?.linkedEntities.familyId;
     if (role === 'teacher') return true; // Teacher sees class corrections
-    if (role === 'admin') return true;
-    return false;
+    return isLeader(currentUser);
   }).length;
 
   // Role-specific navigation items
@@ -76,61 +82,70 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
         return [
           { id: 'student-portal', label: 'My Dashboard' },
           { id: 'point-records', label: 'My Points / Activity' },
+          { id: 'calendar', label: 'Calendar' },
           { 
             id: 'communications', 
             label: 'Messages', 
             badge: unreadMessagesCount > 0 ? unreadMessagesCount : undefined 
           },
+          { id: 'certificates', label: 'Certificates' },
           { id: 'fair-formula', label: 'How Points Work' },
           { id: 'student-profile', label: 'Profile' }
         ];
       case 'teacher':
         return [
           { id: 'my-classes', label: 'My Classes' },
-          { id: 'point-records', label: 'Activity' },
-          { 
-            id: 'corrections', 
-            label: 'Corrections', 
-            badge: relevantCorrectionsCount > 0 ? relevantCorrectionsCount : undefined 
-          },
+          { id: 'calendar', label: 'Calendar' },
           { 
             id: 'communications', 
             label: 'Messages', 
             badge: unreadMessagesCount > 0 ? unreadMessagesCount : undefined 
           },
+          { 
+            id: 'corrections', 
+            label: 'Corrections', 
+            badge: relevantCorrectionsCount > 0 ? relevantCorrectionsCount : undefined 
+          },
+          { id: 'point-records', label: 'Activity' },
           { id: 'leaderboard', label: 'Leaderboard' },
           { id: 'reports', label: 'Reports' },
           { id: 'fair-formula', label: 'How Points Work' }
         ];
       case 'admin':
+      case 'section_admin':
+      case 'executive':
         return [
           { id: 'leaderboard', label: 'Leaderboard' },
+          { id: 'admin', label: role === 'executive' ? 'Oversight' : role === 'section_admin' ? 'My section' : 'Admin' },
           { id: 'parent-portal', label: 'Families' },
-          { id: 'point-records', label: 'Activity' },
           { 
             id: 'communications', 
             label: 'Messages', 
             badge: unreadMessagesCount > 0 ? unreadMessagesCount : undefined 
           },
+          { id: 'point-records', label: 'Activity' },
           { 
             id: 'corrections', 
             label: 'Corrections', 
             badge: relevantCorrectionsCount > 0 ? relevantCorrectionsCount : undefined 
           },
           { id: 'reports', label: 'Reports' },
-          { id: 'admin', label: 'Admin' }
+          { id: 'calendar', label: 'Calendar' }
         ];
       case 'parent':
       default:
         return [
           { id: 'parent-portal', label: 'Parent Portal' },
-          { id: 'leaderboard', label: 'Leaderboard' },
+          { id: 'calendar', label: 'Calendar' },
           { id: 'point-records', label: 'Activity' },
           { 
             id: 'communications', 
             label: 'Messages', 
             badge: unreadMessagesCount > 0 ? unreadMessagesCount : undefined 
           },
+          ...(settings.pollsOpen ? [{ id: 'voice', label: 'Have Your Say', badge: waitingPolls || undefined }] : []),
+          { id: 'certificates', label: 'Certificates' },
+          { id: 'leaderboard', label: 'Leaderboard' },
           { 
             id: 'corrections', 
             label: 'Corrections', 
@@ -163,10 +178,12 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
           </span>
         );
       case 'admin':
+      case 'section_admin':
+      case 'executive':
         return (
           <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-slate-800 bg-slate-100 px-2 py-0.5 rounded border border-slate-300">
             <ShieldCheck className="w-3 h-3" />
-            Admin
+            {roleTitle(currentUser)}
           </span>
         );
       case 'parent':
@@ -179,6 +196,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
         );
     }
   };
+
+  // On a computer the menu is one line; what does not fit goes behind "More"
+  const wide = navItems.length > 6 ? 5 : navItems.length;
+  const behindMore: { id: string; label: string; badge?: number }[] = navItems.slice(wide);
 
   return (
     <header className="print:hidden sticky top-0 z-40 bg-white border-b border-slate-200 border-t-4 border-t-[#D02010] shadow-xs">
@@ -211,7 +232,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
 
           {/* Zone 2: Desktop clean single-line text navigation links */}
           <nav className="hidden xl:flex items-center gap-5 text-sm font-medium text-slate-600">
-            {navItems.map((item) => {
+            {navItems.slice(0, wide).map((item) => {
               const isActive = currentTab === item.id;
               return (
                 <button
@@ -235,12 +256,31 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                 </button>
               );
             })}
+            {behindMore.length > 0 && (
+              <div ref={moreRef} className="relative" onKeyDown={(e) => { if (e.key === 'Escape') setMoreOpen(false); }}>
+                <button onClick={() => setMoreOpen(!moreOpen)} aria-expanded={moreOpen} className={`relative inline-flex items-center gap-1 py-1 whitespace-nowrap ${behindMore.some((i) => i.id === currentTab) ? 'text-[#0040A0] font-semibold' : 'hover:text-slate-900'}`}>
+                  More
+                  {behindMore.some((i) => i.badge !== undefined) && <span className="w-2 h-2 rounded-full bg-rose-600" role="img" aria-label="Something is waiting" />}
+                  <ChevronDown className="w-4 h-4" />
+                </button>
+                {moreOpen && (
+                  <div className="absolute right-0 top-full mt-2 w-56 rounded-xl border border-slate-200 bg-white p-1.5 shadow-lg">
+                    {behindMore.map((item) => (
+                      <button key={item.id} onClick={() => { setCurrentTab(item.id); setMoreOpen(false); }} aria-current={currentTab === item.id ? 'page' : undefined} className={`w-full flex items-center justify-between rounded-lg px-3 py-2 text-left hover:bg-slate-100 ${currentTab === item.id ? 'text-[#0040A0] font-semibold' : 'text-slate-700'}`}>
+                        {item.label}
+                        {item.badge !== undefined && <span className="px-1.5 rounded-full text-[10px] font-mono font-semibold bg-rose-100 text-rose-700">{item.badge}</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </nav>
 
           {/* Zone 3: Authenticated User Profile & Primary Action */}
           <div className="flex items-center gap-2 sm:gap-3 shrink-0">
             {/* Quick Action Button for Teachers / Admins */}
-            {(role === 'teacher' || role === 'admin') && (
+            {isAwarder(currentUser) && (
               <button
                 onClick={onOpenRecordModal}
                 className="flex items-center gap-1.5 px-2.5 sm:px-3.5 py-1.5 text-xs font-semibold text-white bg-[#0040A0] rounded-lg hover:bg-[#003080] transition-colors shadow-xs whitespace-nowrap shrink-0"
@@ -279,15 +319,15 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                   photoUrl={currentUser?.photoUrl}
                   avatarKey={myPhotoKey}
                   size="xs"
-                  role={role === 'teacher' ? 'teacher' : role === 'student' ? 'student' : role === 'admin' ? 'admin' : 'parent'}
+                  role={role === 'teacher' ? 'teacher' : role === 'student' ? 'student' : isLeader(currentUser) ? 'admin' : 'parent'}
                   rounded="xl"
                 />
                 <div className="hidden sm:block text-xs leading-tight">
                   <div className="font-semibold text-slate-900 truncate max-w-[120px]">
                     {currentUser?.name}
                   </div>
-                  <div className="text-[10px] text-slate-500 capitalize">
-                    {currentUser?.role}
+                  <div className="text-[10px] text-slate-500">
+                    {roleTitle(currentUser)}
                   </div>
                 </div>
                 <ChevronDown className="w-3.5 h-3.5 text-slate-400" />
@@ -334,6 +374,8 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                     {role === 'admin' && (
                       <div>Authority: School-wide administrative access</div>
                     )}
+                    {role === 'section_admin' && <div>Runs: {currentUser?.linkedEntities.section}</div>}
+                    {role === 'executive' && <div>Sees every section, sends messages, can reject awards</div>}
                   </div>
 
                   {/* Admin Demo Switch Persona */}
@@ -356,7 +398,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                                 : 'text-slate-600 hover:bg-slate-100'
                             }`}
                           >
-                            <span className="capitalize">{u.role}</span>: {u.name.split(' ')[0]}
+                            <span>{roleTitle(u)}</span>: {u.name.split(' ')[0]}
                           </button>
                         ))}
                       </div>
@@ -387,17 +429,14 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                       <AtSign className="w-3.5 h-3.5 text-[#0040A0]" />
                       <span>Change username</span>
                     </button>
-                    {currentUser?.phone && role !== 'admin' && role !== 'student' && (
-                      <label className="w-full flex items-center justify-between gap-3 px-3 py-2 text-slate-700 rounded-lg font-medium cursor-pointer hover:bg-slate-50">
-                        <span className="flex items-center gap-2"><MessageCircle className="w-3.5 h-3.5 text-emerald-600" /> WhatsApp alerts</span>
-                        <input
-                          type="checkbox"
-                          checked={currentUser.whatsappOptIn === true}
-                          onChange={(e) => { void run('setNotificationPrefs', { whatsapp: e.target.checked }); }}
-                          aria-label="WhatsApp alerts"
-                        />
-                      </label>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => { setUserDropdownOpen(false); setNotificationsOpen(true); }}
+                      className="w-full flex items-center gap-2 px-3 py-2 text-slate-700 hover:bg-slate-50 rounded-lg font-medium transition-colors"
+                    >
+                      <Bell className="w-3.5 h-3.5 text-[#0040A0]" />
+                      <span>Notifications</span>
+                    </button>
                     {myPhotoKey && (
                       <button
                         type="button"
@@ -474,6 +513,17 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
             </div>
 
             <div className="pt-3 border-t border-slate-100 space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  setMobileMenuOpen(false);
+                  setNotificationsOpen(true);
+                }}
+                className="flex items-center justify-center gap-2 w-full py-2.5 px-3 rounded-lg text-[#0040A0] bg-blue-50 hover:bg-blue-100 font-semibold text-xs transition-colors"
+              >
+                <Bell className="w-4 h-4" />
+                <span>Notifications</span>
+              </button>
               <button
                 type="button"
                 onClick={() => {
@@ -559,8 +609,9 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
         </ul>
       </nav>
 
+      {notificationsOpen && <NotificationSettings onClose={() => setNotificationsOpen(false)} />}
       {photoOpen && myPhotoKey && (
-        <PhotoDialog avatarKey={myPhotoKey} name={currentUser?.name || 'You'} role={role === 'teacher' ? 'teacher' : role === 'student' ? 'student' : role === 'admin' ? 'admin' : 'parent'} onClose={() => setPhotoOpen(false)} />
+        <PhotoDialog avatarKey={myPhotoKey} name={currentUser?.name || 'You'} role={role === 'teacher' ? 'teacher' : role === 'student' ? 'student' : isLeader(currentUser) ? 'admin' : 'parent'} onClose={() => setPhotoOpen(false)} />
       )}
       <ChangePasswordModal
         open={changePasswordOpen}

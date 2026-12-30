@@ -3,6 +3,7 @@ import { UserAccount, UserRole } from '../types/pulse';
 import { INITIAL_USERS } from '../data/mockData';
 import { canManageUsers } from '../utils/permissions';
 import { api, ApiError, isApiConfigured, setStoredToken, getStoredToken } from '../lib/api';
+import { forgetPush, pushEndpoint } from '../lib/push';
 
 interface AuthContextType {
   currentUser: UserAccount | null;
@@ -132,7 +133,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const logout = () => {
     if (serverMode) {
-      if (getStoredToken()) api.logout().catch(() => undefined);
+      // An expired session (the server says no) keeps this phone connected; signing out does not
+      if (getStoredToken()) api.logout(pushEndpoint()).then(forgetPush).catch(() => undefined);
       setStoredToken(null);
     }
     setCurrentUser(null);

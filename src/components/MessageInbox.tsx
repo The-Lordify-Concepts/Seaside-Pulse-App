@@ -3,6 +3,7 @@ import { AlertTriangle, Bell, CheckCircle2, Info, Inbox, MailOpen, MessageSquare
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import { KIND_LABEL, hasFamilyAcknowledged, isReadBy, messageKind, needsConfirmationFrom, normalizePriority } from '../../shared/messages';
+import { isLeader } from '../utils/permissions';
 import type { Message } from '../types/pulse';
 import { EmptyState } from './ui/AppStates';
 
@@ -22,10 +23,10 @@ const when = (iso: string) => {
 
 export const MessageInbox: React.FC<{ priorityFilter: string }> = ({ priorityFilter }) => {
   const { currentUser } = useAuth();
-  const { messages, families, students, markMessageRead, acknowledgeMessage, replyToMessage, busy } = usePulse();
+  const { messages, families, students, classes, markMessageRead, acknowledgeMessage, replyToMessage, busy } = usePulse();
   const role = currentUser?.role || 'parent';
-  const staff = role === 'teacher' || role === 'admin';
-  const ctx = useMemo(() => ({ families, students }), [families, students]);
+  const staff = role === 'teacher' || isLeader(currentUser);
+  const ctx = useMemo(() => ({ families, students, classes }), [families, students, classes]);
   const familyId = currentUser?.linkedEntities.familyId;
 
   const [tab, setTab] = useState<Tab>('all');
@@ -159,7 +160,7 @@ export const MessageInbox: React.FC<{ priorityFilter: string }> = ({ priorityFil
                   </div>
                 )}
 
-                {staff && m.requiresAcknowledgement && isMine(m) || (role === 'admin' && m.requiresAcknowledgement) ? (
+                {staff && m.requiresAcknowledgement && isMine(m) || (isLeader(currentUser) && m.requiresAcknowledgement) ? (
                   <div className="text-xs text-slate-600 rounded-lg bg-slate-50 border border-slate-200 p-3">
                     <div className="font-semibold text-slate-800 flex items-center gap-1.5">
                       <MailOpen className="w-3.5 h-3.5" /> {acks.length} {acks.length === 1 ? 'family has' : 'families have'} confirmed

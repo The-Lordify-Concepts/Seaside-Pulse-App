@@ -4,6 +4,8 @@ import { readDb } from '../db.js';
 import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
 import { providerMode, TEMPLATE_NAMES } from '../lib/whatsapp.js';
 import { inQuietHours } from '../lib/notify.js';
+import { addDevice, publicPushKey, queuePush, removeDevice } from '../lib/push.js';
+import { updateDb, type DbShape } from '../db.js';
 
 const router = Router();
 
@@ -24,5 +26,34 @@ router.get('/outbox', requireAuth, (req: AuthedRequest, res) => {
     parentsWithPhone: db.users.filter((u) => u.role === 'parent' && u.isActive !== false && u.phone).length, items
   });
 });
+
+/** GET /api/notifications/push – what a phone needs to connect */
+router.get('/push', requireAuth, (_req, res) => { res.json({ publicKey: publicPushKey() || null }); });
+
+/** POST /api/notifications/push { subscription } – this phone now receives this person's notifications */
+router.post('/push', requireAuth, (req: AuthedRequest, res) => {
+  if (!addDevice(req.user!.id, req.body?.subscription || {})) { res.status(400).json({ error: 'This phone or browser could not be connected.' }); return; }
+  res.json({ ok: true });
+});
+
+/** POST /api/notifications/push/off { endpoint } */
+router.post('/push/off', requireAuth, (req: AuthedRequest, res) => {
+  removeDevice(req.user!.id, req.body?.endpoint);
+  res.json({ ok: true });
+});
+
+/** POST /api/notifications/push/test – one sample to the person's own devices */
+router.post('/push/test', requireAuth, (req: AuthedRequest, res) => {
+  const me = req.user!.id;
+  if (!readDb().pushQueue?.some((p) => p.userId === me && p.title === TEST_TITLE)) {
+    updateDb((db) => {
+      const next: DbShape = { ...db };
+      queuePush(next, [{ userId: me, title: TEST_TITLE, body: 'You will hear from The Seaside Schools here.', urgent: true, hours: 1 }]);
+      return next;
+    });
+  }
+  res.json({ ok: true });
+});
+const TEST_TITLE = 'Notifications are on';
 
 export default router;

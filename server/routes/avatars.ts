@@ -1,6 +1,7 @@
 import express, { Router } from 'express';
 import { AVATAR_MAX_BYTES, isAvatarKey, sniffImage } from '../../shared/avatars.js';
 import { readDb, withDb, type DbShape } from '../db.js';
+import { withSectionClasses, type Viewer as SharedViewer } from '../../shared/privacy.js';
 import { deleteAvatar, getAvatar, putAvatar } from '../avatarStore.js';
 import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
 
@@ -9,6 +10,7 @@ const router = Router();
 type Viewer = { id: string; role: string; linkedEntities?: Record<string, unknown> };
 
 const classesOf = (db: DbShape, v: Viewer): string[] => {
+  if (v.role === 'section_admin') return withSectionClasses(db.classes, v as unknown as SharedViewer).linkedEntities.assignedClasses || [];
   const tid = v.linkedEntities?.teacherId as string | undefined;
   const t = tid ? db.teachers.find((x) => x.id === tid) : undefined;
   return t?.assignedClasses || (v.linkedEntities?.assignedClasses as string[] | undefined) || [];
@@ -28,7 +30,7 @@ function describe(db: DbShape, key: string): { kind: string; id: string; familyI
     return p ? { kind, id, familyId: p.familyId } : null;
   }
   if (kind === 'teacher') return db.teachers.some((x) => x.id === id) ? { kind, id } : null;
-  if (kind === 'admin') return db.users.some((x) => x.id === id && x.role === 'admin') ? { kind, id } : null;
+  if (kind === 'admin') return db.users.some((x) => x.id === id && ['admin', 'section_admin', 'executive'].includes(x.role)) ? { kind, id } : null;
   return null;
 }
 
@@ -39,10 +41,10 @@ function describe(db: DbShape, key: string): { kind: string; id: string; familyI
 export function canViewAvatar(db: DbShape, v: Viewer, key: string): boolean {
   const d = describe(db, key);
   if (!d) return false;
-  if (v.role === 'admin') return true;
+  if (v.role === 'admin' || v.role === 'executive') return true;
   if (d.kind === 'teacher' || d.kind === 'admin') return true;
   if (d.familyId && familyOf(v) === d.familyId) return true;
-  if (v.role === 'teacher') {
+  if (v.role === 'teacher' || v.role === 'section_admin') {
     const mine = classesOf(db, v);
     if (d.kind === 'student') return !!d.className && mine.includes(d.className);
     if (d.kind === 'parent') return db.students.some((s) => s.familyId === d.familyId && mine.includes(s.className));
@@ -61,7 +63,7 @@ export function canEditAvatar(db: DbShape, v: Viewer, key: string): boolean {
     if ((v.role === 'parent' || v.role === 'student') && familyOf(v) === d.familyId) {
       return v.role === 'parent' || v.linkedEntities?.studentId === d.id;
     }
-    return v.role === 'teacher' && !!d.className && classesOf(db, v).includes(d.className);
+    return (v.role === 'teacher' || v.role === 'section_admin') && !!d.className && classesOf(db, v).includes(d.className);
   }
   return false;
 }

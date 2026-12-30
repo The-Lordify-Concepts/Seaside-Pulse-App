@@ -33,13 +33,16 @@ export interface RankedFamily {
   deltaPoints: number;
 }
 
+const byTitle = new Intl.Collator().compare; // the same order as localeCompare, many times faster
+
 /** Standard competition ranking: families on equal scores share a rank (1, 2, 2, 4). */
 export const rankFamilies = (families: Family[], timeframe: Timeframe, category: LeaderboardCategory): RankedFamily[] => {
   const sorted = families
     .map((family) => ({ family, score: familyScoreFor(family, timeframe, category) }))
-    .sort((a, b) => b.score - a.score || a.family.displayTitle.localeCompare(b.family.displayTitle));
+    .sort((a, b) => b.score - a.score || byTitle(a.family.displayTitle, b.family.displayTitle));
+  let firstWithScore = 0;
   return sorted.map((item, index) => {
-    const firstWithScore = sorted.findIndex((s) => s.score === item.score);
+    if (item.score !== sorted[firstWithScore].score) firstWithScore = index;
     const prev = index > 0 ? sorted[index - 1] : null;
     return { family: item.family, score: item.score, rank: firstWithScore + 1, deltaPoints: prev ? Math.max(0, prev.score - item.score) : 0 };
   });

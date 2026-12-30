@@ -24,6 +24,34 @@ export const isAdmin = (user: UserAccount | null | undefined): boolean =>
 export const isTeacher = (user: UserAccount | null | undefined): boolean =>
   roleOf(user) === 'teacher';
 
+export const isSectionAdmin = (user: UserAccount | null | undefined): boolean =>
+  roleOf(user) === 'section_admin';
+
+/** Head of Schools, HR Manager, Managing Director */
+export const isExecutive = (user: UserAccount | null | undefined): boolean =>
+  roleOf(user) === 'executive';
+
+/** Super admin, section admin or school leader. The server already limits each one to what they may see. */
+export const isLeader = (user: UserAccount | null | undefined): boolean =>
+  isAdmin(user) || isSectionAdmin(user) || isExecutive(user);
+
+/** Anyone who may give points: teachers, section admins, the super admin. */
+export const isAwarder = (user: UserAccount | null | undefined): boolean =>
+  isAdmin(user) || isSectionAdmin(user) || isTeacher(user);
+
+/** What to call this person on screen. */
+export const roleTitle = (user: Pick<UserAccount, 'role' | 'title' | 'linkedEntities'> | null | undefined): string => {
+  switch (user?.role) {
+    case 'admin': return 'Super admin';
+    case 'section_admin': return `${user.linkedEntities?.section || 'Section'} admin`;
+    case 'executive': return user.title || 'School leader';
+    case 'teacher': return 'Teacher';
+    case 'student': return 'Student';
+    case 'parent': return 'Parent';
+    default: return '';
+  }
+};
+
 export const isParent = (user: UserAccount | null | undefined): boolean =>
   roleOf(user) === 'parent';
 
@@ -48,7 +76,7 @@ export const canAwardPoints = (
   student?: Student | null
 ): boolean => {
   if (!user) return false;
-  if (isAdmin(user)) return true;
+  if (isAdmin(user) || isSectionAdmin(user)) return true;
   if (!isTeacher(user)) return false;
   if (!student) return true; // parent-participation style awards allowed for teachers in general UI
 
@@ -57,7 +85,7 @@ export const canAwardPoints = (
 };
 
 export const canBatchAwardPoints = (user: UserAccount | null | undefined): boolean =>
-  isAdmin(user) || isTeacher(user);
+  isAwarder(user);
 
 /**
  * Returns only the students the current user is allowed to award points to.
@@ -67,7 +95,7 @@ export const getPermittedStudentsForAwarding = (
   allStudents: Student[]
 ): Student[] => {
   if (!user) return [];
-  if (isAdmin(user)) return allStudents;
+  if (isAdmin(user) || isSectionAdmin(user)) return allStudents;
   if (!isTeacher(user)) return [];
 
   const assigned = user.linkedEntities.assignedClasses || [];
@@ -96,7 +124,7 @@ export const canResolveCorrection = (
   activity?: PointEntry | null
 ): boolean => {
   if (!user) return false;
-  if (isAdmin(user)) return true;
+  if (isAdmin(user) || (isSectionAdmin(user) && !!activity)) return true;
   if (!isTeacher(user)) return false;
   if (!activity) return false;
 
@@ -118,17 +146,13 @@ export const canSendMessage = (
   audience: MessageAudienceType,
   _targetFilter?: string
 ): boolean => {
-  if (!user) return false;
-  if (isAdmin(user)) return true;
-  if (isTeacher(user)) {
-    // Teachers can message class, family, student
-    return audience === 'class' || audience === 'family' || audience === 'student' || audience === 'staff';
-  }
-  return false;
+  // Teachers send assignments only; section admins message their own section
+  if (isAdmin(user) || isExecutive(user)) return true;
+  return isSectionAdmin(user) && audience !== 'all';
 };
 
 export const canSendSchoolWideMessage = (user: UserAccount | null | undefined): boolean =>
-  isAdmin(user);
+  isAdmin(user) || isExecutive(user);
 
 export const canAcknowledgeMessage = (
   user: UserAccount | null | undefined,

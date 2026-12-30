@@ -1,8 +1,9 @@
-import { Router } from 'express';
-import crypto from 'crypto';
-import { readDb, writeDb } from '../db.js';
+import { Router, type NextFunction, type Request, type Response } from 'express';
+import { readDb, updateDb } from '../db.js';
 import { issueSession, requireAuth, revokeSession, type AuthedRequest } from '../middleware/auth.js';
-import { verifyPassword, isPasswordRequired } from '../lib/password.js';
+import { removeDevice } from '../lib/push.js';
+import { hashPasswordAsync, passwordMatches, isPasswordRequired } from '../lib/password.js';
+import { withSectionClasses, type Viewer } from '../../shared/privacy.js';
 import { ipAllowed, phoneLoginAvailable, requestCode, verifyCode } from '../lib/otp.js';
 
 const router = Router();
@@ -14,13 +15,18 @@ const DEMO_USER_IDS = [
   'user-admin-shaw'
 ];
 
+/** Passes a failure in an async route on to the error handler. */
+const guarded = (route: (req: Request, res: Response) => Promise<void>) => (req: Request, res: Response, next: NextFunction) => { route(req, res).catch(next); };
+
+const userNow = (id: string) => readDb().users.find((u) => u.id === id);
+
 function publicUser(user: Record<string, unknown>) {
   const { passwordHash: _ph, ...safe } = user;
-  return safe;
+  return withSectionClasses(readDb().classes, safe as unknown as Viewer);
 }
 
 /** POST /api/auth/login  { identifier (username or email; "email" still accepted), password } */
-router.post('/login', (req, res) => {
+router.post('/login', guarded(async (req, res) => {
   const who = String(req.body?.identifier ?? req.body?.email ?? '').trim().toLowerCase();
   const password = String(req.body?.password || '');
 
@@ -46,7 +52,10 @@ router.post('/login', (req, res) => {
       res.status(401).json({ error: 'Password is required' });
       return;
     }
-    if (!verifyPassword(password, user.passwordHash)) {
+    const good = await passwordMatches(password, user.passwordHash);
+    // the account may have been changed by someone else during the check
+    const now = userNow(user.id);
+    if (!good || !now || now.isActive === false || now.passwordHash !== user.passwordHash) {
       res.status(401).json({
         error: 'Invalid username, email or password. Please try again or contact the school office.'
       });
@@ -54,13 +63,9 @@ router.post('/login', (req, res) => {
     }
   }
 
-  const updated = { ...user, lastLoginAt: new Date().toISOString() };
-  db.users = db.users.map((u) => (u.id === user.id ? updated : u));
-  writeDb(db);
   const token = issueSession(user.id);
-
-  res.json({ token, user: publicUser(updated) });
-});
+  res.json({ token, user: publicUser(userNow(user.id) as unknown as Record<string, unknown>) });
+}));
 
 /** GET /api/auth/methods – which sign-in options the login screen should offer */
 router.get('/methods', (_req, res) => {
@@ -102,11 +107,8 @@ router.post('/demo', (req, res) => {
     res.status(404).json({ error: 'Demo user not found' });
     return;
   }
-  const updated = { ...user, lastLoginAt: new Date().toISOString() };
-  db.users = db.users.map((u) => (u.id === user.id ? updated : u));
-  writeDb(db);
   const token = issueSession(user.id);
-  res.json({ token, user: publicUser(updated) });
+  res.json({ token, user: publicUser(userNow(user.id) as unknown as Record<string, unknown>) });
 });
 
 /** GET /api/auth/me */
@@ -117,6 +119,7 @@ router.get('/me', requireAuth, (req: AuthedRequest, res) => {
 /** POST /api/auth/logout */
 router.post('/logout', requireAuth, (req: AuthedRequest, res) => {
   if (req.token) revokeSession(req.token);
+  if (req.body?.endpoint && req.user) removeDevice(req.user.id, req.body.endpoint); // this phone stops receiving their notifications
   res.json({ success: true });
 });
 
@@ -140,7 +143,7 @@ router.get('/demo-accounts', (_req, res) => {
 });
 
 /** POST /api/auth/change-password  { currentPassword, newPassword } */
-router.post('/change-password', requireAuth, (req: AuthedRequest, res) => {
+router.post('/change-password', requireAuth, guarded(async (req: AuthedRequest, res) => {
   const currentPassword = String(req.body?.currentPassword || '');
   const newPassword = String(req.body?.newPassword || '');
 
@@ -156,19 +159,19 @@ router.post('/change-password', requireAuth, (req: AuthedRequest, res) => {
     return;
   }
 
-  if (user.passwordHash && !verifyPassword(currentPassword, user.passwordHash)) {
+  if (user.passwordHash && !(await passwordMatches(currentPassword, user.passwordHash))) {
     res.status(401).json({ error: 'Current password is incorrect' });
     return;
   }
 
-  const salt = crypto.randomBytes(16).toString('hex');
-  const hash = crypto.scryptSync(newPassword, salt, 64).toString('hex');
-  user.passwordHash = `scrypt:${salt}:${hash}`;
-  user.mustChangePassword = false;
-  db.users = db.users.map((u) => (u.id === user.id ? user : u));
-  writeDb(db);
+  const passwordHash = await hashPasswordAsync(newPassword);
+  if (userNow(user.id)?.passwordHash !== user.passwordHash) { // reset or changed elsewhere meanwhile
+    res.status(401).json({ error: 'Current password is incorrect' });
+    return;
+  }
+  updateDb((d) => ({ ...d, users: d.users.map((u) => (u.id === user.id ? { ...u, passwordHash, mustChangePassword: false } : u)) }));
 
   res.json({ success: true });
-});
+}));
 
 export default router;

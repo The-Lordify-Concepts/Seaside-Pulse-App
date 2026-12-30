@@ -17,6 +17,7 @@ import notificationRoutes from './routes/notifications.js';
 import { applyAdminRecovery } from './lib/adminRecovery.js';
 import { savedAnswers } from './middleware/saved.js';
 import { startOutboxWorker, stopOutboxWorker } from './lib/notify.js';
+import { ensurePushKeys } from './lib/push.js';
 import { DATA_DIR, DB_FILE, STORE_MODE, commitDb, dbExists, initDb, closeDb } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -63,6 +64,8 @@ if (dbExists() && process.env.ADMIN_RESET_PASSWORD) {
   else if (r.status === 'no-admin') console.warn('ADMIN RECOVERY skipped: no active administrator matched (check ADMIN_RESET_EMAIL).');
   else if (r.status === 'already-applied') console.log('ADMIN RECOVERY: already applied for this value. You can delete ADMIN_RESET_PASSWORD now.');
 }
+
+if (dbExists()) await ensurePushKeys().catch((e) => console.error('Phone notifications are off:', (e as Error).message));
 
 app.set('trust proxy', 1);
 app.use(express.json({ limit: '1mb' }));

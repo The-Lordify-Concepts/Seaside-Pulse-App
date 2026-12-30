@@ -227,22 +227,26 @@ describe('messages and confirmations', () => {
     expect(run(db, ADEBAYO, 'acknowledgeMessage', { messageId: db.messages[0].id }).ok).toBe(false);
   });
 
-  it('teachers can message only their own classes; not the whole school', () => {
+  it('teachers send assignments to their own classes and nothing else', () => {
     const db = makeDb();
-    expect(run(db, REED, 'sendMessage', { targetAudience: 'class', targetFilter: '4C', title: 'No', body: 'b' }).ok).toBe(false);
-    expect(run(db, REED, 'sendMessage', { targetAudience: 'class', targetFilter: '5A', title: 'Yes', body: 'b' }).ok).toBe(true);
+    expect(run(db, REED, 'sendAssignment', { className: '4C', subject: 'Maths', title: 'No' }).ok).toBe(false);
+    expect(run(db, REED, 'sendAssignment', { className: '5A', subject: 'Maths', title: 'Page 4', dueOn: '2027-01-15' }).ok).toBe(true);
+    expect(db.messages[0]).toMatchObject({ title: 'Maths: Page 4', targetFilter: '5A', channels: ['app', 'whatsapp'] });
+    expect(buildClientState(db, as(db, BENNETT)).messages[0].title).toBe('Maths: Page 4');
+    expect(run(db, REED, 'sendAssignment', { className: '5A', title: 'x', dueOn: 'soon' }).ok).toBe(false);
+    expect(run(db, REED, 'sendMessage', { targetAudience: 'class', targetFilter: '5A', title: 'No', body: 'b' }).ok).toBe(false);
     expect(run(db, REED, 'sendMessage', { targetAudience: 'all', title: 'All', body: 'b' }).ok).toBe(false);
-    expect(run(db, REED, 'sendMessage', { targetAudience: 'family', recipientFamilyId: 'fam-gallagher', title: 'No', body: 'b' }).ok).toBe(false);
+    expect(run(db, REED, 'sendMessage', { targetAudience: 'family', recipientFamilyId: 'fam-bennett', title: 'No', body: 'b' }).ok).toBe(false);
   });
 
   it('role inboxes: parent reply reaches the sending teacher only', () => {
     const db = makeDb();
-    run(db, REED, 'sendMessage', { targetAudience: 'family', recipientFamilyId: 'fam-bennett', title: 'About Leo', body: 'b' });
+    run(db, REED, 'sendAssignment', { className: '5A', subject: 'Science', title: 'Leaves' });
     const id = db.messages[0].id;
     expect(run(db, BENNETT, 'replyToMessage', { messageId: id, body: 'Thanks' }).ok).toBe(true);
-    expect(buildClientState(db, as(db, REED)).messages.some((m) => m.title === 'Re: About Leo')).toBe(true);
-    expect(buildClientState(db, as(db, OKAFOR)).messages.some((m) => m.title === 'Re: About Leo')).toBe(false);
-    expect(buildClientState(db, as(db, LEO)).messages.some((m) => m.title === 'About Leo')).toBe(false);
+    expect(buildClientState(db, as(db, REED)).messages.some((m) => m.title === 'Re: Science: Leaves')).toBe(true);
+    expect(buildClientState(db, as(db, OKAFOR)).messages.some((m) => m.title === 'Re: Science: Leaves')).toBe(false);
+    expect(buildClientState(db, as(db, LEO)).messages.some((m) => m.title === 'Science: Leaves')).toBe(true);
   });
 
   it('read state is per user', () => {

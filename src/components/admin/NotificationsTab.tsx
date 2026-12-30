@@ -4,7 +4,7 @@ import { api, isApiConfigured, type OutboxReport } from '../../lib/api';
 import { Btn, Card, Pill } from './ui';
 
 const STATUS_TONE: Record<string, 'green' | 'blue' | 'rose' | 'slate'> = { sent: 'green', queued: 'blue', failed: 'rose', skipped: 'slate' };
-const KIND: Record<string, string> = { points: 'Points update', notice: 'School notice', confirm: 'Confirmation request', otp: 'Sign-in code' };
+const KIND: Record<string, string> = { points: 'Points update', notice: 'School notice', confirm: 'Confirmation request', message: 'School message', assignment: 'Assignment', summary: 'Daily summary', otp: 'Sign-in code' };
 
 export const NotificationsTab: React.FC = () => {
   const [report, setReport] = useState<OutboxReport | null>(null);

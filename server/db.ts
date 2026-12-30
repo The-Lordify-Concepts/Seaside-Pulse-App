@@ -5,8 +5,9 @@
  *  - DATABASE_URL set  -> Postgres (e.g. Supabase). Data survives restarts and redeploys.
  *  - otherwise         -> a JSON file in DATA_DIR (local development; resets on free hosts).
  *
- * The routes use the same synchronous readDb/writeDb/withDb either way. In Postgres mode the
- * whole document is held in memory and saved to the database after every write, in order.
+ * The routes use the same synchronous readDb/withDb/updateDb either way. In Postgres mode the
+ * whole document is held in memory. Everyone reads the same locked copy (see snapshot.ts), and
+ * after a write only the records that changed are sent to the database, in order.
  *
  * During an update the old and the new server run side by side for a moment. To keep either from
  * overwriting the other's work:
@@ -25,6 +26,7 @@ import path from 'path';
 import { fileURLToPath } from 'url';
 import pg from 'pg';
 import { migrateDb, type DbState } from '../shared/engine.js';
+import { changeBetween, changeSql, copy, keep, lightCopy } from './snapshot.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -38,6 +40,12 @@ export type DbShape = DbState & {
   avatars?: Record<string, number>;
   /** WhatsApp alerts waiting to be sent, and the recent history */
   outbox?: import('./lib/notify.js').OutboxItem[];
+  /** Phones and computers that receive notifications, what is waiting to be sent to them, and the server's keys */
+  devices?: import('./lib/push.js').Device[];
+  pushQueue?: import('./lib/push.js').PushItem[];
+  pushKeys?: { publicKey: string; privateKey: string };
+  /** The last days on which the daily reminders and summaries were done (see lib/daily) */
+  daily?: import('./lib/daily.js').DailyMarks;
   /** Sign-in codes (stored only as keyed hashes, expire after 10 minutes) */
   /** Fingerprints of admin recovery passwords already applied (see lib/adminRecovery) */
   adminResets?: Record<string, string>;
@@ -53,7 +61,7 @@ export const STORE_MODE: 'postgres' | 'file' = DATABASE_URL ? 'postgres' : 'file
 
 let pool: pg.Pool | null = null;
 let cache: DbShape | null = null; // Postgres mode only
-let saved: DbShape | null = null; // the last state known to be in the database (writes replace `cache`, never change it)
+let saved: DbShape | null = null; // exactly what the database holds (writes replace `cache`, never change it)
 let version = ''; // which saved state `saved` is
 let unsure = false; // a save failed half-way: reload before trusting the memory copy
 let saving: Promise<void> | null = null;
@@ -171,14 +179,21 @@ export async function initDb(): Promise<void> {
   await load();
 }
 
+/** Data saved by older versions is upgraded in memory (terms, settings, defaults). */
+function upgraded(stored: DbShape): DbShape {
+  const db = copy(stored);
+  db.sessions ||= [];
+  migrateDb(db as never);
+  return keep(stored, db);
+}
+
 async function load(): Promise<void> {
   const before = lastWrite;
   const r = await getPool().query(`SELECT data, ${VERSION_SQL} AS version FROM pulse_state WHERE id = 1`);
   if (lastWrite !== before || (lastWrite !== settledUpTo && !unsure)) return; // something was written meanwhile; its save does the version check
   if (r.rows[0]) {
-    const loaded = r.rows[0].data as DbShape;
-    loaded.sessions ||= [];
-    cache = saved = loaded;
+    saved = keep(saved, r.rows[0].data as DbShape);
+    cache = upgraded(saved);
     version = r.rows[0].version;
   } else {
     cache = saved = null;
@@ -190,11 +205,32 @@ async function load(): Promise<void> {
 /** Picks up changes saved by another running server. Cheap when there are none. */
 export async function refreshDb(): Promise<void> {
   if (STORE_MODE === 'file') return;
-  while (saving) await saving;
-  if (!unsure) {
-    const r = await getPool().query(`SELECT ${VERSION_SQL} AS version FROM pulse_state WHERE id = 1`);
-    if (saving || (r.rows[0]?.version ?? '') === version) return;
+  if (unsure) {
+    while (saving) await saving;
+    if (unsure) await load();
+    return;
   }
+  if (saving) return; // the save under way makes the same check
+  await sharedCheck();
+}
+
+let checking: Promise<void> | null = null;
+let nextCheck: Promise<void> | null = null;
+
+/** Requests that arrive together share one question to the database. A request never relies on a
+ *  check that began before it arrived, so it always sees what was saved before it. */
+function sharedCheck(): Promise<void> {
+  if (!checking) {
+    checking = checkVersion().finally(() => { checking = null; });
+    return checking;
+  }
+  nextCheck ||= checking.catch(() => undefined).then(() => { nextCheck = null; return sharedCheck(); });
+  return nextCheck;
+}
+
+async function checkVersion(): Promise<void> {
+  const r = await getPool().query(`SELECT ${VERSION_SQL} AS version FROM pulse_state WHERE id = 1`);
+  if (saving || (r.rows[0]?.version ?? '') === version) return;
   await load();
 }
 
@@ -219,11 +255,27 @@ async function saveOnce(data: DbShape, saveId: string): Promise<'saved' | 'confl
     }
     const kept = await client.query(`INSERT INTO pulse_backups (day, data) SELECT CURRENT_DATE, data FROM pulse_state WHERE id = 1 ON CONFLICT (day) DO NOTHING`);
     if (kept.rowCount) await client.query(`DELETE FROM pulse_backups WHERE day < CURRENT_DATE - ${BACKUP_DAYS}`);
-    const r = await client.query(
-      `UPDATE pulse_state SET data = $1::jsonb, updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
-       WHERE id = 1 RETURNING ${VERSION_SQL} AS version`,
-      [JSON.stringify({ ...data, saveId })]
+    const update = (expression: string, params: unknown[], lengths = 'NULL') => client.query(
+      `UPDATE pulse_state SET data = ${expression}, updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond')
+       WHERE id = 1 RETURNING ${VERSION_SQL} AS version, ${lengths} AS lengths`,
+      params
     );
+    const everything = () => update('$1::jsonb', [JSON.stringify({ ...data, saveId })]);
+    let r: pg.QueryResult;
+    if (!saved || kept.rowCount) {
+      r = await everything(); // once a day the whole record is written afresh
+    } else {
+      // The version matched, so the database holds exactly `saved`: send only the difference
+      const change = changeBetween(saved, data, ['saveId']);
+      change.set.saveId = saveId;
+      const { expression, params } = changeSql(change);
+      const lists = Object.keys(change.lists);
+      r = await update(expression, params, lists.length ? `ARRAY[${lists.map((k) => `jsonb_array_length(data -> '${k.replace(/'/g, "''")}')`).join(', ')}]` : 'NULL');
+      if (lists.some((k, i) => r.rows[0].lengths[i] !== change.lists[k].length)) {
+        console.error('A partial save did not add up, so everything was saved instead:', lists.join(', '));
+        r = await everything();
+      }
+    }
     await client.query('COMMIT');
     version = r.rows[0].version;
     return 'saved';
@@ -252,13 +304,15 @@ async function persist(): Promise<void> {
     if (result === 'saved') {
       saved = data;
       settledUpTo = upTo;
+      announceSettled();
       continue;
     }
     // Nothing since the last good save was stored. Forget it, so what people see is what is saved.
     for (let n = settledUpTo + 1; n <= lastWrite; n++) lost.add(n);
     settledUpTo = lastWrite;
-    cache = saved;
+    cache = saved && upgraded(saved);
     unsure = true;
+    announceSettled();
     if (result === 'conflict') await load().catch((e) => console.error('Could not reload the data:', (e as Error).message));
     setTimeout(() => lost.clear(), 60_000).unref?.();
   }
@@ -268,11 +322,14 @@ function schedulePersist() {
   if (!saving) saving = persist().finally(() => { saving = null; if (settledUpTo < lastWrite) schedulePersist(); });
 }
 
+let waiting: (() => void)[] = [];
+const announceSettled = () => { const all = waiting; waiting = []; all.forEach((go) => go()); };
+
 /** Waits until this request's changes are in the database. False = they were not saved. */
 export async function settled(): Promise<boolean> {
   const mine = requestWrites.getStore()?.last || 0;
   if (!mine) return true;
-  while (settledUpTo < mine && saving) await saving;
+  while (settledUpTo < mine) await new Promise<void>((go) => waiting.push(go)); // not for later requests' saves
   return !lost.has(mine);
 }
 
@@ -318,13 +375,13 @@ export function dbExists(): boolean {
   return STORE_MODE === 'postgres' ? cache !== null : fs.existsSync(DB_FILE);
 }
 
+let fileCopy: DbShape | null = null;
+
+/** The current data, shared by everyone and locked: change it only through withDb or updateDb. */
 export function readDb(): DbShape {
   if (STORE_MODE === 'postgres') {
     if (!cache) throw new Error('Database not seeded. Run: npm run server:seed');
-    const db = structuredClone(cache);
-    db.sessions ||= [];
-    migrateDb(db as never);
-    return db;
+    return cache;
   }
   ensureDir();
   if (!fs.existsSync(DB_FILE)) {
@@ -332,32 +389,50 @@ export function readDb(): DbShape {
   }
   const db = JSON.parse(fs.readFileSync(DB_FILE, 'utf-8')) as DbShape;
   db.sessions ||= [];
-  // Databases created by older versions are upgraded in memory (terms, settings, defaults)
   migrateDb(db as never);
-  return db;
+  fileCopy = keep(fileCopy, db);
+  return fileCopy;
 }
 
 /** File mode writes atomically (temp file + rename). Postgres mode saves in the background, in order. */
-export function writeDb(db: DbShape): void {
+function store(before: DbShape, next: DbShape): void {
   if (STORE_MODE === 'postgres') {
-    cache = structuredClone(db);
-    lastWrite++;
+    if (next !== before) {
+      cache = next;
+      lastWrite++;
+      schedulePersist();
+    }
+    // Even when nothing changed, the answer may rest on a change that is still being saved
     const request = requestWrites.getStore();
-    if (request) request.last = lastWrite;
-    schedulePersist();
+    if (request && (next !== before || settledUpTo < lastWrite)) request.last = lastWrite;
     return;
   }
+  if (next === before) return;
   ensureDir();
   const tmp = `${DB_FILE}.${process.pid}.tmp`;
-  fs.writeFileSync(tmp, JSON.stringify(db, null, 2), 'utf-8');
+  fs.writeFileSync(tmp, JSON.stringify(next, null, 2), 'utf-8');
   fs.renameSync(tmp, DB_FILE);
 }
 
-export function withDb<T>(mutator: (db: DbShape) => T): T {
-  const db = readDb();
+/** Changes the data. The mutator gets its own copy and may change anything in it. */
+export function withDb<T>(mutator: (db: DbShape) => T, privateCopy: (db: DbShape) => DbShape = copy): T {
+  const before = readDb();
+  const db = privateCopy(before);
   const result = mutator(db);
-  writeDb(db);
+  migrateDb(db as never);
+  store(before, keep(before, db));
   return result;
+}
+
+/** The private copy for everyday actions, which add records and edit at most the messages concerned.
+ *  Should one of them edit anything else, it fails and changes nothing, because that is locked. */
+export const everydayCopy = (messageId?: unknown) => (db: DbShape): DbShape =>
+  lightCopy(db, (list, record) => list === 'families' || (list === 'messages' && (messageId === undefined || record.id === messageId)));
+
+/** For small, frequent changes: returns the new data built from the old one, without copying the rest. */
+export function updateDb(change: (db: DbShape) => DbShape): void {
+  const before = readDb();
+  store(before, keep(before, change(before)));
 }
 
 export function id(prefix: string): string {

@@ -16,7 +16,9 @@ import {
   Parent,
   FamilyChild,
   AcademicTerm,
-  AppSettings
+  AppSettings,
+  SchoolEvent,
+  UserAccount
 } from '../types/pulse';
 import {
   INITIAL_FAMILIES,
@@ -28,7 +30,9 @@ import {
   INITIAL_CLASSES,
   INITIAL_TEACHERS,
   INITIAL_STUDENTS,
-  INITIAL_PARENTS
+  INITIAL_PARENTS,
+  sampleCalendar,
+  samplePolls
 } from '../data/mockData';
 import { useAuth } from './AuthContext';
 import { api, ApiError, isApiConfigured, getStoredToken, type TempCredential } from '../lib/api';
@@ -44,6 +48,7 @@ import {
   type LeaderboardResult
 } from '../../shared/engine';
 import { DEFAULT_SETTINGS } from '../../shared/privacy';
+import { syncPush } from '../lib/push';
 
 export interface Toast {
   id: string;
@@ -112,6 +117,14 @@ interface PulseContextType {
   terms: AcademicTerm[];
   activeTerm: AcademicTerm | undefined;
   settings: AppSettings;
+  calendar: SchoolEvent[];
+  polls: ClientState['polls'];
+  pollAnswers: ClientState['pollAnswers'];
+  voices: ClientState['voices'];
+  certificates: ClientState['certificates'];
+  certificateTerm: ClientState['certificateTerm'];
+  /** My own account as the school has it now */
+  me: UserAccount | undefined;
   notifications: ClientState['notifications'];
   accounts: NonNullable<ClientState['accounts']>;
   toasts: Toast[];
@@ -190,7 +203,10 @@ const freshDemoDb = (users: DbState['users']): DbState =>
         messages: INITIAL_MESSAGES,
         corrections: INITIAL_CORRECTIONS,
         categoryRules: INITIAL_CATEGORY_RULES,
-        auditLogs: INITIAL_AUDIT_LOGS
+        auditLogs: INITIAL_AUDIT_LOGS,
+        calendar: sampleCalendar(),
+        polls: samplePolls(),
+        settings: { pollsOpen: true, certificatesOpen: true }
       })
     )
   );
@@ -282,6 +298,29 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     };
   }, [apiMode, currentUser?.id, reloadTick]);
 
+  // A notification arrived, or the app is looked at again after a while: fetch the news in the background
+  const changes = useRef(0);
+  const lastFetch = useRef(Date.now());
+  useEffect(() => {
+    if (!apiMode || !currentUser) return;
+    void syncPush();
+    const refresh = () => {
+      if (!getStoredToken()) return;
+      const before = changes.current;
+      lastFetch.current = Date.now();
+      api.bootstrap().then((data) => { if (changes.current === before && getStoredToken()) setServerState(data); }).catch(() => undefined);
+    };
+    const onMessage = (e: MessageEvent) => { if (e.data?.type === 'pulse-new' || e.data?.type === 'pulse-open') refresh(); };
+    const onShow = () => { if (document.visibilityState === 'visible' && Date.now() - lastFetch.current > 5 * 60_000) refresh(); };
+    navigator.serviceWorker?.addEventListener('message', onMessage);
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      changes.current++; // an answer still under way belongs to the person who just left
+      navigator.serviceWorker?.removeEventListener('message', onMessage);
+      document.removeEventListener('visibilitychange', onShow);
+    };
+  }, [apiMode, currentUser?.id]);
+
   // ---- the state every screen reads -----------------------------------------------
   const actor = useMemo<Actor | null>(
     () => (currentUser ? ({ ...currentUser, name: currentUser.name } as unknown as Actor) : null),
@@ -308,6 +347,14 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const settings = state?.settings ?? DEFAULT_SETTINGS;
   const notifications = state?.notifications ?? EMPTY_NOTIFICATIONS;
   const accounts = state?.accounts ?? [];
+  const calendar = state?.calendar ?? [];
+  // an older server may not know these yet
+  const polls = state?.polls ?? [];
+  const pollAnswers = state?.pollAnswers ?? [];
+  const voices = state?.voices ?? [];
+  const certificates = state?.certificates ?? [];
+  const certificateTerm = state?.certificateTerm;
+  const me = state?.user as UserAccount | undefined;
   const activeTerm = terms.find((t) => t.status === 'active');
 
   // ---- toasts -------------------------------------------------------------------
@@ -333,6 +380,7 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         try {
           setBusy(true);
           const res = await api.action(name, args);
+          changes.current++;
           if (res.state) setServerState(res.state);
           show(res);
           return res;
@@ -361,7 +409,7 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
 
   const logRecordView = useCallback(
     (kind: 'family' | 'student', id: string, label?: string) => {
-      if (!currentUser || (currentUser.role !== 'admin' && currentUser.role !== 'teacher')) return;
+      if (!currentUser || currentUser.role === 'parent' || currentUser.role === 'student') return;
       void run('logView', { kind, id, label }, { quiet: true });
     },
     [currentUser?.id, currentUser?.role, run]
@@ -518,6 +566,13 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         terms,
         activeTerm,
         settings,
+        calendar,
+    polls,
+    pollAnswers,
+    voices,
+    certificates,
+    certificateTerm,
+        me,
         notifications,
         accounts,
         toasts,

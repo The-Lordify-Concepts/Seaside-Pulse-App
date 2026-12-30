@@ -40,7 +40,7 @@ export const ReviewTab: React.FC<{ onOpenPoints: (activityId: string) => void }>
         {stats.length === 0 ? (
           <EmptyState icon={<ShieldAlert className="w-6 h-6" />} title="No recent awards" description="This view fills in as teachers award points." />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="relative overflow-x-auto">
             <table className="w-full text-xs min-w-[520px]">
               <thead><tr className="text-left text-slate-500 border-b border-slate-100"><th className="py-2 pr-3 font-medium">Staff member</th><th className="py-2 pr-3 text-right font-medium">Awards</th><th className="py-2 pr-3 text-right font-medium">Points</th><th className="py-2 pr-3 text-right font-medium">Average</th><th className="py-2 pr-3 text-right font-medium">Flagged</th><th className="py-2 font-medium">Note</th></tr></thead>
               <tbody>

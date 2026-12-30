@@ -33,7 +33,7 @@ export const FamilyWeekCard: React.FC<{
       best: [...week].sort((a, b) => b.rawPoints - a.rawPoints)[0]
     };
   });
-  const weekTotal = family.weeklyScore;
+  const weekTotal = recent.reduce((n, a) => n + effectivePoints(a), 0); // the same points the children's lines show
 
   return (
     <section aria-label="This week" className="rounded-2xl bg-gradient-to-br from-indigo-700 to-indigo-900 text-white p-5 sm:p-7 shadow-md relative overflow-hidden">

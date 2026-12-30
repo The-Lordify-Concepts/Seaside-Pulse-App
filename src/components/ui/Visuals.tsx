@@ -2,22 +2,15 @@ import { useAvatarUrl } from '../../lib/avatars';
 import React, { useEffect, useState } from 'react';
 import {
   Trophy,
-  Medal,
   Award,
   Star,
   Flame,
-  Heart,
-  Clock,
-  BookOpen,
-  Users,
   Sparkles,
-  Shield,
   Zap,
   Crown,
   Target,
   CheckCircle2,
-  MessageSquare,
-  TrendingUp
+  MessageSquare
 } from 'lucide-react';
 
 /** School brand palette */
@@ -33,280 +26,7 @@ export const BRAND = {
   bronze: '#B87333'
 } as const;
 
-/* ------------------------------------------------------------------ */
-/*  Rank medals (1 / 2 / 3)                                            */
-/* ------------------------------------------------------------------ */
-
-const MEDAL_STYLES = {
-  1: {
-    ring: 'from-amber-300 via-yellow-400 to-amber-600',
-    face: 'from-yellow-300 to-amber-500',
-    glow: 'shadow-amber-400/50',
-    ribbon: 'bg-amber-500',
-    label: '1st'
-  },
-  2: {
-    ring: 'from-slate-200 via-slate-300 to-slate-500',
-    face: 'from-slate-200 to-slate-400',
-    glow: 'shadow-slate-400/40',
-    ribbon: 'bg-slate-500',
-    label: '2nd'
-  },
-  3: {
-    ring: 'from-orange-300 via-amber-600 to-orange-800',
-    face: 'from-amber-600 to-orange-800',
-    glow: 'shadow-orange-500/40',
-    ribbon: 'bg-amber-800',
-    label: '3rd'
-  }
-} as const;
-
-export const RankMedal: React.FC<{
-  rank: 1 | 2 | 3;
-  size?: 'sm' | 'md' | 'lg';
-  className?: string;
-}> = ({ rank, size = 'md', className = '' }) => {
-  const s = MEDAL_STYLES[rank];
-  const dim =
-    size === 'lg' ? 'w-20 h-20 text-2xl' : size === 'sm' ? 'w-10 h-10 text-sm' : 'w-14 h-14 text-lg';
-  const iconDim = size === 'lg' ? 'w-5 h-5' : size === 'sm' ? 'w-3 h-3' : 'w-4 h-4';
-
-  return (
-    <div className={`relative inline-flex flex-col items-center ${className}`}>
-      <div
-        className={`${dim} rounded-full bg-gradient-to-br ${s.ring} p-[3px] shadow-lg ${s.glow}`}
-      >
-        <div
-          className={`w-full h-full rounded-full bg-gradient-to-br ${s.face} flex flex-col items-center justify-center text-white font-black tracking-tight`}
-        >
-          {rank === 1 ? (
-            <Crown className={`${iconDim} mb-0.5 drop-shadow-sm`} />
-          ) : (
-            <Medal className={`${iconDim} mb-0.5 drop-shadow-sm`} />
-          )}
-          <span className="leading-none drop-shadow-sm">{s.label}</span>
-        </div>
-      </div>
-      {rank === 1 && (
-        <div className="absolute -top-1 -right-1 w-5 h-5 rounded-full bg-amber-400 border-2 border-white flex items-center justify-center shadow">
-          <Sparkles className="w-3 h-3 text-white" />
-        </div>
-      )}
-    </div>
-  );
-};
-
-/* ------------------------------------------------------------------ */
-/*  Achievement badges                                                 */
-/* ------------------------------------------------------------------ */
-
-export type BadgeKind =
-  | 'punctuality'
-  | 'kindness'
-  | 'homework'
-  | 'participation'
-  | 'parent'
-  | 'streak'
-  | 'century'
-  | 'champion'
-  | 'improved'
-  | 'team';
-
-const BADGE_META: Record<
-  BadgeKind,
-  { label: string; icon: React.ReactNode; bg: string; ring: string; text: string }
-> = {
-  punctuality: {
-    label: 'On Time Star',
-    icon: <Clock className="w-4 h-4" />,
-    bg: 'bg-emerald-50',
-    ring: 'ring-emerald-200',
-    text: 'text-emerald-700'
-  },
-  kindness: {
-    label: 'Kind Heart',
-    icon: <Heart className="w-4 h-4" />,
-    bg: 'bg-rose-50',
-    ring: 'ring-rose-200',
-    text: 'text-rose-700'
-  },
-  homework: {
-    label: 'Homework Hero',
-    icon: <BookOpen className="w-4 h-4" />,
-    bg: 'bg-sky-50',
-    ring: 'ring-sky-200',
-    text: 'text-sky-700'
-  },
-  participation: {
-    label: 'Active Voice',
-    icon: <Users className="w-4 h-4" />,
-    bg: 'bg-violet-50',
-    ring: 'ring-violet-200',
-    text: 'text-violet-700'
-  },
-  parent: {
-    label: 'Engaged Parent',
-    icon: <Users className="w-4 h-4" />,
-    bg: 'bg-indigo-50',
-    ring: 'ring-indigo-200',
-    text: 'text-indigo-700'
-  },
-  streak: {
-    label: 'Streak Keeper',
-    icon: <Flame className="w-4 h-4" />,
-    bg: 'bg-orange-50',
-    ring: 'ring-orange-200',
-    text: 'text-orange-700'
-  },
-  century: {
-    label: 'Century Club',
-    icon: <Star className="w-4 h-4" />,
-    bg: 'bg-amber-50',
-    ring: 'ring-amber-200',
-    text: 'text-amber-800'
-  },
-  champion: {
-    label: 'Category Champ',
-    icon: <Trophy className="w-4 h-4" />,
-    bg: 'bg-yellow-50',
-    ring: 'ring-yellow-300',
-    text: 'text-yellow-800'
-  },
-  improved: {
-    label: 'Most Improved',
-    icon: <TrendingUp className="w-4 h-4" />,
-    bg: 'bg-teal-50',
-    ring: 'ring-teal-200',
-    text: 'text-teal-700'
-  },
-  team: {
-    label: 'Team Player',
-    icon: <Shield className="w-4 h-4" />,
-    bg: 'bg-blue-50',
-    ring: 'ring-blue-200',
-    text: 'text-blue-800'
-  }
-};
-
-export const AchievementBadge: React.FC<{
-  kind: BadgeKind;
-  earned?: boolean;
-  size?: 'sm' | 'md';
-  showLabel?: boolean;
-}> = ({ kind, earned = true, size = 'md', showLabel = true }) => {
-  const m = BADGE_META[kind];
-  const pad = size === 'sm' ? 'p-2' : 'p-3';
-  const iconWrap = size === 'sm' ? 'w-8 h-8' : 'w-11 h-11';
-
-  return (
-    <div
-      className={`flex flex-col items-center gap-1.5 ${!earned ? 'opacity-40 grayscale' : ''}`}
-      title={m.label}
-    >
-      <div
-        className={`${iconWrap} ${pad} rounded-2xl ${m.bg} ring-2 ${m.ring} ${m.text} flex items-center justify-center shadow-sm ${
-          earned ? 'hover:scale-105 transition-transform' : ''
-        }`}
-      >
-        {m.icon}
-      </div>
-      {showLabel && (
-        <span className={`text-[10px] sm:text-[11px] font-semibold text-center leading-tight ${m.text} max-w-[72px]`}>
-          {m.label}
-        </span>
-      )}
-    </div>
-  );
-};
-
-export const BadgeWall: React.FC<{
-  badges: { kind: BadgeKind; earned?: boolean }[];
-  title?: string;
-}> = ({ badges, title = 'Achievement Badges' }) => (
-  <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-5 shadow-xs">
-    <div className="flex items-center gap-2 mb-4">
-      <Award className="w-4 h-4 text-amber-500" />
-      <h3 className="text-sm font-bold text-slate-900">{title}</h3>
-    </div>
-    <div className="flex flex-wrap justify-center sm:justify-start gap-4 sm:gap-5">
-      {badges.map((b) => (
-        <AchievementBadge key={b.kind} kind={b.kind} earned={b.earned !== false} />
-      ))}
-    </div>
-  </div>
-);
-
-/* ------------------------------------------------------------------ */
-/*  Podium card                                                        */
-/* ------------------------------------------------------------------ */
-
-export const PodiumCard: React.FC<{
-  rank: 1 | 2 | 3;
-  title: string;
-  subtitle: string;
-  score: number;
-  /** When the school hides scores on the public list */
-  hideScore?: boolean;
-  children?: React.ReactNode;
-  footerLeft?: React.ReactNode;
-  footerRight?: React.ReactNode;
-  elevate?: boolean;
-}> = ({ rank, title, subtitle, score, hideScore, children, footerLeft, footerRight, elevate }) => {
-  const frames = {
-    1: {
-      border: 'border-amber-300',
-      bg: 'bg-gradient-to-b from-amber-50 via-white to-amber-50/40',
-      bar: 'from-amber-400 to-yellow-500',
-      score: 'text-amber-700'
-    },
-    2: {
-      border: 'border-slate-300',
-      bg: 'bg-gradient-to-b from-slate-50 via-white to-slate-100/50',
-      bar: 'from-slate-400 to-slate-500',
-      score: 'text-slate-700'
-    },
-    3: {
-      border: 'border-orange-300/70',
-      bg: 'bg-gradient-to-b from-orange-50/80 via-white to-amber-50/30',
-      bar: 'from-amber-700 to-orange-700',
-      score: 'text-amber-900'
-    }
-  }[rank];
-
-  return (
-    <div
-      className={`relative rounded-2xl border-2 ${frames.border} ${frames.bg} p-4 sm:p-6 shadow-md ${
-        elevate || rank === 1 ? 'md:-mt-4 md:mb-2 ring-2 ring-amber-200/60 shadow-amber-200/30' : ''
-      } transition-transform hover:-translate-y-1 duration-200 flex flex-col`}
-    >
-      <div className={`absolute top-0 left-4 right-4 h-1.5 rounded-b-full bg-gradient-to-r ${frames.bar}`} />
-
-      <div className="flex items-start justify-between gap-3 mb-3 sm:mb-4">
-        <RankMedal rank={rank} size="md" />
-        {!hideScore && (
-          <div className="text-right">
-            <div className={`font-mono text-2xl sm:text-3xl font-black tabular-nums ${frames.score}`}>
-              {score}
-            </div>
-            <div className="text-[11px] font-semibold text-slate-500 uppercase tracking-wide">points</div>
-          </div>
-        )}
-      </div>
-
-      <h3 className="text-base sm:text-lg font-bold text-slate-900 leading-snug">{title}</h3>
-      {subtitle && <p className="text-xs text-slate-600 mt-0.5">{subtitle}</p>}
-
-      {children && <div className="mt-3 sm:mt-4 pt-3 border-t border-slate-200/70 space-y-1.5 text-xs text-slate-600">{children}</div>}
-
-      {(footerLeft || footerRight) && (
-        <div className="mt-4 pt-3 border-t border-slate-200/50 flex items-center justify-between text-xs text-slate-500">
-          <span className="flex items-center gap-1 text-emerald-700 font-medium">{footerLeft}</span>
-          <span>{footerRight}</span>
-        </div>
-      )}
-    </div>
-  );
-};
+export { RankMedal, AchievementBadge, BadgeWall, PodiumCard } from './Recognition';
 
 /* ------------------------------------------------------------------ */
 /*  Decorative ribbons / confetti                                      */
@@ -409,10 +129,11 @@ export const CategoryChip: React.FC<{
   <button
     type="button"
     onClick={onClick}
+    aria-pressed={!!active}
     className={`flex items-center gap-2 px-3 py-2 text-xs font-medium rounded-xl whitespace-nowrap transition-all border shrink-0 ${
       active
-        ? 'bg-[#0040A0] border-[#0040A0] text-white font-semibold shadow-md shadow-blue-900/20'
-        : 'bg-white border-slate-200 text-slate-600 hover:bg-slate-50 hover:border-slate-300'
+        ? 'bg-white border-white text-[#0040A0] font-semibold shadow-md'
+        : 'bg-white/10 border-white/20 text-white hover:bg-white/20'
     }`}
   >
     {icon}

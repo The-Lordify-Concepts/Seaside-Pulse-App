@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { sortYearGroups } from '../../shared/school';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import { 
@@ -42,7 +43,7 @@ export const CommunicationCenter: React.FC = () => {
   } = usePulse();
 
   const role = currentUser?.role || 'parent';
-  const assignedClasses = currentUser?.linkedEntities.assignedClasses || ['5A', '5B'];
+  const assignedClasses = currentUser?.linkedEntities.assignedClasses || [];
 
   const [filterPriority, setFilterPriority] = useState<string>('all');
   const [showCompose, setShowCompose] = useState<boolean>(false);
@@ -52,7 +53,8 @@ export const CommunicationCenter: React.FC = () => {
   const [newBody, setNewBody] = useState('');
   const [newPriority, setNewPriority] = useState<MessagePriority>('general');
   const [newAudience, setNewAudience] = useState<MessageAudienceType>(role === 'teacher' ? 'class' : 'all');
-  const [targetFilter, setTargetFilter] = useState(assignedClasses[0] || '5A');
+  const [targetFilter, setTargetFilter] = useState(assignedClasses[0] || '');
+  const yearGroups = sortYearGroups(students.filter((s) => s.isActive !== false).map((s) => s.yearGroup));
   const [selectedFamilyId, setSelectedFamilyId] = useState(families[0]?.id || '');
   const [selectedStudentId, setSelectedStudentId] = useState(students[0]?.id || '');
   const [selectedParentId, setSelectedParentId] = useState(parents[0]?.id || '');
@@ -307,7 +309,13 @@ export const CommunicationCenter: React.FC = () => {
                 </label>
                 <select
                   value={newAudience}
-                  onChange={(e) => setNewAudience(e.target.value as MessageAudienceType)}
+                  onChange={(e) => {
+                    const next = e.target.value as MessageAudienceType;
+                    setNewAudience(next);
+                    // start from a real choice, so a message never goes to a group that is not on the list
+                    if (next === 'year') setTargetFilter(yearGroups[0] || '');
+                    if (next === 'class') setTargetFilter(classes.find((c) => assignedClasses.includes(c.name))?.name || classes[0]?.name || '');
+                  }}
                   className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
                 >
                   <option value="all">Whole School (All Families & Students)</option>
@@ -330,11 +338,8 @@ export const CommunicationCenter: React.FC = () => {
                     onChange={(e) => setTargetFilter(e.target.value)}
                     className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="Year 2">Year 2</option>
-                    <option value="Year 3">Year 3</option>
-                    <option value="Year 4">Year 4</option>
-                    <option value="Year 5">Year 5</option>
-                    <option value="Year 6">Year 6</option>
+                    {yearGroups.length === 0 && <option value="">No students yet</option>}
+                    {yearGroups.map((y) => <option key={y} value={y}>{y}</option>)}
                   </select>
                 </div>
               )}

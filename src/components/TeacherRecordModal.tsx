@@ -35,7 +35,7 @@ export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, 
   const permittedStudents = getPermittedStudentsForAwarding(currentUser, students);
   const assignedClassNames = currentUser?.role === 'admin'
     ? classes.map((c) => c.name)
-    : (currentUser?.linkedEntities.assignedClasses || ['5A']);
+    : (currentUser?.linkedEntities.assignedClasses || []);
 
   React.useEffect(() => {
     if (preselectedStudentId) {

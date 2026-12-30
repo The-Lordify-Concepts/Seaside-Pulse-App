@@ -5,7 +5,7 @@
  */
 import crypto from 'crypto';
 import { isMessageVisibleTo } from '../../shared/messages.js';
-import { readDb, withDb, type DbShape } from '../db.js';
+import { commitDb, readDb, refreshDb, type DbShape } from '../db.js';
 import { sendTemplate, providerMode, type TemplateKind } from './whatsapp.js';
 
 export interface OutboxItem {
@@ -119,6 +119,7 @@ export async function processOutbox(limit = 20): Promise<number> {
   let sent = 0;
   try {
     if (providerMode() === 'none') return 0;
+    await refreshDb();
     const quiet = inQuietHours();
     const due = (readDb().outbox || [])
       .filter((i) => i.status === 'queued' && i.nextAttemptAt <= new Date().toISOString() && (!quiet || i.urgent))
@@ -132,11 +133,19 @@ export async function processOutbox(limit = 20): Promise<number> {
       else if (user.phone !== item.to) skip = 'Phone number changed after this was queued';
       else if (!item.urgent && today >= DAILY_CAP) skip = `Daily limit of ${DAILY_CAP} alerts reached`;
       if (skip) {
-        withDb((d) => { const o = d.outbox?.find((x) => x.id === item.id); if (o) { o.status = 'skipped'; o.error = skip; } });
+        await commitDb((d) => { const o = d.outbox?.find((x) => x.id === item.id); if (o) { o.status = 'skipped'; o.error = skip; } });
         continue;
       }
+      // Reserve it first, so a second server running during an update does not send it too
+      const mine = await commitDb((d) => {
+        const o = d.outbox?.find((x) => x.id === item.id);
+        if (!o || o.status !== 'queued' || o.nextAttemptAt !== item.nextAttemptAt) return false;
+        o.nextAttemptAt = new Date(Date.now() + 5 * 60_000).toISOString();
+        return true;
+      });
+      if (!mine) continue;
       const r = await sendTemplate(item.kind, item.to, item.params);
-      withDb((d) => {
+      await commitDb((d) => {
         const o = d.outbox?.find((x) => x.id === item.id);
         if (!o) return;
         o.attempts += 1;

@@ -22,11 +22,16 @@ import { PhoneSignIn } from './PhoneSignIn';
 export const LoginPage: React.FC = () => {
   const { login, loginAsDemoUser, requestPasswordReset, serverMode } = useAuth();
   const [liveDemoIds, setLiveDemoIds] = useState<string[]>([]);
+  const [waking, setWaking] = useState(false);
 
   // On a live server, demo sign-in only appears if the school has deliberately switched it on
   useEffect(() => {
     if (!serverMode) return;
-    api.demoAccounts().then((r) => setLiveDemoIds(r.accounts.map((a) => a.id))).catch(() => setLiveDemoIds([]));
+    // This first request also wakes the server if it was asleep, while the person is still typing
+    const slow = setTimeout(() => setWaking(true), 2500);
+    api.demoAccounts().then((r) => setLiveDemoIds(r.accounts.map((a) => a.id))).catch(() => setLiveDemoIds([]))
+      .finally(() => { clearTimeout(slow); setWaking(false); });
+    return () => clearTimeout(slow);
   }, [serverMode]);
   
   const [phoneAvailable, setPhoneAvailable] = useState(false);
@@ -144,6 +149,12 @@ export const LoginPage: React.FC = () => {
             <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
               <div className="flex-1 leading-relaxed">{errorMsg}</div>
+            </div>
+          )}
+
+          {waking && (
+            <div role="status" className="p-3.5 bg-blue-50 border border-blue-200 rounded-xl text-xs text-blue-900 leading-relaxed">
+              Getting things ready. The first visit after a quiet time can take up to a minute. You can type your details now.
             </div>
           )}
 

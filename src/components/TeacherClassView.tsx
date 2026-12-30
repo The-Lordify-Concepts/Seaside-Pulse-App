@@ -20,6 +20,7 @@ import {
 import { EmptyStateCard } from './ui/Visuals';
 import { EditableAvatar } from './PhotoDialog';
 import { CategoryId } from '../types/pulse';
+import { awardsInTerm } from '../../shared/badges';
 
 interface TeacherClassViewProps {
   onOpenRecordModal: (preselectedStudentId?: string) => void;
@@ -33,26 +34,27 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
   onNavigateToMessages
 }) => {
   const { currentUser } = useAuth();
-  const { families, activities, awardPoints, batchAwardPoints, corrections, logRecordView } = usePulse();
+  const { families, activities, awardPoints, batchAwardPoints, corrections, logRecordView, terms } = usePulse();
+  const activeTerm = terms.find((t) => t.status === 'active');
 
-  const assignedClasses = currentUser?.linkedEntities.assignedClasses || ['5A', '5B'];
+  const assignedClasses = currentUser?.linkedEntities.assignedClasses || [];
   const [selectedClass, setSelectedClass] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [batchModalOpen, setBatchModalOpen] = useState(false);
   const [batchCategoryId, setBatchCategoryId] = useState<CategoryId>('attendance_punctuality');
   const [batchTitle, setBatchTitle] = useState('Full Class Morning Punctuality Register');
   const [batchPoints, setBatchPoints] = useState<number>(10);
-  const [selectedBatchClass, setSelectedBatchClass] = useState<string>(assignedClasses[0] || '5A');
+  const [selectedBatchClass, setSelectedBatchClass] = useState<string>(assignedClasses[0] || '');
 
   // Collect all students from assigned classes
   const assignedStudents = families.flatMap((fam) =>
     fam.children
       .filter((child) => assignedClasses.includes(child.className))
       .map((child) => {
-        const studentActivities = activities.filter((a) => a.studentId === child.id);
+        const studentActivities = awardsInTerm(activities.filter((a) => a.studentId === child.id && a.status !== 'voided'), activeTerm?.id);
         const totalPoints = studentActivities.reduce((acc, a) => acc + a.rawPoints, 0);
         const weeklyPoints = studentActivities
-          .filter((a) => a.timeframe === 'weekly' || (Date.now() - new Date(a.timestamp).getTime()) < 7 * 86400000)
+          .filter((a) => (Date.now() - new Date(a.timestamp).getTime()) < 7 * 86400000)
           .reduce((acc, a) => acc + a.rawPoints, 0);
 
         return {
@@ -167,11 +169,11 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
           </div>
 
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
-            <div className="text-slate-500 font-medium">Points Logged (Term 1)</div>
+            <div className="text-slate-500 font-medium">Points Logged{activeTerm ? ` (${activeTerm.name})` : ''}</div>
             <div className="text-lg font-bold text-indigo-700 font-mono tabular-nums mt-0.5">
               {assignedStudents.reduce((acc, s) => acc + s.totalPoints, 0)} pts
             </div>
-            <div className="text-[11px] text-indigo-600 font-medium">Contributing 80% to families</div>
+            <div className="text-[11px] text-indigo-600 font-medium">Counted through the Fair Formula</div>
           </div>
 
           <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">

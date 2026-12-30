@@ -11,6 +11,7 @@
     "lint": "tsc --noEmit",
     "server": "tsx server/index.ts",
     "server:seed": "tsx server/seed.ts",
+    "server:backups": "tsx server/backups.ts",
     "server:dev": "tsx watch server/index.ts",
     "start": "tsx server/index.ts",
     "dev:full": "npm run server:seed && concurrently -k \"npm run server:dev\" \"npm run dev\"",

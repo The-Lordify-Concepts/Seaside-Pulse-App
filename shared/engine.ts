@@ -31,6 +31,7 @@ import type {
 import { DEFAULT_SETTINGS, canSeeFamilyDetail, canSeeStudentDetail, emptyCategoryScores, publicFamilyView, scopeActivities, scopeAuditLogs, scopeCorrections, scopeFamilies, scopeParents, scopeStudents, viewerClassNames, viewerFamilyId, viewerStaffIds, type Viewer } from './privacy';
 import { isMessageVisibleTo, notificationCounts, redactMessage, visibleMessagesFor } from './messages';
 import { effectivePoints, evaluateAwardFlags, rankFamilies } from './points';
+import { addOpeningBalances, scoreFamilies, scoringTermId } from './scoring';
 
 // ------------------------------------------------------------
 // State shape (the "database")
@@ -100,6 +101,7 @@ export const migrateDb = (db: Partial<DbState> & Record<string, unknown>): DbSta
     f.monthlyScore ||= 0;
     f.termlyScore ||= 0;
   });
+  if (addOpeningBalances(d)) d.families = scoreFamilies(d);
   return d;
 };
 
@@ -128,16 +130,6 @@ const audit = (db: DbState, actor: Actor, action: string, details: string, relat
 const denied = (db: DbState, actor: Actor, details: string, message: string): ActionResult => {
   audit(db, actor, 'SECURITY_PERMISSION_DENIED', details);
   return fail(message);
-};
-
-const applyScoreDelta = (db: DbState, familyId: string, categoryId: CategoryId | undefined, delta: number) => {
-  if (!delta) return;
-  const fam = db.families.find((f) => f.id === familyId);
-  if (!fam) return;
-  fam.weeklyScore += delta;
-  fam.monthlyScore += delta;
-  fam.termlyScore += delta;
-  if (categoryId) fam.categoryScores[categoryId] = (fam.categoryScores[categoryId] || 0) + delta;
 };
 
 const visCtx = (db: DbState) => ({ families: db.families, students: db.students });
@@ -212,7 +204,6 @@ const award = (db: DbState, actor: Actor, a: AwardArgs): ActionResult<{ activity
     ...(flagReasons.length ? { flagged: true, flagReasons } : {})
   };
   db.activities.unshift(activity);
-  applyScoreDelta(db, familyId, a.categoryId, pts);
 
   audit(db, actor, 'AWARD_POINTS', `Awarded +${pts} pts to ${family.displayTitle} (${student ? student.name : 'Parent Participation'}) in ${activity.categoryName}: ${title}`, { familyId, studentId: student?.id });
   if (flagReasons.length) audit(db, actor, 'FLAGGED_AWARD', `Award flagged for admin review: ${flagReasons.join('; ')}`, { familyId, studentId: student?.id });
@@ -314,7 +305,6 @@ const resolveCorrection = (db: DbState, actor: Actor, a: { correctionId: string;
     act.status = a.decision === 'resolved' ? 'corrected' : 'approved';
     act.rawPoints += delta;
     act.correctionNote = note;
-    applyScoreDelta(db, c.familyId, act.categoryId, delta);
   }
   audit(db, actor, 'RESOLVE_CORRECTION', `Correction ${a.decision.toUpperCase()} for ${c.activityTitle}. Adjusted points: ${delta >= 0 ? '+' : ''}${delta}. Note: "${note}"`, { familyId: c.familyId, studentId: c.studentId });
   db.messages.unshift({
@@ -326,7 +316,7 @@ const resolveCorrection = (db: DbState, actor: Actor, a: { correctionId: string;
     recipientName: c.parentName,
     targetAudience: 'family',
     title: `Correction request ${a.decision === 'resolved' ? 'approved' : 'reviewed'}: ${c.activityTitle}`,
-    body: `Decision: ${a.decision === 'resolved' ? 'Record corrected' : 'Record kept as it was'}. Staff note: ${note || 'none'}.${delta !== 0 ? ` Impact Score adjusted by ${delta} pts.` : ''}`,
+    body: `Decision: ${a.decision === 'resolved' ? 'Record corrected' : 'Record kept as it was'}. Staff note: ${note || 'none'}.${delta !== 0 ? ` The award was changed by ${delta} points.` : ''}`,
     priority: 'personal',
     channels: ['app'],
     sentAt: now,
@@ -372,10 +362,9 @@ const overridePoints = (db: DbState, actor: Actor, a: { activityId: string; acti
     e.flagReviewedAt = now;
     e.flagReviewedBy = actor.name;
   }
-  applyScoreDelta(db, e.familyId, e.categoryId, after - before);
   audit(db, actor, 'ADMIN_OVERRIDE_POINTS', `${a.action.toUpperCase()} on "${e.title}" (${e.studentName || 'Parent entry'}): ${before} → ${after} pts. Reason: "${reason}"`, { familyId: e.familyId, studentId: e.studentId });
   const delta = after - before;
-  return ok(`Entry updated (${delta >= 0 ? '+' : ''}${delta} pts to the family score).`);
+  return ok(`Entry updated (${delta >= 0 ? '+' : ''}${delta} points).`);
 };
 
 const reviewFlag = (db: DbState, actor: Actor, a: { activityId: string; note?: string }): ActionResult => {
@@ -435,6 +424,16 @@ const sendMessage = (db: DbState, actor: Actor, a: SendArgs): ActionResult<{ mes
       return denied(db, actor, `Unauthorized message dispatch attempt by ${actor.name} to audience "${audience}${a.targetFilter ? `: ${a.targetFilter}` : ''}".`, 'Teachers can message their own classes, and the students and families in them – not the whole school or other classes.') as ActionResult<{ message: Message }>;
     }
   }
+
+  // Never report "delivered" for a class, year group or person that does not exist
+  const exists =
+    audience === 'class' ? db.classes.some((c) => c.name === a.targetFilter && !c.isArchived)
+    : audience === 'year' ? db.students.some((s) => s.yearGroup === a.targetFilter && s.isActive !== false)
+    : audience === 'family' ? db.families.some((f) => f.id === a.recipientFamilyId)
+    : audience === 'student' ? db.students.some((s) => s.id === a.recipientStudentId)
+    : audience === 'individual' ? db.parents.some((p) => p.id === a.recipientParentId)
+    : true;
+  if (!exists) return fail(audience === 'year' ? 'Choose a year group that has students in it.' : 'Choose who the message is for.') as ActionResult<{ message: Message }>;
 
   const needsAction = !!a.requiresAcknowledgement && audience !== 'student' && audience !== 'staff';
   const maxPts = isAdmin(actor) ? 10 : 5;
@@ -553,7 +552,6 @@ const acknowledge = (db: DbState, actor: Actor, a: { messageId: string }): Actio
       status: 'approved',
       termId: activeTermOf(db)?.id
     });
-    applyScoreDelta(db, fid, 'communication', points);
   }
   audit(db, actor, 'ACKNOWLEDGE_MESSAGE', `Confirmed "${msg.title}". Credited +${points} participation points to ${family.displayTitle}.`, { familyId: fid });
   return ok(points ? `+${points} communication points earned. Thank you for staying connected!` : 'Thank you for confirming.', { points });
@@ -592,7 +590,7 @@ const updateSettings = (db: DbState, actor: Actor, a: { patch: Partial<AppSettin
   return ok('Settings saved.');
 };
 
-const standingsOf = (db: DbState) => rankFamilies(db.families, 'termly', 'overall').map((r) => ({ familyId: r.family.id, displayTitle: r.family.displayTitle, score: r.score, rank: r.rank }));
+const standingsOf = (db: DbState) => rankFamilies(scoreFamilies(db), 'termly', 'overall').map((r) => ({ familyId: r.family.id, displayTitle: r.family.displayTitle, score: r.score, rank: r.rank }));
 
 const startTerm = (db: DbState, actor: Actor, a: { name: string; carryForwardPercent: number }): ActionResult => {
   if (!isAdmin(actor)) return denied(db, actor, `${actor.name} tried to start a term.`, 'Only School Administrators can manage terms.');
@@ -602,19 +600,21 @@ const startTerm = (db: DbState, actor: Actor, a: { name: string; carryForwardPer
   const pct = clamp(Math.round(Number(a.carryForwardPercent)) || 0, 0, 100);
   const now = new Date().toISOString();
   const standings = standingsOf(db);
+  const finished = scoreFamilies(db); // the term's final scores
+  const ending = scoringTermId(db.terms);
+  db.activities.forEach((x) => { if (!x.termId) x.termId = ending; });
   db.terms = [
     ...db.terms.map((t) => (t.status === 'active' ? { ...t, status: 'archived' as const, endedAt: now, standings } : t)),
     { id: uid('term'), name, startedAt: now, status: 'active' as const, carryForwardPercent: pct }
   ];
-  db.families.forEach((f) => {
-    const scaled = emptyCategoryScores();
-    (Object.keys(f.categoryScores) as CategoryId[]).forEach((k) => (scaled[k] = Math.round(((f.categoryScores[k] || 0) * pct) / 100)));
-    f.previousTermScore = f.termlyScore;
-    f.termlyScore = Math.round((f.termlyScore * pct) / 100);
-    f.weeklyScore = 0;
-    f.monthlyScore = 0;
-    f.categoryScores = scaled;
-  });
+  db.families = finished.map((f) => ({
+    ...f,
+    previousTermScore: f.termlyScore,
+    carried: {
+      total: (f.termlyScore * pct) / 100,
+      categories: Object.fromEntries(Object.entries(f.categoryScores).map(([k, v]) => [k, (v * pct) / 100]))
+    }
+  }));
   audit(db, actor, 'START_TERM', `Archived the previous term with final standings and started "${name}" (carry-forward ${pct}%).`);
   return ok(`“${name}” has started. Previous standings were archived.`);
 };
@@ -737,6 +737,14 @@ const addFamily = (db: DbState, actor: Actor, a: { displayTitle: string; parentN
   return ok(`${title} created.`, { familyId: fam.id });
 };
 
+/** "Ngozi & Emeka Okoro" from the parents linked to a family, for families without names typed in by the office. */
+export const linkedParentNames = (db: Pick<DbState, 'parents'>, familyId: string): string => {
+  const names = db.parents.filter((p) => p.familyId === familyId && p.isActive !== false).map((p) => p.name.trim().split(/\s+/));
+  const surname = names[0]?.[names[0].length - 1];
+  const shared = names.length > 1 && names.every((n) => n.length > 1 && n[n.length - 1] === surname);
+  return shared ? `${names.map((n) => n.slice(0, -1).join(' ')).join(' & ')} ${surname}` : names.map((n) => n.join(' ')).join(' & ');
+};
+
 const updateFamily = (db: DbState, actor: Actor, a: { id: string; displayTitle?: string; parentNames?: string }): ActionResult => {
   const d = requireAdmin(db, actor, 'edit a family');
   if (d) return d;
@@ -745,7 +753,8 @@ const updateFamily = (db: DbState, actor: Actor, a: { id: string; displayTitle?:
   const title = String(a.displayTitle ?? f.displayTitle).trim();
   if (!title) return fail('The family name cannot be empty.');
   f.displayTitle = title;
-  f.parentNames = String(a.parentNames ?? f.parentNames).trim();
+  const typed = String(a.parentNames ?? f.parentNames).trim();
+  f.parentNames = typed === linkedParentNames(db, f.id) ? '' : typed; // keep following the linked parents unless the office chose other words
   audit(db, actor, 'EDIT_FAMILY', `Updated family details for ${title}.`, { familyId: f.id });
   return ok('Family updated.');
 };
@@ -1305,7 +1314,9 @@ export const isActionName = (n: unknown): n is ActionName => typeof n === 'strin
 export const runAction = (db: DbState, actor: Actor, name: ActionName, args: unknown): ActionResult => {
   try {
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    return (ACTIONS[name] as any)(db, actor, (args || {}) as any) as ActionResult;
+    const result = (ACTIONS[name] as any)(db, actor, (args || {}) as any) as ActionResult;
+    db.families = scoreFamilies(db);
+    return result;
   } catch (e) {
     return fail('Something went wrong while saving that. Please try again.');
   }
@@ -1384,7 +1395,9 @@ export interface ClientState {
 }
 
 /** Builds the full payload for one viewer. Nothing outside it ever reaches that viewer's browser. */
-export const buildClientState = (db: DbState, user: Actor & Partial<UserAccount>): ClientState => {
+export const buildClientState = (stored: DbState, user: Actor & Partial<UserAccount>): ClientState => {
+  // worked out at the moment of viewing, so "this week" is right even when nothing was saved since
+  const db: DbState = { ...stored, families: scoreFamilies(stored).map((f) => ({ ...f, parentNames: f.parentNames || linkedParentNames(stored, f.id) })) };
   const ctx = visCtx(db);
   const families = scopeFamilies(user, db.families);
   const students = scopeStudents(user, db.students);

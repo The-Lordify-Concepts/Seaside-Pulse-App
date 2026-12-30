@@ -1,4 +1,5 @@
 import React, { useEffect, useMemo, useState } from 'react';
+import { designedMix } from '../../shared/scoring';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import { 
@@ -15,7 +16,8 @@ import {
   ArrowUpRight,
   ChevronDown
 } from 'lucide-react';
-import { RankMedal, AchievementBadge, BadgeWall } from './ui/Visuals';
+import { BadgeWall } from './ui/Visuals';
+import { awardsInTerm, badgesFor, FAMILY_BADGES } from '../../shared/badges';
 import { EditableAvatar } from './PhotoDialog';
 import { PointActivity } from '../types/pulse';
 import { EmptyState } from './ui/AppStates';
@@ -38,6 +40,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
     messages,
     students,
     getLeaderboardData,
+    terms,
     logRecordView
   } = usePulse();
 
@@ -59,6 +62,13 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
     ? (families.find((f) => f.id === userFamilyId) || contextFamily)
     : contextFamily;
 
+  // Staff have no family of their own, so start them on the first one they may see
+  const firstFamilyId = allowedFamilies[0]?.id;
+  useEffect(() => {
+    if ((role === 'admin' || role === 'teacher') && !contextFamily && firstFamilyId) setCurrentFamilyId(firstFamilyId);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [role, contextFamily?.id, firstFamilyId]);
+
   // Staff opening a family record is written to the audit log (once per record per 10 minutes)
   const staffViewing = role === 'admin' || role === 'teacher';
   useEffect(() => {
@@ -79,6 +89,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
   const { currentUserRank } = getLeaderboardData('termly', 'overall');
 
   const familyActivities = activities.filter((a) => a.familyId === currentFamily.id);
+  const termActivities = awardsInTerm(familyActivities, terms.find((t) => t.status === 'active')?.id);
 
   const studentRules = categoryRules.filter((r) => r.type === 'student');
   const parentRules = categoryRules.filter((r) => r.type === 'parent');
@@ -86,6 +97,8 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
   const studentScore = studentRules.reduce((acc, r) => acc + (currentFamily.categoryScores[r.id] || 0), 0);
   const parentScore = parentRules.reduce((acc, r) => acc + (currentFamily.categoryScores[r.id] || 0), 0);
   const totalRaw = studentScore + parentScore;
+  const mix = designedMix(categoryRules);
+  const topCategory = Math.max(1, ...categoryRules.map((r) => currentFamily.categoryScores[r.id] || 0));
 
   const pendingActionMessages = role === 'parent'
     ? messages.filter((m) => needsConfirmationFrom(m, currentUser as never, confirmCtx))
@@ -129,7 +142,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
                 {currentFamily.displayTitle}
               </h1>
               <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                Parents: <span className="font-medium text-slate-800">{currentFamily.parentNames}</span> · Enrolled Children: {currentFamily.children.map((c) => `${c.name} (${c.yearGroup})`).join(', ')}
+                Parents: <span className="font-medium text-slate-800">{currentFamily.parentNames || 'not linked yet'}</span> · Enrolled Children: {currentFamily.children.map((c) => `${c.name} (${c.yearGroup})`).join(', ')}
               </p>
             </div>
 
@@ -163,11 +176,11 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
             <div className="hidden sm:block h-10 w-px bg-slate-200" />
             <div className="w-full sm:w-auto border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-200 text-xs grid grid-cols-3 sm:grid-cols-1 gap-2 sm:gap-1">
               <div>
-                <span className="text-slate-500 block sm:inline">Weekly: </span>
+                <span className="text-slate-500 block sm:inline">Last 7 days: </span>
                 <span className="font-mono font-semibold tabular-nums text-slate-800">+{currentFamily.weeklyScore}</span>
               </div>
               <div>
-                <span className="text-slate-500 block sm:inline">Monthly: </span>
+                <span className="text-slate-500 block sm:inline">Last 30 days: </span>
                 <span className="font-mono font-semibold tabular-nums text-slate-800">+{currentFamily.monthlyScore}</span>
               </div>
               <div>
@@ -188,10 +201,10 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
         <div>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs gap-1 mb-2">
             <span className="font-semibold text-slate-800">
-              Where your points come from · designed mix is 80% student habits / 20% parent participation
+              Where your points come from · designed mix is {mix.student}% student habits / {mix.parent}% parent participation
             </span>
             <span className="text-slate-500">
-              Student ({studentScore} pts) · Parent ({parentScore} pts)
+              Student ({Math.round(studentScore)} pts) · Parent ({Math.round(parentScore)} pts)
             </span>
           </div>
 
@@ -232,20 +245,13 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
 
       <BadgeWall
         title="Family Recognition Badges"
-        badges={[
-          { kind: 'parent', earned: true },
-          { kind: 'champion', earned: (currentUserRank?.rank || 99) <= 3 },
-          { kind: 'punctuality', earned: true },
-          { kind: 'participation', earned: true },
-          { kind: 'century', earned: (currentFamily.termlyScore || 0) >= 300 },
-          { kind: 'team', earned: true }
-        ]}
+        badges={badgesFor(FAMILY_BADGES, termActivities, currentUserRank)}
       />
 
       {/* Children Overview Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
         {currentFamily.children.map((child) => {
-          const childActivities = familyActivities.filter((a) => a.studentId === child.id);
+          const childActivities = termActivities.filter((a) => a.studentId === child.id && a.status !== 'voided');
           const childPoints = childActivities.reduce((acc, a) => acc + a.rawPoints, 0);
 
           return (
@@ -265,7 +271,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
                     <span className="font-mono text-lg sm:text-xl font-bold tabular-nums text-slate-900">
                       {childPoints} <span className="text-xs font-normal text-slate-500">pts</span>
                     </span>
-                    <span className="block text-xs text-emerald-600 font-medium">Active Participant</span>
+                    <span className="block text-xs text-slate-500">this term</span>
                   </div>
                 </div>
 
@@ -273,7 +279,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
                   <div className="flex items-start justify-between text-slate-600 gap-2">
                     <span className="shrink-0">Recent Highlights:</span>
                     <span className="font-medium text-slate-800 text-right truncate">
-                      {childActivities[0]?.title || 'Daily positive habits recorded'}
+                      {childActivities[0]?.title || 'No awards yet this term'}
                     </span>
                   </div>
                   <div className="flex items-center justify-between text-slate-600">
@@ -287,7 +293,6 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
 
               <div className="mt-4 sm:mt-5 pt-3 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between">
                 <span className="truncate">Fair weighting: normalized</span>
-                <span className="text-[#0040A0] font-medium shrink-0">Punctual & Engaged</span>
               </div>
             </div>
           );
@@ -338,7 +343,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
           <div>
             <h3 className="text-sm sm:text-base font-bold text-slate-900">Points Earned by Approved Category</h3>
             <p className="text-xs text-slate-500">
-              Transparent distribution of points across all approved school activities.
+              How each category adds to your Impact Score, after the Fair Formula.
             </p>
           </div>
           <span className="text-xs font-mono text-slate-500">
@@ -363,7 +368,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void }> 
                 <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
                   <div
                     className={`h-full ${cat.type === 'student' ? 'bg-[#0040A0]' : 'bg-emerald-500'}`}
-                    style={{ width: `${Math.min(100, (score / 130) * 100)}%` }}
+                    style={{ width: `${Math.min(100, (score / topCategory) * 100)}%` }}
                   />
                 </div>
               </div>

@@ -1,30 +1,19 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
-import { 
-  Sparkles, 
-  Trophy, 
-  Star, 
-  Calendar, 
-  CheckCircle2, 
-  Award, 
-  BookOpen, 
-  Clock, 
-  Heart, 
-  Zap, 
-  Flame, 
-  TrendingUp, 
-  MessageSquare, 
-  Users, 
-  Target, 
-  ArrowRight,
-  ShieldCheck,
-  ChevronRight,
-  Smile,
-  Compass,
-  Check
+import {
+  Sparkles,
+  Star,
+  CheckCircle2,
+  Award,
+  Flame,
+  MessageSquare,
+  ArrowRight
 } from 'lucide-react';
-import { RankMedal, BadgeWall, ConfettiDots, AchievementBadge } from './ui/Visuals';
+import { BadgeWall, ConfettiDots } from './ui/Visuals';
+import { AchievementBadge, BADGE_META, badgeProgress, firstLevelProgress } from './ui/Recognition';
+import { awardsInTerm, badgesFor, STUDENT_BADGES } from '../../shared/badges';
+import { effectivePoints } from '../../shared/points';
 import { EditableAvatar } from './PhotoDialog';
 import { avatarKeyForUser } from '../../shared/avatars';
 
@@ -44,76 +33,41 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     currentFamily, 
     activities, 
     messages, 
-    students,
-    classes 
+    terms,
+    getLeaderboardData
   } = usePulse();
 
-  const studentId = currentUser?.linkedEntities.studentId || 'stu-leo';
-  const studentName = currentUser?.name || 'Leo Bennett';
-  const className = currentUser?.linkedEntities.className || '5A';
-  const yearGroup = currentUser?.linkedEntities.yearGroup || 'Year 5';
+  const studentId = currentUser?.linkedEntities.studentId;
+  const studentName = currentUser?.name || 'Student';
+  const className = currentUser?.linkedEntities.className || '';
+  const yearGroup = currentUser?.linkedEntities.yearGroup || '';
+  const classLabel = className || yearGroup;
 
-  // Personal activities
-  const studentActivities = activities.filter((a) => a.studentId === studentId && a.status !== 'under_review');
-  const studentTotalPoints = studentActivities.reduce((acc, a) => acc + a.rawPoints, 0);
+  // Everything below comes from this student's own recorded awards in the running term
+  const studentActivities = awardsInTerm(
+    activities.filter((a) => a.studentId === studentId && a.status !== 'under_review' && a.status !== 'voided'),
+    terms.find((t) => t.status === 'active')?.id
+  );
+  const studentTotalPoints = studentActivities.reduce((acc, a) => acc + effectivePoints(a), 0);
+  const weekAgo = Date.now() - 7 * 24 * 60 * 60 * 1000;
+  const weeklyPoints = studentActivities.filter((a) => new Date(a.timestamp).getTime() > weekAgo).reduce((acc, a) => acc + effectivePoints(a), 0);
 
-  // Weekly points
-  const recentOneWeekMs = 7 * 24 * 60 * 60 * 1000;
-  const now = Date.now();
-  const weeklyPoints = studentActivities
-    .filter((a) => (now - new Date(a.timestamp).getTime()) < recentOneWeekMs)
-    .reduce((acc, a) => acc + a.rawPoints, 0);
+  const familyTotalScore = currentFamily?.termlyScore || 0;
+  const myImpact = currentFamily?.children.find((c) => c.id === studentId)?.impact || 0; // my part of the family score, by the Fair Formula
+  const contributionPercentage = familyTotalScore > 0 ? Math.min(100, Math.max(0, Math.round((myImpact / familyTotalScore) * 100))) : 0;
 
-  // Contribution to family score
-  const familyTotalScore = currentFamily?.termlyScore || 378;
-  const contributionPercentage = familyTotalScore > 0 
-    ? Math.round((studentTotalPoints / familyTotalScore) * 100) 
-    : 0;
-
-  // Class ranking calculation (Friendly, limited view)
-  const classStudents = students.filter((s) => s.className === className);
-  const classRankingList = classStudents.map((s) => {
-    const sActs = activities.filter((a) => a.studentId === s.id && a.status !== 'under_review');
-    const pts = sActs.reduce((acc, a) => acc + a.rawPoints, 0);
-    return {
-      studentId: s.id,
-      name: s.name,
-      points: pts,
-      isCurrentUser: s.id === studentId
-    };
-  }).sort((a, b) => b.points - a.points);
-
-  const studentRankIndex = classRankingList.findIndex((item) => item.studentId === studentId);
-  const studentRank = studentRankIndex !== -1 ? studentRankIndex + 1 : 2;
-
-  // Top 3 for friendly view with respectful anonymization (First name + initial, except current user)
-  const topThreeInClass = classRankingList.slice(0, 3).map((item, idx) => {
-    const parts = item.name.split(' ');
-    const displayName = item.isCurrentUser 
-      ? `${item.name} (You!)` 
-      : `${parts[0]} ${parts[1] ? parts[1][0] + '.' : ''}`;
-    return {
-      ...item,
-      rank: idx + 1,
-      displayName
-    };
-  });
-
-  // Streaks
-  const punctualityStreakDays = 10;
-  const assignmentStreakWeeks = 4;
-  const kindnessBadgesCount = 3;
+  const badges = badgesFor(STUDENT_BADGES, studentActivities, getLeaderboardData('termly', 'overall').currentUserRank);
+  const badgesEarned = badges.filter((b) => b.tier > 0).length;
+  const streakWeeks = badges.find((b) => b.kind === 'streak')?.value || 0;
+  // the badges closest to their next level
+  const nextBadges = badges
+    .filter((b) => b.next)
+    .sort((a, b) => b.value / (b.next || 1) - a.value / (a.next || 1))
+    .slice(0, 3);
 
   // Goals
-  const personalGoalTarget = 100; // Century Club Milestone
-  const personalGoalPct = Math.min(100, Math.round((studentTotalPoints / personalGoalTarget) * 100));
-
-  const classGoalTarget = 250; // Class 5A Total Positive Habits
-  const classTotalHabits = activities.filter((a) => {
-    const matched = classStudents.some((s) => s.id === a.studentId);
-    return matched;
-  }).length;
-  const classGoalPct = Math.min(100, Math.round((classTotalHabits / classGoalTarget) * 100));
+  const personalGoalTarget = 100; // Century Club
+  const personalGoalPct = Math.max(0, Math.min(100, Math.round((studentTotalPoints / personalGoalTarget) * 100)));
 
   // Messages directed to student or their class/year
   const studentMessages = messages.filter((m) => {
@@ -152,7 +106,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             <div className="space-y-1.5">
               <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 text-blue-50 border border-white/15">
                 <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                <span>My Learner Progress · {className} ({yearGroup})</span>
+                <span>My Learner Progress{classLabel ? ` · ${classLabel}` : ''}</span>
               </div>
               <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
                 Welcome back, {studentName}!
@@ -197,26 +151,26 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               {contributionPercentage}% <span className="text-xs font-sans font-normal text-blue-100">of total</span>
             </div>
             <div className="text-[11px] text-blue-100 truncate">
-              {studentTotalPoints} of {familyTotalScore} family pts
+              {Math.round(myImpact)} of {familyTotalScore} family score
             </div>
           </div>
 
           <div className="p-3 sm:p-3.5 bg-white/10 rounded-xl backdrop-blur-xs border border-white/10">
-            <div className="text-[11px] font-medium text-blue-100">Active Punctuality Streak</div>
+            <div className="text-[11px] font-medium text-blue-100">Best Run of Weeks</div>
             <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-emerald-300 mt-0.5 flex items-center gap-1">
-              <span>{punctualityStreakDays}</span>
-              <span className="text-base font-sans font-normal text-blue-100">days</span>
-              <Flame className="w-5 h-5 text-amber-400 fill-amber-400 inline" />
+              <span>{streakWeeks}</span>
+              <span className="text-base font-sans font-normal text-blue-100">{streakWeeks === 1 ? 'week' : 'weeks'}</span>
+              {streakWeeks > 1 && <Flame className="w-5 h-5 text-amber-400 fill-amber-400 inline" />}
             </div>
-            <div className="text-[11px] text-emerald-200">On time before 08:35</div>
+            <div className="text-[11px] text-emerald-200">Weeks in a row with an award</div>
           </div>
 
           <div className="p-3 sm:p-3.5 bg-white/10 rounded-xl backdrop-blur-xs border border-white/10">
-            <div className="text-[11px] font-medium text-blue-100">Class 5A Standing</div>
+            <div className="text-[11px] font-medium text-blue-100">Badges Earned</div>
             <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-white mt-0.5">
-              #{studentRank} <span className="text-xs font-sans font-normal text-blue-100">in Class 5A</span>
+              {badgesEarned} <span className="text-xs font-sans font-normal text-blue-100">of {badges.length}</span>
             </div>
-            <div className="text-[11px] text-emerald-300 font-medium">Top 3 Podium Achiever!</div>
+            <div className="text-[11px] text-blue-100">This term</div>
           </div>
         </div>
       </div>
@@ -224,20 +178,11 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
       {/* Badge Wall */}
       <BadgeWall
         title="My Achievement Badges"
-        badges={[
-          { kind: 'punctuality', earned: punctualityStreakDays >= 5 },
-          { kind: 'streak', earned: punctualityStreakDays >= 10 },
-          { kind: 'homework', earned: assignmentStreakWeeks >= 2 },
-          { kind: 'kindness', earned: kindnessBadgesCount >= 1 },
-          { kind: 'century', earned: studentTotalPoints >= 100 },
-          { kind: 'champion', earned: studentRank <= 3 },
-          { kind: 'team', earned: true },
-          { kind: 'improved', earned: weeklyPoints > 0 }
-        ]}
+        badges={badges}
       />
 
       {/* 2. Personal Goals & Active Streaks Section */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Personal Milestone Card */}
         <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col justify-between space-y-4">
           <div className="space-y-3">
@@ -257,7 +202,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             </div>
 
             <p className="text-xs text-slate-600 leading-relaxed">
-              Earn 100 points this term to receive the special <strong>The Seaside Century Certificate</strong> at end-of-term assembly!
+              Earn 100 points this term to join the Century Club.
             </p>
 
             {/* Progress Bar */}
@@ -273,187 +218,31 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 />
               </div>
               <div className="text-[11px] text-slate-500 text-right">
-                Only {Math.max(0, personalGoalTarget - studentTotalPoints)} more points to reach 100!
+                {studentTotalPoints >= personalGoalTarget ? 'You reached 100 points!' : `${personalGoalTarget - studentTotalPoints} more points to reach 100`}
               </div>
             </div>
           </div>
 
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-            <span className="flex items-center gap-1 text-emerald-600 font-semibold">
-              <Check className="w-3.5 h-3.5" /> 50 Club Achieved
-            </span>
-            <span className="font-medium text-[#0040A0]">Next: Gold Star</span>
-          </div>
         </div>
 
-        {/* Current Active Streaks Card */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="p-2 rounded-lg bg-emerald-50 text-emerald-700 border border-emerald-200">
-                  <Flame className="w-4 h-4 fill-emerald-500" />
-                </span>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Current Active Streaks</h3>
-                  <div className="text-[11px] text-slate-500">Positive Daily Habits</div>
-                </div>
-              </div>
-              <span className="text-[11px] font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200">
-                Active Streak
-              </span>
-            </div>
-
-            <div className="space-y-2.5 pt-1">
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                <div className="flex items-center gap-2.5">
-                  <Clock className="w-4 h-4 text-emerald-600" />
-                  <div>
-                    <div className="font-bold text-slate-900">10-Day Punctuality Streak</div>
-                    <div className="text-[11px] text-slate-500">On-time arrival every morning</div>
+        {/* Badges closest to their next level */}
+        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs">
+          <h3 className="text-sm font-bold text-slate-900">Next Badges to Earn</h3>
+          <ul className="mt-3 space-y-3">
+            {nextBadges.map((b) => (
+              <li key={b.kind} className="flex items-center gap-3">
+                <AchievementBadge kind={b.kind} tier={b.tier} progress={firstLevelProgress(b)} size="sm" showLabel={false} />
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-semibold text-slate-900">{BADGE_META[b.kind].label}</div>
+                  <div className="text-xs text-slate-600">{badgeProgress(b)}</div>
+                  <div className="mt-1 h-2 bg-slate-100 rounded-full overflow-hidden">
+                    <div className="h-full bg-[#0040A0] rounded-full" style={{ width: `${Math.min(100, (b.value / (b.next || 1)) * 100)}%` }} />
                   </div>
                 </div>
-                <span className="font-mono font-bold text-emerald-700 bg-emerald-100/60 px-2 py-0.5 rounded text-xs">
-                  🔥 10 Days
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between p-2.5 rounded-xl bg-slate-50 border border-slate-200 text-xs">
-                <div className="flex items-center gap-2.5">
-                  <BookOpen className="w-4 h-4 text-blue-600" />
-                  <div>
-                    <div className="font-bold text-slate-900">4-Week Assignment Streak</div>
-                    <div className="text-[11px] text-slate-500">All homework turned in on time</div>
-                  </div>
-                </div>
-                <span className="font-mono font-bold text-blue-700 bg-blue-100/60 px-2 py-0.5 rounded text-xs">
-                  4 Weeks
-                </span>
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-2 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between">
-            <span>Keep your streak going tomorrow!</span>
-            <span className="text-[#0040A0] font-semibold">+5 pts / day</span>
-          </div>
-        </div>
-
-        {/* Class 5A Collective Team Target */}
-        <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 shadow-xs flex flex-col justify-between space-y-4">
-          <div className="space-y-3">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="p-2 rounded-lg bg-blue-50 text-indigo-700 border border-blue-200">
-                  <Users className="w-4 h-4" />
-                </span>
-                <div>
-                  <h3 className="text-sm font-bold text-slate-900">Class 5A Team Target</h3>
-                  <div className="text-[11px] text-slate-500">Working Together as a Class</div>
-                </div>
-              </div>
-              <span className="font-mono text-xs font-bold text-indigo-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
-                {classGoalPct}%
-              </span>
-            </div>
-
-            <p className="text-xs text-slate-600 leading-relaxed">
-              When Class 5A logs <strong>250 verified positive habits</strong> together, Mr. Reed will host a Friday STEM Makerspace afternoon!
-            </p>
-
-            <div className="space-y-1.5 pt-1">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-medium text-slate-600">Class Total Recorded</span>
-                <span className="font-mono font-bold text-slate-900">{classTotalHabits} / {classGoalTarget} habits</span>
-              </div>
-              <div className="w-full bg-slate-100 h-2.5 rounded-full overflow-hidden">
-                <div 
-                  className="bg-indigo-600 h-full rounded-full transition-all duration-500"
-                  style={{ width: `${classGoalPct}%` }}
-                />
-              </div>
-              <div className="text-[11px] text-slate-500 text-right">
-                {Math.max(0, classGoalTarget - classTotalHabits)} habits to class celebration!
-              </div>
-            </div>
-          </div>
-
-          <div className="pt-3 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-            <span>Classmates working together</span>
-            <span className="font-semibold text-emerald-600">Almost there!</span>
-          </div>
-        </div>
-      </div>
-
-      {/* 3. Class 5A Clean, Encouraging Standing (Limited & Friendly View) */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 md:p-8 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
-          <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0040A0]">
-              <Trophy className="w-4 h-4 text-amber-500" />
-              <span>Friendly Class Recognition</span>
-            </div>
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">
-              Class 5A Top 3 Recognition Podium
-            </h2>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Celebrates teamwork, punctuality, and good habits. Kept friendly with respectful first names.
-            </p>
-          </div>
-          
-          <div className="p-2 sm:px-3 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold flex items-center gap-1.5 self-start sm:self-auto">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-            <span>You are #{studentRank} in Class 5A!</span>
-          </div>
-        </div>
-
-        {/* Podium / Standing Cards */}
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 pt-2">
-          {topThreeInClass.map((item) => (
-            <div
-              key={item.studentId}
-              className={`p-4 rounded-xl border transition-all ${
-                item.isCurrentUser
-                  ? 'bg-gradient-to-br from-amber-50 to-blue-50 border-amber-300 ring-2 ring-amber-200 shadow-md'
-                  : 'bg-slate-50/70 border-slate-200'
-              }`}
-            >
-              <div className="flex items-center justify-between mb-2">
-                <RankMedal rank={item.rank as 1 | 2 | 3} size="sm" />
-                <span className="font-mono text-sm font-bold text-slate-900 tabular-nums">
-                  {item.points} <span className="text-[11px] font-normal text-slate-500">pts</span>
-                </span>
-              </div>
-
-              <div className="text-sm font-bold text-slate-900 truncate">
-                {item.displayName}
-              </div>
-              <div className="text-xs text-slate-500 mt-0.5">
-                {item.isCurrentUser ? 'Your current standing' : 'Classmate'}
-              </div>
-
-              {item.isCurrentUser && (
-                <div className="mt-2.5 pt-2 border-t border-blue-200/60 text-[11px] font-semibold text-indigo-700 flex items-center gap-1">
-                  <Star className="w-3.5 h-3.5 fill-indigo-500 text-indigo-500" />
-                  <span>Outstanding effort this term!</span>
-                </div>
-              )}
-            </div>
-          ))}
-        </div>
-
-        {/* Encouraging Privacy Note */}
-        <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs text-slate-600 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2">
-            <ShieldCheck className="w-4 h-4 text-[#0040A0] shrink-0" />
-            <span>PULSE Friendly Privacy: Full family rankings are kept private to parents. Students celebrate habits in class together!</span>
-          </div>
-          <button
-            onClick={onNavigateToProfile}
-            className="text-xs font-semibold text-[#0040A0] hover:text-indigo-800 shrink-0"
-          >
-            My Badges →
-          </button>
+              </li>
+            ))}
+          </ul>
+          {nextBadges.length === 0 && <p className="mt-3 text-xs text-slate-600">You have reached gold on every badge.</p>}
         </div>
       </div>
 
@@ -485,7 +274,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         <div className="divide-y divide-slate-100">
           {studentActivities.length === 0 ? (
             <div className="py-12 text-center text-xs text-slate-500">
-              No habits logged yet this term. Arriving early tomorrow is a great way to earn your first +5 points!
+              No awards yet this term. They will appear here as soon as a teacher records one.
             </div>
           ) : (
             studentActivities.slice(0, 5).map((act) => (
@@ -510,7 +299,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
                 <div className="shrink-0 self-start md:self-auto">
                   <span className="font-mono text-xs sm:text-sm font-bold tabular-nums text-emerald-700 bg-emerald-50 px-3 py-1 rounded-lg border border-emerald-200 inline-block shadow-2xs">
-                    +{act.rawPoints} pts
+                    {act.rawPoints > 0 ? '+' : ''}{act.rawPoints} pts
                   </span>
                 </div>
               </div>
@@ -531,7 +320,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               Messages & Teacher Praise
             </h2>
             <p className="text-xs text-slate-500 mt-0.5">
-              Updates, praise, and reminders sent to you and Class 5A.
+              Updates, praise, and reminders sent to you{className ? ` and ${className}` : ''}.
             </p>
           </div>
 

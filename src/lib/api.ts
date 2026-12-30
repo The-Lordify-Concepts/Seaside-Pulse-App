@@ -72,12 +72,15 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   };
   if (token) headers.Authorization = `Bearer ${token}`;
 
-  const res = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers
-  });
-
-  const data = await res.json().catch(() => ({}));
+  let res: Response;
+  let data: unknown;
+  for (let attempt = 0; ; attempt++) {
+    res = await fetch(`${API_BASE}${path}`, { ...options, headers });
+    data = await res.json().catch(() => ({}));
+    // "retry" means the server stored nothing of this request, so sending it again is safe
+    if (res.status !== 503 || (data as { retry?: boolean }).retry !== true || attempt >= 2) break;
+    await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
+  }
   if (!res.ok) {
     const body = data as { error?: string; message?: string };
     throw new ApiError(res.status, body.error || body.message || res.statusText || 'Request failed');

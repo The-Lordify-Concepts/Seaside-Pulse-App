@@ -99,3 +99,14 @@ curl -X POST https://YOUR-API-HOST/api/auth/demo \
 2. Demo login from the live Vercel site works
 3. Teacher awards points → data still there after refresh
 4. CORS: no browser console errors on API calls from Vercel
+
+## Daily copies of the data
+
+With a Postgres database, the first change of each day keeps a copy of the data as it was before (30 days, table `pulse_backups`).
+
+```
+npm run server:backups                          # list the copies
+npm run server:backups -- restore 2027-01-14    # put one back (the current data is kept first)
+```
+
+The copies are in the same database, so they protect against mistakes, not against losing the database itself. Profile photos are not included.

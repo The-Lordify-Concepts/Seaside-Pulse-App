@@ -15,8 +15,9 @@ import pulseRoutes from './routes/pulse.js';
 import avatarRoutes from './routes/avatars.js';
 import notificationRoutes from './routes/notifications.js';
 import { applyAdminRecovery } from './lib/adminRecovery.js';
+import { savedAnswers } from './middleware/saved.js';
 import { startOutboxWorker, stopOutboxWorker } from './lib/notify.js';
-import { DATA_DIR, DB_FILE, STORE_MODE, dbExists, initDb, closeDb } from './db.js';
+import { DATA_DIR, DB_FILE, STORE_MODE, commitDb, dbExists, initDb, closeDb } from './db.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 3001);
@@ -51,8 +52,12 @@ async function ensureSeeded() {
 
 await ensureSeeded();
 
-{
-  const r = applyAdminRecovery();
+if (process.env.NODE_ENV === 'production' && !process.env.PULSE_SESSION_SECRET) {
+  console.warn('WARNING: PULSE_SESSION_SECRET is not set. Set it to a long random text in the host environment settings.');
+}
+
+if (dbExists() && process.env.ADMIN_RESET_PASSWORD) {
+  const r = await commitDb((db) => applyAdminRecovery((fn) => fn(db)));
   if (r.status === 'applied') console.log(`ADMIN RECOVERY: password reset for ${r.email}. Sign in with ADMIN_RESET_PASSWORD, choose a new password, then delete that variable.`);
   else if (r.status === 'too-short') console.warn('ADMIN RECOVERY skipped: ADMIN_RESET_PASSWORD must be at least 12 characters.');
   else if (r.status === 'no-admin') console.warn('ADMIN RECOVERY skipped: no active administrator matched (check ADMIN_RESET_EMAIL).');
@@ -110,6 +115,7 @@ app.get('/', (_req, res) => {
   });
 });
 
+app.use(['/api/auth', '/api/pulse', '/api/avatars', '/api/notifications'], savedAnswers);
 app.use('/api/auth', authRoutes);
 app.use('/api/pulse', pulseRoutes);
 app.use('/api/avatars', avatarRoutes);
@@ -136,11 +142,15 @@ const server = app.listen(PORT, '0.0.0.0', () => {
   }
 });
 
-// Finish saving before the host stops or restarts the service.
+// Finish the requests in progress and their saves before the host stops or restarts the service.
+let stopping = false;
 for (const sig of ['SIGTERM', 'SIGINT'] as const) {
   process.on(sig, () => {
-    server.close();
+    if (stopping) return;
+    stopping = true;
     stopOutboxWorker();
-    closeDb().finally(() => process.exit(0));
+    const stop = () => { closeDb().finally(() => process.exit(0)); };
+    const limit = setTimeout(stop, 10_000);
+    server.close(() => { clearTimeout(limit); stop(); });
   });
 }

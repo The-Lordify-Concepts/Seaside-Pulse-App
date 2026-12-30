@@ -2,7 +2,9 @@
 // PULSE – Core Type Definitions
 // ============================================================
 
-export type UserRole = 'student' | 'parent' | 'teacher' | 'admin';
+/** 'admin' is the super admin. 'section_admin' runs one section (linkedEntities.section). 'executive' is
+ *  the Head of Schools, HR Manager or Managing Director: sees everything, may message and reject awards. */
+export type UserRole = 'student' | 'parent' | 'teacher' | 'admin' | 'section_admin' | 'executive';
 
 export type CategoryId =
   | 'attendance_punctuality'
@@ -10,7 +12,7 @@ export type CategoryId =
   | 'projects'
   | 'behaviour_character'
   | 'participation'
-  | 'pta_meetings'
+  | 'pta_meetings' // shown as Open Day Attendance; the stored id is kept so older records still count
   | 'event_attendance'
   | 'communication'
   | 'volunteering';
@@ -28,7 +30,7 @@ export type LeaderboardCategory =
 
 export type MessagePriority = 'urgent' | 'high' | 'normal' | 'personal' | 'general' | 'important' | 'critical';
 export type MessageChannel = 'app' | 'email' | 'sms' | 'whatsapp';
-export type MessageAudienceType = 'all' | 'class' | 'year' | 'family' | 'individual' | 'student' | 'staff';
+export type MessageAudienceType = 'all' | 'section' | 'class' | 'year' | 'family' | 'individual' | 'student' | 'staff';
 
 export type PointStatus = 'approved' | 'under_review' | 'corrected' | 'declined' | 'voided';
 export type CorrectionStatus = 'pending' | 'resolved' | 'declined';
@@ -53,7 +55,8 @@ export interface LinkedEntities {
   teacherId?: string;
   assignedClasses?: string[]; // e.g. ['5A', '5B']
 
-  // Admin may have none of the above
+  // Section admin: the one section they run (their classes are worked out from it)
+  section?: string;
 }
 
 export interface UserAccount {
@@ -74,6 +77,8 @@ export interface UserAccount {
   /** WhatsApp alerts are sent only when this is true (self or recorded by the school office) */
   whatsappOptIn?: boolean;
   whatsappOptInSource?: 'self' | 'office';
+  /** Parents: hear about each award at once, or only in the summary at the end of the school day */
+  awardAlerts?: 'now' | 'day_end';
   avatarInitials?: string;
   title?: string;
   /** Optional profile photo URL; UI shows placeholder when missing */
@@ -250,6 +255,8 @@ export interface Message {
   actionRequired?: boolean;
   actionCompleted?: boolean;
   automatedType?: string;
+  /** Set when a teacher sends homework: shown to the class and forwarded to the parents */
+  assignment?: { subject: string; className: string; dueOn?: string };
 }
 
 export interface MessageAcknowledgement {
@@ -307,6 +314,24 @@ export interface AcademicTerm {
   standings?: { familyId: string; displayTitle: string; score: number; rank: number }[];
 }
 
+/** One entry of the school calendar. Days are YYYY-MM-DD. */
+export interface SchoolEvent {
+  id: string;
+  title: string;
+  startsOn: string;
+  /** Last day, for activities longer than one day */
+  endsOn?: string;
+  /** As written by the school, e.g. "10 am" */
+  time?: string;
+  /** Empty = the whole school */
+  section?: string;
+  /** Holidays and breaks: no summaries, reminders or missing-award alerts on these days */
+  noSchool?: boolean;
+  note?: string;
+  /** Reminders already sent (server only) */
+  reminded?: string[];
+}
+
 export interface AppSettings {
   /** How many families appear on the official public leaderboard */
   publicTopCount: number;
@@ -318,4 +343,102 @@ export interface AppSettings {
   flagThresholdPoints: number;
   /** This many awards to one student by one staff member in an hour are flagged */
   flagRapidAwardCount: number;
+  /** Times are HH:MM in Lagos. Calendar reminders go out in the morning. */
+  morningTime: string;
+  teacherReminderTime: string;
+  /** Daily summaries for families and the missing-award alert for administrators */
+  dayEndTime: string;
+  /** The first reminder of an activity comes this many days before it (another comes the day before) */
+  eventNoticeDays: number;
+  teacherReminders: boolean;
+  quietTeacherAlerts: boolean;
+  /** Also send the daily summary by WhatsApp to parents who agreed to alerts */
+  whatsappSummary: boolean;
+  /** The parents' section "Have Your Say" (polls, suggestions and complaints) is on */
+  pollsOpen: boolean;
+  /** Certificates can already be requested for the running term */
+  certificatesOpen: boolean;
+}
+
+export interface PollQuestion {
+  id: string;
+  kind: 'choice' | 'many' | 'rating' | 'text';
+  text: string;
+  options?: string[];
+  optional?: boolean;
+}
+
+/** Prepared by the super admin for all parents, or by a section admin for the parents of the section. */
+export interface Poll {
+  id: string;
+  title: string;
+  intro?: string;
+  section?: string;
+  questions: PollQuestion[];
+  /** Earned once by each family that answers */
+  points: number;
+  /** Last day for answers */
+  closesOn?: string;
+  /** Tell parents by WhatsApp too when it opens */
+  whatsapp?: boolean;
+  status: 'draft' | 'open' | 'closed';
+  createdAt: string;
+  createdBy: string;
+  announcedAt?: string;
+  /** Only for a parent: they have answered it */
+  answered?: boolean;
+}
+
+export interface PollAnswer {
+  id: string;
+  pollId: string;
+  userId: string;
+  familyId: string;
+  byName: string;
+  familyName: string;
+  at: string;
+  /** Question id -> chosen option (from 0), options, rating (1-5) or text */
+  answers: Record<string, number | number[] | string>;
+}
+
+export type VoiceKind = 'suggestion' | 'report' | 'recommendation' | 'complaint';
+
+/** Something a parent wrote to the school's leaders. */
+export interface VoiceNote {
+  id: string;
+  kind: VoiceKind;
+  text: string;
+  at: string;
+  userId: string;
+  familyId: string;
+  byName: string;
+  familyName: string;
+  /** When it is about one of their children */
+  studentId?: string;
+  studentName?: string;
+  section?: string;
+  status: 'new' | 'handled';
+  reply?: string;
+  handledBy?: string;
+  handledAt?: string;
+}
+
+export interface Certificate {
+  id: string;
+  /** Printed on the certificate so the office can look it up */
+  code: string;
+  termId: string;
+  termName: string;
+  for: 'student' | 'family';
+  familyId: string;
+  studentId?: string;
+  name: string;
+  className?: string;
+  areaId?: CategoryId;
+  level: 'excellence' | 'achievement' | 'participation';
+  points: number;
+  issuedAt: string;
+  requestedBy: string;
+  /** Head of Schools at the time, when there is one */
+  signer?: string;
 }

@@ -15,8 +15,8 @@ import {
   HelpCircle,
   KeyRound
 } from 'lucide-react';
-import seasideLogo from '../assets/brand/seaside-logo-full.png';
-import { ConfettiDots, AchievementBadge } from './ui/Visuals';
+import loginLogos from '../assets/brand/login-logos.png';
+import { AchievementBadge } from './ui/Visuals';
 import { PhoneSignIn } from './PhoneSignIn';
 
 export const LoginPage: React.FC = () => {
@@ -115,19 +115,19 @@ export const LoginPage: React.FC = () => {
   return (
     <div className="min-h-screen bg-gradient-to-b from-slate-50 via-blue-50/40 to-red-50/30 flex flex-col justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* School colour ribbons */}
-      <ConfettiDots />
       <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-[#0040A0] via-[#0040A0] to-[#D02010]" />
       <div className="absolute bottom-0 left-0 right-0 h-2 bg-gradient-to-r from-[#D02010] via-[#0040A0] to-[#0040A0]" />
 
+      {/* The school's logo row, exactly as on its slides. On this screen only. */}
+      <img
+        src={loginLogos}
+        width={1280}
+        height={144}
+        alt="Seaside Heights, The Seaside Schools, Association of International School Educators of Nigeria, Association of Private Educators in Nigeria"
+        className="relative block mx-auto w-full max-w-3xl h-auto mb-6 mix-blend-multiply"
+      />
+
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        {/* School logo */}
-        <div className="flex justify-center mb-4">
-          <img
-            src={seasideLogo}
-            alt="The Seaside Schools"
-            className="h-24 sm:h-28 w-auto object-contain"
-          />
-        </div>
         <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0040A0]">
           Sign in to PULSE
         </h1>

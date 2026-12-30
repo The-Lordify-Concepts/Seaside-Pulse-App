@@ -17,7 +17,8 @@
     "dev:full": "npm run server:seed && concurrently -k \"npm run server:dev\" \"npm run dev\"",
     "test": "vitest run",
     "test:e2e": "node scripts/test-whatsapp-e2e.mjs",
-    "test:accounts": "node scripts/test-accounts-e2e.mjs"
+    "test:accounts": "node scripts/test-accounts-e2e.mjs",
+    "test:push": "node scripts/test-push-e2e.mjs"
   },
   "engines": {
     "node": ">=20"
@@ -36,12 +37,14 @@
     "react-dom": "^19.0.1",
     "tsx": "^4.21.0",
     "typescript": "^7.0.2",
-    "vite": "^8.4.6"
+    "vite": "^8.4.6",
+    "web-push": "^4.0.0"
   },
   "devDependencies": {
     "@types/pg": "^8.23.1",
     "@types/react": "^19.3.0",
     "@types/react-dom": "^19.3.0",
+    "@types/web-push": "^3.6.4",
     "autoprefixer": "^10.4.21",
     "esbuild": "^0.25.0",
     "tailwindcss": "^4.3.3",

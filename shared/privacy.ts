@@ -6,6 +6,7 @@
 // not merely hidden by the UI. The API server calls these before it
 // responds, so a parent's browser never receives another family's data.
 // ============================================================
+import { sectionOfClass } from './school';
 import type {
   AppSettings,
   AuditLogEntry,
@@ -15,7 +16,9 @@ import type {
   FamilyChild,
   Parent,
   PointEntry,
+  SchoolClass,
   Student,
+  Teacher,
   UserAccount
 } from '../src/types/pulse';
 
@@ -42,7 +45,16 @@ export const DEFAULT_SETTINGS: AppSettings = {
   showScoresOnPublicLeaderboard: true,
   showChildFirstNamesOnPublicLeaderboard: false,
   flagThresholdPoints: 25,
-  flagRapidAwardCount: 3
+  flagRapidAwardCount: 3,
+  morningTime: '07:00',
+  teacherReminderTime: '13:00',
+  dayEndTime: '16:00',
+  eventNoticeDays: 3,
+  teacherReminders: true,
+  quietTeacherAlerts: true,
+  whatsappSummary: true,
+  pollsOpen: false,
+  certificatesOpen: false
 };
 
 // ---------- Who is the viewer? ----------
@@ -50,18 +62,34 @@ export const viewerFamilyId = (user: Viewer | null | undefined): string | undefi
   const le = user?.linkedEntities as { familyId?: string; familyIdRef?: string } | undefined;
   return le?.familyId || le?.familyIdRef;
 };
+/** Works with a set of classes: a teacher with their own, a section admin with all of their section. */
+export const isClassStaff = (user: Viewer | null | undefined): boolean => user?.role === 'teacher' || user?.role === 'section_admin';
+/** Sees the whole school: the super admin and the school's leaders. */
+export const seesWholeSchool = (user: Viewer | null | undefined): boolean => user?.role === 'admin' || user?.role === 'executive';
 export const viewerClassNames = (user: Viewer | null | undefined): string[] =>
-  user?.role === 'teacher' ? user.linkedEntities?.assignedClasses || [] : [];
+  isClassStaff(user) ? user!.linkedEntities?.assignedClasses || [] : [];
+export const viewerSection = (user: Viewer | null | undefined): string | undefined =>
+  user?.role === 'section_admin' ? user.linkedEntities?.section : undefined;
+
+/** Fills in a section admin's classes from the current class list, so new classes count at once. */
+export const withSectionClasses = <T extends Viewer>(classes: SchoolClass[], user: T): T => {
+  if (user.role !== 'section_admin') return user;
+  const section = user.linkedEntities?.section;
+  return { ...user, linkedEntities: { ...user.linkedEntities, assignedClasses: section ? classes.filter((c) => sectionOfClass(c) === section).map((c) => c.name) : [] } };
+};
+
+export const teacherInScope = (user: Viewer | null | undefined, t: Teacher): boolean =>
+  seesWholeSchool(user) || (user?.role === 'section_admin' && t.assignedClasses.some((c) => viewerClassNames(user).includes(c)));
 export const viewerStaffIds = (user: Viewer | null | undefined): string[] =>
   user ? ([user.id, user.linkedEntities?.teacherId].filter(Boolean) as string[]) : [];
-export const isStaff = (user: Viewer | null | undefined): boolean => user?.role === 'admin' || user?.role === 'teacher';
+export const isStaff = (user: Viewer | null | undefined): boolean => seesWholeSchool(user) || isClassStaff(user);
 
 // ---------- Access rules ----------
 export const canSeeFamilyDetail = (user: Viewer | null | undefined, family: Family): boolean => {
   if (!user) return false;
-  if (user.role === 'admin') return true;
+  if (seesWholeSchool(user)) return true;
   if (user.role === 'parent' || user.role === 'student') return viewerFamilyId(user) === family.id;
-  if (user.role === 'teacher') {
+  if (isClassStaff(user)) {
     const mine = viewerClassNames(user);
     return (family.children || []).some((c) => mine.includes(c.className));
   }
@@ -70,10 +98,10 @@ export const canSeeFamilyDetail = (user: Viewer | null | undefined, family: Fami
 
 export const canSeeStudentDetail = (user: Viewer | null | undefined, student: Student): boolean => {
   if (!user) return false;
-  if (user.role === 'admin') return true;
+  if (seesWholeSchool(user)) return true;
   if (user.role === 'parent') return viewerFamilyId(user) === student.familyId;
   if (user.role === 'student') return user.linkedEntities?.studentId === student.id;
-  if (user.role === 'teacher') return viewerClassNames(user).includes(student.className);
+  if (isClassStaff(user)) return viewerClassNames(user).includes(student.className);
   return false;
 };
 
@@ -105,7 +133,7 @@ export const scopeFamily = (user: Viewer | null | undefined, family: Family): Fa
     const own = (family.children || []).filter((c) => c.id === user.linkedEntities?.studentId);
     return stripRankFields({ ...family, parentNames: '', children: own }, false);
   }
-  return stripRankFields(family, user?.role === 'admin' || user?.role === 'parent');
+  return stripRankFields(family, seesWholeSchool(user) || user?.role === 'parent');
 };
 
 /**
@@ -121,7 +149,7 @@ export const scopeStudents = (user: Viewer | null | undefined, students: Student
 
 export const scopeParents = (user: Viewer | null | undefined, parents: Parent[], families: Family[]): Parent[] => {
   if (!user) return [];
-  if (user.role === 'admin') return parents;
+  if (seesWholeSchool(user)) return parents;
   if (user.role === 'student') return [];
   const visible = new Set(families.filter((f) => canSeeFamilyDetail(user, f)).map((f) => f.id));
   return parents
@@ -138,7 +166,7 @@ const stripAdminFields = (a: PointEntry): PointEntry => {
 
 export const scopeActivities = (user: Viewer | null | undefined, activities: PointEntry[], students: Student[], families: Family[]): PointEntry[] => {
   if (!user) return [];
-  if (user.role === 'admin') return activities;
+  if (seesWholeSchool(user)) return activities;
   if (user.role === 'parent') {
     const fid = viewerFamilyId(user);
     return activities.filter((a) => a.familyId === fid).map(stripAdminFields);
@@ -147,30 +175,30 @@ export const scopeActivities = (user: Viewer | null | undefined, activities: Poi
     // a student sees only their own awards – not siblings, not parent entries
     return activities.filter((a) => a.studentId && a.studentId === user.linkedEntities?.studentId).map(stripAdminFields);
   }
-  if (user.role === 'teacher') {
+  if (isClassStaff(user)) {
     const mine = viewerClassNames(user);
     const myStudentIds = new Set(students.filter((s) => mine.includes(s.className)).map((s) => s.id));
     const cohort = new Set(families.filter((f) => canSeeFamilyDetail(user, f)).map((f) => f.id));
     const myIds = viewerStaffIds(user);
     return activities
       .filter((a) => (a.studentId && myStudentIds.has(a.studentId)) || (!a.studentId && cohort.has(a.familyId)) || myIds.includes(a.awardedByTeacherId))
-      .map(stripAdminFields);
+      .map((a) => (user.role === 'section_admin' ? a : stripAdminFields(a)));
   }
   return [];
 };
 
 export const scopeCorrections = (user: Viewer | null | undefined, corrections: CorrectionRequest[], visibleActivityIds: Set<string>): CorrectionRequest[] => {
   if (!user) return [];
-  if (user.role === 'admin') return corrections;
+  if (seesWholeSchool(user)) return corrections;
   if (user.role === 'parent') return corrections.filter((c) => c.familyId === viewerFamilyId(user));
-  if (user.role === 'teacher') return corrections.filter((c) => visibleActivityIds.has(c.activityId));
+  if (isClassStaff(user)) return corrections.filter((c) => visibleActivityIds.has(c.activityId));
   return [];
 };
 
 export const scopeAuditLogs = (user: Viewer | null | undefined, logs: AuditLogEntry[]): AuditLogEntry[] => {
   if (!user) return [];
   if (user.role === 'admin') return logs;
-  if (user.role !== 'teacher') return [];
+  if (!isClassStaff(user) && user.role !== 'executive') return [];
   const ids = viewerStaffIds(user);
   return logs.filter((l) => ids.includes(l.actorId));
 };

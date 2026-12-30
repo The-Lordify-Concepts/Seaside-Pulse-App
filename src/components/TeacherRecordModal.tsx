@@ -3,7 +3,7 @@ import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import { CategoryId, Timeframe } from '../types/pulse';
 import { PlusCircle, Users, CheckCircle2, Award, Zap, UserCheck, ShieldAlert } from 'lucide-react';
-import { canAwardPoints, getPermittedStudentsForAwarding } from '../utils/permissions';
+import { canAwardPoints, getPermittedStudentsForAwarding, roleTitle } from '../utils/permissions';
 
 interface TeacherRecordModalProps {
   isOpen: boolean;
@@ -33,7 +33,7 @@ export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, 
   const [timeframe, setTimeframe] = useState<Timeframe>('weekly');
 
   const permittedStudents = getPermittedStudentsForAwarding(currentUser, students);
-  const assignedClassNames = currentUser?.role === 'admin'
+  const assignedClassNames = currentUser?.role !== 'teacher'
     ? classes.map((c) => c.name)
     : (currentUser?.linkedEntities.assignedClasses || []);
 
@@ -190,7 +190,7 @@ export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, 
                     }}
                     className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="">-- Parent Direct Activity (PTA / Events / Support) --</option>
+                    <option value="">-- Parent Direct Activity (Open Day / Events / Support) --</option>
                     {permittedStudents.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name} ({s.className} · {s.yearGroup})
@@ -223,7 +223,7 @@ export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, 
               <div className="flex items-center gap-2 p-2 rounded-lg bg-indigo-50/70 border border-indigo-100 text-xs text-indigo-900">
                 <UserCheck className="w-4 h-4 text-indigo-600 shrink-0" />
                 <span>
-                  Awarding as: <strong>{currentUser?.name || 'Class Teacher'}</strong> ({currentUser?.role === 'admin' ? 'School Administrator' : `Assigned: ${assignedClassNames.join(', ')}`})
+                  Awarding as: <strong>{currentUser?.name || 'Class Teacher'}</strong> ({currentUser?.role !== 'teacher' ? roleTitle(currentUser) : `Assigned: ${assignedClassNames.join(', ')}`})
                 </span>
               </div>
             </div>

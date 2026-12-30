@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { sortYearGroups } from '../../shared/school';
+import { SECTIONS, sortYearGroups } from '../../shared/school';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import { 
@@ -22,7 +22,9 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { MessageInbox } from './MessageInbox';
-import { canSendMessage, canSendSchoolWideMessage } from '../utils/permissions';
+import { AssignmentForm } from './AssignmentForm';
+import { Field, inputCls } from './admin/ui';
+import { isLeader } from '../utils/permissions';
 import { useMessagingAvailable } from '../lib/capabilities';
 
 export const CommunicationCenter: React.FC = () => {
@@ -35,6 +37,8 @@ export const CommunicationCenter: React.FC = () => {
     classes,
     students,
     parents,
+    teachers,
+    busy,
     sendMessage, 
     markMessageRead, 
     acknowledgeMessage,
@@ -45,6 +49,11 @@ export const CommunicationCenter: React.FC = () => {
   const role = currentUser?.role || 'parent';
   const assignedClasses = currentUser?.linkedEntities.assignedClasses || [];
 
+  const mySection = role === 'section_admin' ? currentUser?.linkedEntities.section : undefined;
+  const sections: string[] = mySection ? [mySection] : [...SECTIONS];
+  const canCompose = isLeader(currentUser);
+  const myClasses = role === 'teacher' ? assignedClasses : [];
+
   const [filterPriority, setFilterPriority] = useState<string>('all');
   const [showCompose, setShowCompose] = useState<boolean>(false);
 
@@ -52,12 +61,13 @@ export const CommunicationCenter: React.FC = () => {
   const [newTitle, setNewTitle] = useState('');
   const [newBody, setNewBody] = useState('');
   const [newPriority, setNewPriority] = useState<MessagePriority>('general');
-  const [newAudience, setNewAudience] = useState<MessageAudienceType>(role === 'teacher' ? 'class' : 'all');
-  const [targetFilter, setTargetFilter] = useState(assignedClasses[0] || '');
+  const [newAudience, setNewAudience] = useState<MessageAudienceType>(mySection ? 'section' : 'all');
+  const [targetFilter, setTargetFilter] = useState(mySection || '');
   const yearGroups = sortYearGroups(students.filter((s) => s.isActive !== false).map((s) => s.yearGroup));
   const [selectedFamilyId, setSelectedFamilyId] = useState(families[0]?.id || '');
   const [selectedStudentId, setSelectedStudentId] = useState(students[0]?.id || '');
   const [selectedParentId, setSelectedParentId] = useState(parents[0]?.id || '');
+  const [staffTarget, setStaffTarget] = useState(mySection ? `section:${mySection}` : ''); // '' = every teacher
   const [channels, setChannels] = useState<MessageChannel[]>(['app']);
   const [needsConfirm, setNeedsConfirm] = useState(false);
   const [confirmPoints, setConfirmPoints] = useState(5);
@@ -71,7 +81,7 @@ export const CommunicationCenter: React.FC = () => {
     }
   };
 
-  const handleSendMessage = (e: React.FormEvent) => {
+  const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim() || !newBody.trim()) return;
 
@@ -88,11 +98,13 @@ export const CommunicationCenter: React.FC = () => {
 
     const matchedClass = classes.find((c) => c.name === targetFilter);
 
-    sendMessage({
+    const toStaff = newAudience === 'staff';
+    const result = await sendMessage({
       sender: role === 'admin' ? 'The Seaside Schools Leadership' : `${currentUser?.name || 'Class Teacher'}`,
       targetAudience: newAudience,
       targetClassId: newAudience === 'class' ? matchedClass?.id : undefined,
-      targetFilter: newAudience === 'year' || newAudience === 'class' ? targetFilter : undefined,
+      targetFilter: newAudience === 'year' || newAudience === 'class' || newAudience === 'section' ? targetFilter : toStaff && staffTarget.startsWith('section:') ? staffTarget.slice(8) : undefined,
+      recipientStaffId: toStaff && staffTarget.startsWith('teacher:') ? staffTarget.slice(8) : undefined,
       recipientFamilyId: (newAudience === 'family' || newAudience === 'individual' || newAudience === 'student') ? targetFamily?.id : undefined,
       recipientParentId: newAudience === 'individual' ? selectedParentId : undefined,
       recipientStudentId: newAudience === 'student' ? selectedStudentId : undefined,
@@ -105,10 +117,11 @@ export const CommunicationCenter: React.FC = () => {
       body: newBody.trim(),
       priority: newPriority,
       channels,
-      actionRequired: needsConfirm,
-      requiresAcknowledgement: needsConfirm,
-      pointsOnAcknowledge: needsConfirm ? confirmPoints : 0
+      actionRequired: needsConfirm && !toStaff,
+      requiresAcknowledgement: needsConfirm && !toStaff,
+      pointsOnAcknowledge: needsConfirm && !toStaff ? confirmPoints : 0
     });
+    if (!result.ok) return; // keep what was written
 
     setNewTitle('');
     setNewBody('');
@@ -169,13 +182,13 @@ export const CommunicationCenter: React.FC = () => {
           </div>
 
           <div className="flex items-center gap-3">
-            {(role === 'teacher' || role === 'admin') && (
+            {(canCompose || role === 'teacher') && (
               <button
                 onClick={() => setShowCompose(!showCompose)}
                 className="w-full sm:w-auto flex items-center justify-center gap-2 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-xs whitespace-nowrap"
               >
                 <Send className="w-3.5 h-3.5" />
-                <span>{showCompose ? 'Close Composer' : 'Dispatch Announcement'}</span>
+                <span>{showCompose ? 'Close' : role === 'teacher' ? 'Send assignment' : 'New message'}</span>
               </button>
             )}
           </div>
@@ -195,7 +208,7 @@ export const CommunicationCenter: React.FC = () => {
               <span className="w-2 h-2 rounded-full bg-amber-600 shrink-0" />
               <span>Important</span>
             </div>
-            <p className="text-amber-700 mt-1 text-[11px] sm:text-xs">Exams, PTA meetings, deadlines, timetable updates.</p>
+            <p className="text-amber-700 mt-1 text-[11px] sm:text-xs">Exams, Open Day, deadlines, timetable updates.</p>
           </div>
           <div className="p-3 rounded-lg border border-slate-200 bg-slate-50/70">
             <div className="font-semibold text-slate-900 flex items-center gap-1.5">
@@ -285,12 +298,13 @@ export const CommunicationCenter: React.FC = () => {
       )}
 
       {/* DISPATCH / COMPOSE COMPONENT */}
-      {showCompose && (
+      {showCompose && role === 'teacher' && <AssignmentForm classNames={myClasses} onDone={() => setShowCompose(false)} />}
+      {showCompose && canCompose && (
         <div className="bg-white rounded-xl border border-indigo-200 p-4 sm:p-6 md:p-8 shadow-md">
           <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-slate-100 mb-5 sm:mb-6">
             <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
               <Send className="w-4 h-4 text-indigo-600" />
-              <span>Compose School Announcement</span>
+              <span>New message</span>
             </h2>
             <button
               onClick={() => setShowCompose(false)}
@@ -314,11 +328,14 @@ export const CommunicationCenter: React.FC = () => {
                     setNewAudience(next);
                     // start from a real choice, so a message never goes to a group that is not on the list
                     if (next === 'year') setTargetFilter(yearGroups[0] || '');
-                    if (next === 'class') setTargetFilter(classes.find((c) => assignedClasses.includes(c.name))?.name || classes[0]?.name || '');
+                    if (next === 'class') setTargetFilter(classes[0]?.name || '');
+                    if (next === 'section') setTargetFilter(sections[0]);
                   }}
                   className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
                 >
-                  <option value="all">Whole School (All Families & Students)</option>
+                  {!mySection && <option value="all">Whole School (All Families & Students)</option>}
+                  <option value="section">{mySection ? 'All parents in my section' : 'Parents in one section'}</option>
+                  <option value="staff">Teachers</option>
                   <option value="year">Specific Year Group</option>
                   <option value="class">Specific Class</option>
                   <option value="family">Specific Family</option>
@@ -326,6 +343,21 @@ export const CommunicationCenter: React.FC = () => {
                   <option value="student">Specific Student</option>
                 </select>
               </div>
+
+              {newAudience === 'section' && !mySection && (
+                <Field label="Select Section">
+                  <select value={targetFilter} onChange={(e) => setTargetFilter(e.target.value)} className={inputCls}>{sections.map((s) => <option key={s}>{s}</option>)}</select>
+                </Field>
+              )}
+              {newAudience === 'staff' && (
+                <Field label="Which teachers?">
+                  <select value={staffTarget} onChange={(e) => setStaffTarget(e.target.value)} className={inputCls}>
+                    {!mySection && <option value="">Every teacher in the school</option>}
+                    {sections.map((s) => <option key={s} value={`section:${s}`}>All {s} teachers</option>)}
+                    <optgroup label="One teacher">{teachers.map((t) => <option key={t.id} value={`teacher:${t.id}`}>{t.name}</option>)}</optgroup>
+                  </select>
+                </Field>
+              )}
 
               {/* Conditional Target Filter for Year or Class */}
               {newAudience === 'year' && (
@@ -434,7 +466,7 @@ export const CommunicationCenter: React.FC = () => {
                   className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
                 >
                   <option value="general">General (Routine news & updates)</option>
-                  <option value="important">Important (Deadlines, exams, PTA)</option>
+                  <option value="important">Important (Deadlines, exams, Open Day)</option>
                   <option value="critical">Critical (Emergency & security)</option>
                   <option value="personal">Personal (Child-specific)</option>
                 </select>
@@ -468,7 +500,7 @@ export const CommunicationCenter: React.FC = () => {
                     className="rounded text-indigo-600 pointer-events-none" 
                   />
                   <Smartphone className="w-3.5 h-3.5 text-slate-700 shrink-0" />
-                  <span>WhatsApp alert (parents who agreed to alerts)</span>
+                  <span>WhatsApp (people who agreed to alerts)</span>
                 </label>)}
 
                 <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-400 cursor-not-allowed">
@@ -482,7 +514,7 @@ export const CommunicationCenter: React.FC = () => {
             {/* Message Title & Body */}
             <div>
               <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Announcement Headline
+                Title
               </label>
               <input
                 type="text"
@@ -501,14 +533,14 @@ export const CommunicationCenter: React.FC = () => {
               <textarea
                 rows={4}
                 required
-                placeholder="Write message details for parents..."
+                placeholder="Write your message..."
                 value={newBody}
                 onChange={(e) => setNewBody(e.target.value)}
                 className="w-full text-xs p-2.5 sm:p-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
               />
             </div>
 
-            <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4 space-y-2">
+            {newAudience !== 'staff' && <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4 space-y-2">
               <label className="flex items-start gap-2.5 text-xs text-slate-800 cursor-pointer">
                 <input type="checkbox" checked={needsConfirm} onChange={(e) => setNeedsConfirm(e.target.checked)} className="mt-0.5 rounded text-indigo-600" />
                 <span>
@@ -531,7 +563,7 @@ export const CommunicationCenter: React.FC = () => {
                   <span className="text-slate-500">(0 to 10)</span>
                 </div>
               )}
-            </div>
+            </div>}
 
             <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2">
               <button
@@ -543,9 +575,10 @@ export const CommunicationCenter: React.FC = () => {
               </button>
               <button
                 type="submit"
-                className="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-xs text-center"
+                disabled={busy}
+                className="disabled:opacity-50 px-5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-xs text-center"
               >
-                Dispatch to Parents
+                Send message
               </button>
             </div>
           </form>

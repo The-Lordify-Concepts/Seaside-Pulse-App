@@ -3,8 +3,9 @@
 // One source of truth for the Communications page, the header bell,
 // the Parent Portal, the Student Dashboard and the API server.
 // ============================================================
-import type { Family, Message, Student } from '../src/types/pulse';
-import { viewerClassNames, viewerFamilyId, viewerStaffIds, type Viewer } from './privacy';
+import type { Family, Message, SchoolClass, Student } from '../src/types/pulse';
+import { isClassStaff, seesWholeSchool, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, type Viewer } from './privacy';
+import { sectionOfClass } from './school';
 
 export type PriorityLevel = 'critical' | 'important' | 'general' | 'personal';
 
@@ -49,13 +50,19 @@ export const KIND_LABEL: Record<MessageKind, string> = {
 export interface VisibilityContext {
   families: Family[];
   students: Student[];
+  /** Needed only for classes whose name does not show their section */
+  classes?: SchoolClass[];
 }
 
-const addressedToFamily = (m: Message, familyId: string | undefined, childClasses: string[], childYears: string[], userId: string, parentId?: string) => {
+const sectionsOf = (classNames: string[], ctx: VisibilityContext) =>
+  classNames.map((name) => sectionOfClass(ctx.classes?.find((c) => c.name === name) || { name }));
+
+const addressedToFamily = (m: Message, familyId: string | undefined, childClasses: string[], childYears: string[], childSections: (string | undefined)[], userId: string, parentId?: string) => {
   if (!familyId) return false;
   if (m.senderRole === 'parent') return false;
   return (
     m.targetAudience === 'all' ||
+    (m.targetAudience === 'section' && !!m.targetFilter && childSections.includes(m.targetFilter)) ||
     m.recipientFamilyId === familyId ||
     (!!m.recipientParentId && (m.recipientParentId === parentId || m.recipientParentId === userId)) ||
     (m.targetAudience === 'class' && childClasses.includes(m.targetFilter || '')) ||
@@ -65,7 +72,12 @@ const addressedToFamily = (m: Message, familyId: string | undefined, childClasse
 
 export const isMessageVisibleTo = (m: Message, user: Viewer | null | undefined, ctx: VisibilityContext): boolean => {
   if (!user) return false;
-  if (user.role === 'admin') return true;
+  if (seesWholeSchool(user)) return true;
+  if (m.automatedType === 'quiet_teachers') return user.role === 'section_admin' && m.targetFilter === viewerSection(user); // about teachers, never to them
+
+  // polls are for parents only; certificates concern parents and students
+  if (m.automatedType === 'poll' && user.role !== 'parent') return false;
+  if (m.automatedType === 'certificates' && user.role !== 'parent' && user.role !== 'student') return false;
 
   if (user.role === 'parent') {
     const fid = viewerFamilyId(user);
@@ -73,11 +85,17 @@ export const isMessageVisibleTo = (m: Message, user: Viewer | null | undefined, 
     const classes = (family?.children || []).map((c) => c.className);
     const years = (family?.children || []).map((c) => c.yearGroup);
     if (m.senderId === user.id) return true; // my own replies
-    return addressedToFamily(m, fid, classes, years, user.id, user.linkedEntities?.parentId);
+    const sections = m.targetAudience === 'section' ? sectionsOf(classes, ctx) : [];
+    return addressedToFamily(m, fid, classes, years, sections, user.id, user.linkedEntities?.parentId);
   }
 
-  if (user.role === 'teacher') {
+  if (isClassStaff(user)) {
     const ids = viewerStaffIds(user);
+    if (m.targetAudience === 'staff' && m.senderRole !== 'parent') { // from the school's leadership to teachers
+      if (ids.includes(m.senderId)) return true;
+      if (m.recipientStaffId) return ids.includes(m.recipientStaffId);
+      return !m.targetFilter || sectionsOf(viewerClassNames(user), ctx).includes(m.targetFilter);
+    }
     if (m.isAutomated) return false; // system notices stay out of the teacher inbox
     if (ids.includes(m.senderId)) return true; // messages I sent
     if (m.targetAudience === 'all' && m.senderRole !== 'parent') return true; // school-wide announcements
@@ -88,6 +106,10 @@ export const isMessageVisibleTo = (m: Message, user: Viewer | null | undefined, 
       const fam = ctx.families.find((f) => f.id === m.senderFamilyId);
       return !!fam && (fam.children || []).some((c) => mine.includes(c.className)) && !m.recipientStaffId;
     }
+    if (user.role === 'section_admin') { // oversees what goes out to their section
+      if (m.targetAudience === 'section') return m.targetFilter === viewerSection(user);
+      if (m.targetAudience === 'class') return viewerClassNames(user).includes(m.targetFilter || '');
+    }
     return false;
   }
 
@@ -96,6 +118,7 @@ export const isMessageVisibleTo = (m: Message, user: Viewer | null | undefined, 
     if (m.requiresAcknowledgement) return false; // parent actions are not for children
     const sid = user.linkedEntities?.studentId;
     if (m.targetAudience === 'all') return true;
+    if (m.targetAudience === 'section') return sectionsOf([user.linkedEntities?.className || ''], ctx).includes(m.targetFilter);
     if (m.recipientStudentId && m.recipientStudentId === sid) return true;
     if (m.targetAudience === 'class') {
       return m.targetFilter === user.linkedEntities?.className || (!!m.targetClassId && m.targetClassId === user.linkedEntities?.classId);
@@ -142,12 +165,12 @@ export const notificationCounts = (messages: Message[], user: Viewer | null | un
  * only their own family's confirmation (never another family's).
  */
 export const redactMessage = (m: Message, user: Viewer | null | undefined): Message => {
-  if (!user || user.role === 'admin') return m;
+  if (!user || seesWholeSchool(user)) return m;
   const fid = viewerFamilyId(user);
   const copy: Message = { ...m };
   copy.readBy = m.readBy?.[user.id] ? { [user.id]: m.readBy[user.id] } : undefined;
   if (user.role === 'parent') copy.acknowledgements = (m.acknowledgements || []).filter((a) => a.familyId === fid);
-  else if (user.role === 'teacher') {
+  else if (isClassStaff(user)) {
     // teachers see who confirmed only on messages they sent themselves
     if (!viewerStaffIds(user).includes(m.senderId)) copy.acknowledgements = undefined;
   } else copy.acknowledgements = undefined;

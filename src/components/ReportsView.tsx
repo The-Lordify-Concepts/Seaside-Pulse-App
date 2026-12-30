@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { isLeader } from '../utils/permissions';
 import { Download, FileSpreadsheet, Printer, Trophy, TrendingUp, ListChecks } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
@@ -10,7 +11,7 @@ export const ReportsView: React.FC = () => {
   const { currentUser } = useAuth();
   const { families, activities, students, categoryRules, activeTerm, terms } = usePulse();
   const role = currentUser?.role;
-  const isAdmin = role === 'admin';
+  const isAdmin = isLeader(currentUser);
   const myClasses = useMemo(
     () => (isAdmin ? [...new Set(students.map((s) => s.className))].sort() : currentUser?.linkedEntities.assignedClasses || []),
     [isAdmin, students, currentUser]
@@ -39,7 +40,7 @@ export const ReportsView: React.FC = () => {
       <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600">Reports</div>
-          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{isAdmin ? 'Term summary' : 'My class report'}</h1>
+          <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{role === 'section_admin' ? `${currentUser?.linkedEntities.section || 'Section'} report` : isAdmin ? 'Term summary' : 'My class report'}</h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
             {termName} · generated {new Date(summary.generatedAt).toLocaleDateString()}
             {!isAdmin && ' · includes only the families and classes you teach'}
@@ -152,7 +153,7 @@ export const ReportsView: React.FC = () => {
         </section>
       )}
 
-      {isAdmin && archived.length > 0 && (
+      {isAdmin && role !== 'section_admin' && archived.length > 0 && (
         <section className="bg-white rounded-xl border border-slate-200 p-4 sm:p-5 break-inside-avoid">
           <h2 className="text-sm font-bold text-slate-900">Past terms</h2>
           <ul className="mt-2 divide-y divide-slate-100 text-xs">

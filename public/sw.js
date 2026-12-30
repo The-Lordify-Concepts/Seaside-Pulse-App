@@ -15,6 +15,38 @@ self.addEventListener('activate', (e) => {
   );
 });
 
+// Phone notifications. The text comes ready from the school's server, encrypted for this phone only.
+self.addEventListener('push', (e) => {
+  let d = {};
+  try { d = e.data ? e.data.json() : {}; } catch { /* show the general text */ }
+  e.waitUntil(Promise.all([
+    self.registration.showNotification(d.title || 'The Seaside Schools', {
+      body: d.body || 'There is something new for you in PULSE.',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/badge-96.png',
+      tag: d.id,
+      data: { open: d.open || 'home' }
+    }),
+    tellPages({ type: 'pulse-new' })
+  ]));
+});
+
+const pages = () => self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+const tellPages = async (message) => { for (const c of await pages()) c.postMessage(message); };
+
+self.addEventListener('notificationclick', (e) => {
+  e.notification.close();
+  const open = (e.notification.data && e.notification.data.open) || 'home';
+  e.waitUntil((async () => {
+    const [page] = await pages();
+    if (page) {
+      page.postMessage({ type: 'pulse-open', open });
+      try { await page.focus(); return; } catch { /* open a new one instead */ }
+    }
+    await self.clients.openWindow(`/?open=${encodeURIComponent(open)}`);
+  })());
+});
+
 self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);

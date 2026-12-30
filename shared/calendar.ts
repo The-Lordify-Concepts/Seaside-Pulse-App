@@ -1,0 +1,124 @@
+// The school calendar: which activities concern whom, which days have no school, and reading the
+// school's own list of dates. Days are plain YYYY-MM-DD text in Lagos time.
+import type { SchoolEvent } from '../src/types/pulse';
+import { isWeekend, schoolDay } from './oversight';
+import { SECTIONS, sectionFromText, sectionOfClass } from './school';
+import { isClassStaff, seesWholeSchool, viewerClassNames, viewerFamilyId, type Viewer } from './privacy';
+
+const DAY_MS = 86400000;
+const at = (day: string) => Date.parse(`${day}T12:00:00Z`);
+
+export const isDay = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(at(v)) && new Date(at(v)).toISOString().slice(0, 10) === v;
+export const addDays = (day: string, n: number): string => new Date(at(day) + n * DAY_MS).toISOString().slice(0, 10);
+export const daysBetween = (from: string, to: string): number => Math.round((at(to) - at(from)) / DAY_MS);
+/** 0 = Sunday … 6 = Saturday */
+export const weekday = (day: string): number => new Date(at(day)).getUTCDay();
+
+/** Lagos clock time as HH:MM. Nigeria keeps UTC+1 all year. */
+export const schoolTime = (now: number | Date = Date.now()): string => new Date(+now + 3600000).toISOString().slice(11, 16);
+
+/** Monday to Sunday of the week that matters now: on a Sunday that is the week about to begin. */
+export const schoolWeek = (day: string): { from: string; to: string } => {
+  const d = weekday(day);
+  const from = addDays(day, d === 0 ? 1 : 1 - d);
+  return { from, to: addDays(from, 6) };
+};
+
+const lastDay = (e: SchoolEvent) => e.endsOn || e.startsOn;
+export const eventsBetween = (events: SchoolEvent[], from: string, to: string): SchoolEvent[] =>
+  events.filter((e) => e.startsOn <= to && lastDay(e) >= from).sort((a, b) => a.startsOn.localeCompare(b.startsOn) || a.title.localeCompare(b.title));
+
+const fmt = (day: string, o: Intl.DateTimeFormatOptions) => new Date(at(day)).toLocaleDateString('en-GB', { ...o, timeZone: 'UTC' });
+export const weekdayName = (day: string) => fmt(day, { weekday: 'long' });
+export const shortDate = (day: string) => fmt(day, { weekday: 'short', day: 'numeric', month: 'short' });
+export const eventDates = (e: SchoolEvent) =>
+  `${shortDate(e.startsOn)}${e.endsOn && e.endsOn !== e.startsOn ? ` to ${shortDate(e.endsOn)}` : ''}${e.time ? `, ${e.time}` : ''}`;
+/** "today", "tomorrow" or "on Fri 9 Jan" */
+export const eventWhen = (e: SchoolEvent, today: string) => {
+  const n = daysBetween(today, e.startsOn);
+  return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `on ${shortDate(e.startsOn)}`;
+};
+
+/** Weekends, and days the calendar marks as having no school (for the whole school or this section). */
+export const noSchoolOn = (events: SchoolEvent[], day: string, section?: string): boolean =>
+  isWeekend(day) || events.some((e) => e.noSchool && e.startsOn <= day && lastDay(e) >= day && (!e.section || e.section === section));
+
+/** The sections a person belongs to, or null for people who follow the whole school. */
+export const viewerSections = (user: Viewer, data: { classes: { name: string; section?: string; yearGroup?: string }[]; families: { id: string; children: { className: string }[] }[] }): string[] | null => {
+  if (seesWholeSchool(user)) return null;
+  if (user.role === 'section_admin') return [user.linkedEntities?.section || ''];
+  const names = isClassStaff(user) ? viewerClassNames(user)
+    : user.role === 'student' ? [user.linkedEntities?.className || '']
+    : (data.families.find((f) => f.id === viewerFamilyId(user))?.children || []).map((c) => c.className);
+  return [...new Set(names.filter(Boolean).map((name) => sectionOfClass(data.classes.find((c) => c.name === name) || { name }) || '').filter(Boolean))];
+};
+export const eventsForSections = (events: SchoolEvent[], sections: string[] | null): SchoolEvent[] =>
+  sections === null ? events : events.filter((e) => !e.section || sections.includes(e.section));
+
+// ---------- reading the school's list ----------
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+const pad = (n: number) => String(n).padStart(2, '0');
+
+/** Reads 2027-01-12, 12/01/2027 (day first), 12 January 2027, Tue 12th Jan or January 12, 2027.
+ *  Without a year, the date nearest to today is meant. */
+export const readDate = (raw: unknown, today = schoolDay()): string | undefined => {
+  const t = String(raw ?? '').trim().toLowerCase().replace(/(\d)(st|nd|rd|th)\b/g, '$1').replace(/\b(mon|tue|wed|thu|fri|sat|sun)[a-z]*\b\.?,?/g, '').replace(/,/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!t) return undefined;
+  const make = (y: number | undefined, m: number, d: number): string | undefined => {
+    if (y !== undefined) { const day = `${y < 100 ? 2000 + y : y}-${pad(m)}-${pad(d)}`; return isDay(day) ? day : undefined; }
+    const year = Number(today.slice(0, 4));
+    return [year - 1, year, year + 1].map((n) => `${n}-${pad(m)}-${pad(d)}`).filter(isDay).sort((a, b) => Math.abs(daysBetween(today, a)) - Math.abs(daysBetween(today, b)))[0];
+  };
+  let m = t.match(/^(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})$/);
+  if (m) return make(+m[1], +m[2], +m[3]);
+  m = t.match(/^(\d{1,2})[-/.](\d{1,2})(?:[-/.](\d{2}|\d{4}))?$/);
+  if (m) return make(m[3] ? +m[3] : undefined, +m[2], +m[1]);
+  const month = (w: string) => MONTHS.indexOf(w.slice(0, 3)) + 1;
+  m = t.match(/^(\d{1,2})[ -]([a-z]{3,9})\.?(?:[ -](\d{2}|\d{4}))?$/);
+  if (m && month(m[2])) return make(m[3] ? +m[3] : undefined, month(m[2]), +m[1]);
+  m = t.match(/^([a-z]{3,9})\.? (\d{1,2})(?: (\d{4}))?$/);
+  if (m && month(m[1])) return make(m[3] ? +m[3] : undefined, month(m[1]), +m[2]);
+  return undefined;
+};
+
+export interface CalendarRow { title: string; startsOn: string; endsOn?: string; time?: string; section?: string; noSchool?: boolean; note?: string }
+const HEADERS: Record<string, string[]> = {
+  date: ['date', 'start', 'start date', 'starts', 'from', 'day'],
+  end: ['end', 'end date', 'ends', 'to', 'until'],
+  title: ['activity', 'event', 'title', 'name', 'activities'],
+  time: ['time', 'start time'],
+  section: ['section', 'school section', 'for', 'who'],
+  noSchool: ['no school', 'holiday', 'school closed', 'closed'],
+  note: ['note', 'notes', 'details', 'description', 'remark', 'remarks']
+};
+const whole = (t: string) => !t || /^(all|every|whole|general|both|school)/i.test(t);
+
+/** Turns the rows of a spreadsheet into calendar activities, and says what could not be read. */
+export const readCalendarRows = (rows: string[][], today = schoolDay()): { events: CalendarRow[]; problems: string[] } => {
+  const clean = rows.map((r) => r.map((c) => c.trim())).filter((r) => r.some(Boolean));
+  if (!clean.length) return { events: [], problems: ['There is nothing in this file.'] };
+  const head = clean[0].map((h) => h.toLowerCase().replace(/[^a-z ]/g, '').trim());
+  const col: Record<string, number> = {};
+  for (const [k, names] of Object.entries(HEADERS)) col[k] = head.findIndex((h) => names.includes(h));
+  if (col.date < 0 || col.title < 0) return { events: [], problems: ['The first row must name the columns, with at least Date and Activity.'] };
+  const events: CalendarRow[] = [];
+  const problems: string[] = [];
+  clean.slice(1).forEach((r, i) => {
+    const get = (k: string) => (col[k] >= 0 ? r[col[k]] || '' : '');
+    const line = `Row ${i + 2}`;
+    const title = get('title');
+    if (!title) { problems.push(`${line}: the activity has no name.`); return; }
+    // "12/01/2027 - 16/01/2027" or "12 January to 16 January" in one cell
+    const span = get('end') ? [get('date'), get('end')] : get('date').split(/\s+(?:to|-|–|—)\s+|\s*[–—]\s*/i);
+    const startsOn = readDate(span[0], today);
+    if (!startsOn) { problems.push(`${line} (${title}): the date “${get('date')}” could not be read.`); return; }
+    const endsOn = span[1] ? readDate(span[1], startsOn) : undefined;
+    if (span[1] && !endsOn) { problems.push(`${line} (${title}): the end date “${span[1]}” could not be read.`); return; }
+    if (endsOn && endsOn < startsOn) { problems.push(`${line} (${title}): it ends before it starts.`); return; }
+    const raw = get('section');
+    const section = whole(raw) ? undefined : SECTIONS.find((s) => s.toLowerCase() === raw.toLowerCase()) || sectionFromText(raw);
+    if (!whole(raw) && !section) { problems.push(`${line} (${title}): “${raw}” is not a section of the school.`); return; }
+    events.push({ title, startsOn, endsOn: endsOn === startsOn ? undefined : endsOn, time: get('time') || undefined, section, noSchool: /^(y|yes|true|1|x|closed|holiday|no school)$/i.test(get('noSchool')) || undefined, note: get('note') || undefined });
+  });
+  return { events, problems };
+};

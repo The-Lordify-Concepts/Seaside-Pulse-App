@@ -131,7 +131,13 @@ export const api = {
 
   me: () => request<{ user: Record<string, unknown> }>('/api/auth/me'),
 
-  logout: () => request<{ success: boolean }>('/api/auth/logout', { method: 'POST' }),
+  /** `endpoint`: this phone, which then stops receiving the person's notifications */
+  logout: (endpoint?: string) => request<{ success: boolean }>('/api/auth/logout', { method: 'POST', body: JSON.stringify({ endpoint }) }),
+
+  pushKey: () => request<{ publicKey: string | null }>('/api/notifications/push'),
+  pushOn: (subscription: PushSubscriptionJSON) => request<{ ok: boolean }>('/api/notifications/push', { method: 'POST', body: JSON.stringify({ subscription }) }),
+  pushOff: (endpoint: string) => request<{ ok: boolean }>('/api/notifications/push/off', { method: 'POST', body: JSON.stringify({ endpoint }) }),
+  pushTest: () => request<{ ok: boolean }>('/api/notifications/push/test', { method: 'POST' }),
 
   authMethods: () => request<{ phone: boolean; messaging: boolean }>('/api/auth/methods'),
   phoneRequest: (phone: string) =>

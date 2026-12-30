@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isAwarder } from '../utils/permissions';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import { Search, Filter, ShieldCheck, Clock, CheckCircle2, AlertCircle, PlusCircle } from 'lucide-react';
@@ -13,7 +14,7 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
   const [selectedTimeframe, setSelectedTimeframe] = useState<string>('all');
 
   const role = currentUser?.role || 'parent';
-  const isStaff = role === 'admin' || role === 'teacher';
+  const isStaff = isAwarder(currentUser);
   const assignedClasses = currentUser?.linkedEntities.assignedClasses || [];
 
   // Strict RBAC filtering of base activity records
@@ -84,6 +85,9 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
         title: 'Assigned Class Activity Records',
         desc: `Auditing verified points and habits for students in ${assignedClasses.join(', ')}.`
       };
+    }
+    if (role === 'section_admin') {
+      return { tag: currentUser?.linkedEntities.section || 'Your section', title: 'Points given in your section', desc: 'Every award to the students and families of your section.' };
     }
     return {
       tag: 'School-Wide Ledger',

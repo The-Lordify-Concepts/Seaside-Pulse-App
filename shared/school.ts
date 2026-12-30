@@ -17,6 +17,16 @@ export const SCHOOL_CLASSES: { section: Section; base: string; arms: string[] }[
 export const allClassNames = (): { name: string; section: Section; base: string; arm?: string }[] =>
   SCHOOL_CLASSES.flatMap((c) => (c.arms.length ? c.arms.map((arm) => ({ name: `${c.base} ${arm}`, section: c.section, base: c.base, arm })) : [{ name: c.base, section: c.section, base: c.base }]));
 
+/** The section a class belongs to. Classes made by hand may lack one, so the name decides then. */
+export const sectionOfClass = (c: { name: string; section?: string; yearGroup?: string }): string | undefined => {
+  if (c.section) return c.section;
+  const known = parseSchoolClass(c.name);
+  if (known && 'section' in known) return known.section;
+  const year = `${c.yearGroup || ''}`.match(/^year\s*(\d{1,2})$/i);
+  if (year) return +year[1] >= 7 ? 'Secondary School' : 'Grade School';
+  return sectionFromText(c.yearGroup) || sectionFromText(c.name);
+};
+
 /** Year groups in teaching order; any the school list does not know come last. */
 export const sortYearGroups = (groups: string[]): string[] => {
   const order = (g: string) => { const i = SCHOOL_CLASSES.findIndex((c) => c.base === g); return i < 0 ? SCHOOL_CLASSES.length : i; };

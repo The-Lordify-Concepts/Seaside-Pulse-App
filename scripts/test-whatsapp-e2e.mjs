@@ -50,10 +50,22 @@ try{
  t('original parent (no phone) gets nothing',calls.filter(c=>c.body.template?.name==='pulse_points_update').length===1);
  // message needing confirmation
  calls.length=0;
- await post('/api/pulse/action',{action:'sendMessage',args:{targetAudience:'family',recipientFamilyId:'fam-bennett',title:'PTA meeting Friday',body:'Please confirm',requiresAcknowledgement:true,channels:['app','whatsapp'],priority:'important'}},ta);
+ await post('/api/pulse/action',{action:'sendMessage',args:{targetAudience:'family',recipientFamilyId:'fam-bennett',title:'Open Day Friday',body:'Please confirm',requiresAcknowledgement:true,channels:['app','whatsapp'],priority:'important'}},ta);
  await sleep(2500);
  const cf=calls.find(c=>c.body.template?.name==='pulse_confirm_request');
- t('confirmation request sent',!!cf&&cf.body.template.components[0].parameters[1].text==='PTA meeting Friday');
+ t('confirmation request sent',!!cf&&cf.body.template.components[0].parameters[1].text==='Open Day Friday');
+ // a teacher's assignment, and a written message from the office
+ calls.length=0;
+ t('a teacher cannot send a free message',(await post('/api/pulse/action',{action:'sendMessage',args:{targetAudience:'class',targetFilter:'5A',title:'x',body:'y'}},tr)).b.ok!==true);
+ const hw=await post('/api/pulse/action',{action:'sendAssignment',args:{className:'5A',subject:'Maths',title:'Page 24',details:'Questions 1 to 10'}},tr);
+ await sleep(2500);
+ const hwc=calls.filter(c=>c.body.template?.name==='pulse_assignment');
+ t('assignment forwarded once to the parent on WhatsApp',hw.b.ok===true&&hwc.length===1&&hwc[0].body.template.components[0].parameters.map(p=>p.text).slice(0,4).join('|')==='Ngozi|5A|Maths: Page 24|Questions 1 to 10',JSON.stringify(hwc[0]?.body.template.components[0].parameters));
+ calls.length=0;
+ await post('/api/pulse/action',{action:'sendMessage',args:{targetAudience:'section',targetFilter:'Grade School',title:'Sports day',body:'Starts at 9 am.',channels:['app','whatsapp']}},ta);
+ await sleep(2500);
+ const dm=calls.filter(c=>c.body.template?.name==='pulse_school_message');
+ t('a section message carries its text to WhatsApp',dm.length===1&&dm[0].body.template.components[0].parameters[2].text==='Sports day. Starts at 9 am.',JSON.stringify(dm[0]?.body.template.components[0].parameters));
  // app-only message is not sent
  calls.length=0;
  await post('/api/pulse/action',{action:'sendMessage',args:{targetAudience:'family',recipientFamilyId:'fam-bennett',title:'App only note',body:'x',channels:['app']}},ta);

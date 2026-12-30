@@ -1,6 +1,6 @@
 import type { Request, Response, NextFunction } from 'express';
 import crypto from 'crypto';
-import { readDb, writeDb } from '../db.js';
+import { readDb, updateDb } from '../db.js';
 
 const SECRET = process.env.PULSE_SESSION_SECRET || 'seaside-pulse-dev-secret-change-me';
 const SESSION_HOURS = 72;
@@ -25,20 +25,22 @@ export function createSessionToken(userId: string): string {
   return Buffer.from(`${payload}.${sig}`).toString('base64url');
 }
 
+/** Signs a person in: a new session and the time of this sign-in, saved together. */
 export function issueSession(userId: string): string {
   const token = createSessionToken(userId);
-  const db = readDb();
-  const expiresAt = new Date(Date.now() + SESSION_HOURS * 3600 * 1000).toISOString();
-  db.sessions = db.sessions.filter((s) => new Date(s.expiresAt) > new Date());
-  db.sessions.push({ token, userId, expiresAt });
-  writeDb(db);
+  const now = Date.now();
+  const expiresAt = new Date(now + SESSION_HOURS * 3600 * 1000).toISOString();
+  const lastLoginAt = new Date(now).toISOString();
+  updateDb((db) => ({
+    ...db,
+    users: db.users.map((u) => (u.id === userId ? { ...u, lastLoginAt } : u)),
+    sessions: [...db.sessions.filter((s) => new Date(s.expiresAt).getTime() > now), { token, userId, expiresAt }]
+  }));
   return token;
 }
 
 export function revokeSession(token: string): void {
-  const db = readDb();
-  db.sessions = db.sessions.filter((s) => s.token !== token);
-  writeDb(db);
+  updateDb((db) => ({ ...db, sessions: db.sessions.filter((s) => s.token !== token) }));
 }
 
 export function requireAuth(req: AuthedRequest, res: Response, next: NextFunction): void {

@@ -85,7 +85,7 @@ export const FairFormula: React.FC = () => {
                 ['Ada hands in a strong project', 'Student', 15],
                 ['Her brother Tobi helps a classmate', 'Student', 8],
                 ['A parent confirms a school notice', 'Parent', 5],
-                ['A parent comes to the PTA meeting', 'Parent', 10]
+                ['A parent comes to the Open Day', 'Parent', 10]
               ].map(([what, who, pts]) => (
                 <tr key={what as string}>
                   <td className="py-2 pr-3 text-slate-700">{what}</td>

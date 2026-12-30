@@ -14,8 +14,11 @@ import {
   Message,
   CorrectionRequest,
   AuditLogEntry,
-  CategoryId
+  CategoryId,
+  Poll, SchoolEvent
 } from '../types/pulse';
+import { addDays } from '../../shared/calendar';
+import { schoolDay } from '../../shared/oversight';
 
 // ---------- Category Rules (80% student / 20% parent) ----------
 export const INITIAL_CATEGORY_RULES: CategoryRule[] = [
@@ -66,9 +69,9 @@ export const INITIAL_CATEGORY_RULES: CategoryRule[] = [
   },
   {
     id: 'pta_meetings',
-    name: 'PTA / Consultation Attendance',
+    name: 'Open Day Attendance',
     type: 'parent',
-    description: 'Attending parent-teacher meetings and PTA',
+    description: 'Attending the school’s Open Day',
     defaultWeight: 8,
     currentWeight: 8,
     maxPointsPerEntry: 10
@@ -423,6 +426,23 @@ export const INITIAL_USERS: UserAccount[] = [
     avatarInitials: 'IC'
   },
   {
+    id: 'user-section-grade',
+    name: 'Mrs. Bisi Olawale',
+    email: 'bisi.olawale@seasideschools.edu',
+    role: 'section_admin',
+    linkedEntities: { section: 'Grade School' },
+    avatarInitials: 'BO'
+  },
+  {
+    id: 'user-exec-head',
+    name: 'Dr. Chinedu Eze',
+    email: 'chinedu.eze@seasideschools.edu',
+    role: 'executive',
+    title: 'Head of Schools',
+    linkedEntities: {},
+    avatarInitials: 'CE'
+  },
+  {
     id: 'user-teacher-okafor',
     name: 'Ms. Amina Okafor',
     email: 'amina.okafor@seasideschools.edu',
@@ -482,8 +502,8 @@ export const INITIAL_ACTIVITIES: PointEntry[] = [
     categoryId: 'communication',
     categoryName: 'Message Confirmation & Engagement',
     categoryType: 'parent',
-    title: 'Confirmed Parent Consultation Booking',
-    description: 'Parent acknowledged mid-term consultation message.',
+    title: 'Confirmed Open Day Booking',
+    description: 'Parent acknowledged Open Day message.',
     rawPoints: 5,
     timestamp: '2026-10-15T19:22:00.000Z',
     timeframe: 'monthly',
@@ -537,8 +557,8 @@ export const INITIAL_MESSAGES: Message[] = [
     recipientFamilyId: 'fam-bennett',
     recipientName: 'The Bennett Family',
     targetAudience: 'family',
-    title: 'Autumn Mid-Term Parent Consultation Bookings Open',
-    body: 'Parent-teacher consultation bookings are now live on PULSE. Slots are available for Wednesday 21st and Thursday 22nd October. Attending records points towards your Parent Participation impact score.',
+    title: 'Autumn Open Day Bookings Open',
+    body: 'Open Day bookings are now live on PULSE. Slots are available for Wednesday 21st and Thursday 22nd October. Attending records points towards your Parent Participation impact score.',
     priority: 'high',
     channels: ['app', 'email'],
     sentAt: '2026-10-14T09:00:00.000Z',
@@ -616,5 +636,30 @@ export const INITIAL_AUDIT_LOGS: AuditLogEntry[] = [
     details: 'Awarded +12 pts to The Bennett Family (Leo Bennett) in Punctuality & Attendance: 10-Day Punctuality Streak',
     relatedFamilyId: 'fam-bennett',
     relatedStudentId: 'stu-leo'
+  }
+];
+
+/** A few activities around today, so the demo always has something coming up. */
+export const sampleCalendar = (): SchoolEvent[] => {
+  const today = schoolDay();
+  return [
+    { id: 'ev-open', title: 'Open Day', startsOn: addDays(today, 1), time: '10 am', note: 'Meet the teachers and see the children’s work. Attending earns points for your family.' },
+    { id: 'ev-fair', title: 'Grade School Science Fair', startsOn: addDays(today, 5), section: 'Grade School' },
+    { id: 'ev-mock', title: 'Mock examinations', startsOn: addDays(today, 8), endsOn: addDays(today, 12), section: 'Secondary School' },
+    { id: 'ev-break', title: 'Mid-term break', startsOn: addDays(today, 16), endsOn: addDays(today, 20), noSchool: true }
+  ];
+};
+
+/** One open poll, so that parents have something to answer in the demo. */
+export const samplePolls = (): Poll[] => [
+  {
+    id: 'poll-sample-1', title: 'How are we doing this term?', intro: 'Four short questions. Your answers help us plan next term.', status: 'open', points: 5,
+    createdAt: '2026-10-19T08:00:00.000Z', createdBy: 'Dr. Katherine Shaw', announcedAt: '2026-10-19T08:00:00.000Z',
+    questions: [
+      { id: 'q1', kind: 'rating', text: 'How well does the school keep you informed?' },
+      { id: 'q2', kind: 'choice', text: 'When is the best time for Open Day?', options: ['Weekday morning', 'Weekday afternoon', 'Saturday'] },
+      { id: 'q3', kind: 'many', text: 'Which clubs would your child enjoy?', options: ['Coding', 'Music', 'Sports', 'Drama'], optional: true },
+      { id: 'q4', kind: 'text', text: 'What should we do better?', optional: true }
+    ]
   }
 ];

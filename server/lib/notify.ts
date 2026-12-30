@@ -4,8 +4,14 @@
  * and a daily cap per person.
  */
 import crypto from 'crypto';
+import type { Message } from '../../src/types/pulse.js';
 import { isMessageVisibleTo } from '../../shared/messages.js';
+import { viewerStaffIds, withSectionClasses } from '../../shared/privacy.js';
+import { voiceReaders } from '../../shared/engine.js';
+import { awardPush, messagePush, voicePush } from '../../shared/wording.js';
 import { commitDb, readDb, refreshDb, type DbShape } from '../db.js';
+import { connected, processPushes, queuePush } from './push.js';
+import { dailyTick } from './daily.js';
 import { sendTemplate, providerMode, type TemplateKind } from './whatsapp.js';
 
 export interface OutboxItem {
@@ -16,6 +22,8 @@ export interface OutboxItem {
   params: string[];
   /** critical messages ignore quiet hours and the daily cap */
   urgent?: boolean;
+  /** the daily summary goes to every family, also on a day with many alerts */
+  uncapped?: boolean;
   status: 'queued' | 'sent' | 'failed' | 'skipped';
   attempts: number;
   nextAttemptAt: string;
@@ -57,7 +65,14 @@ const reachable = (db: Db): Recipient[] =>
 
 function push(db: Db, item: Omit<OutboxItem, 'id' | 'status' | 'attempts' | 'nextAttemptAt' | 'createdAt'>) {
   const now = new Date().toISOString();
-  db.outbox = [...(db.outbox || []), { ...item, id: newId(), status: 'queued' as const, attempts: 0, nextAttemptAt: now, createdAt: now }].slice(-MAX_KEEP);
+  db.outbox = [...(db.outbox || []), { ...item, id: newId(), status: 'queued' as const, attempts: 0, nextAttemptAt: now, createdAt: now }];
+}
+
+/** Keeps the recent history short. Alerts still waiting to be sent are never dropped. */
+function trimOutbox(db: Db) {
+  const all = db.outbox || [];
+  let extra = all.length - MAX_KEEP;
+  if (extra > 0) db.outbox = all.filter((i) => i.status === 'queued' || extra-- <= 0);
 }
 
 /**
@@ -65,9 +80,9 @@ function push(db: Db, item: Omit<OutboxItem, 'id' | 'status' | 'attempts' | 'nex
  * `before` holds the ids that existed before the action ran.
  */
 export function queueAlerts(db: Db, before: { activities: Set<string>; messages: Set<string> }): number {
-  const people = reachable(db);
-  if (people.length === 0) return 0;
-  const ctx = { families: db.families, students: db.students };
+  // Parents who chose "at the end of the school day" get their awards in the daily summary instead
+  const people = reachable(db).filter((u) => u.awardAlerts !== 'day_end');
+  const onPhone = connected(db);
   let queued = 0;
 
   // 1. New point awards -> one alert per family per action
@@ -83,16 +98,65 @@ export function queueAlerts(db: Db, before: { activities: Set<string>; messages:
       push(db, { kind: 'points', userId: u.id, to: u.phone!, params: [firstName(u.name), who, String(total), reason, appLink()] });
       queued++;
     }
+    queuePush(db, onPhone.filter((u) => u.role === 'parent' && u.awardAlerts !== 'day_end' && u.linkedEntities?.familyId === familyId).map((u) => ({ userId: u.id, open: 'home', ...awardPush('parent', who, total, reason) })));
+    queuePush(db, onPhone.flatMap((u) => {
+      const own = u.role === 'student' ? list.filter((a) => a.studentId && a.studentId === u.linkedEntities?.studentId) : [];
+      return own.length ? [{ userId: u.id, open: 'home', ...awardPush('student', '', own.reduce((n, a) => n + a.rawPoints, 0), own.length === 1 ? own[0].title : `${own.length} awards`) }] : [];
+    }));
   }
 
-  // 2. New messages from staff or the school -> alert those who can see them
-  const newMessages = db.messages.filter((m) => !before.messages.has(m.id) && m.senderRole !== 'parent' && !m.replyToId);
-  for (const m of newMessages) {
+  // 2. New messages -> alert those they are meant for
+  return queued + queueMessages(db, db.messages.filter((m) => !before.messages.has(m.id)));
+}
+
+/** Tells the leaders who may read it that a parent has written. */
+export function queueVoice(db: Db, id: string | undefined): void {
+  const note = db.voices.find((v) => v.id === id);
+  if (!note) return;
+  const readers = new Set(voiceReaders(db, note).map((u) => u.id));
+  queuePush(db, connected(db).filter((u) => readers.has(u.id)).map((u) => ({ userId: u.id, open: 'voice', ...voicePush(note.kind, note.section) })));
+}
+
+/** Leaders can read everything; their phone only tells them what is written to them. */
+function meantFor(u: Recipient, m: Message, ctx: Parameters<typeof isMessageVisibleTo>[2]): boolean {
+  const ids = viewerStaffIds(u as never);
+  if (m.senderId === u.id || ids.includes(m.senderId) || !isMessageVisibleTo(m, withSectionClasses(ctx.classes || [], u as never) as never, ctx)) return false;
+  if (u.role === 'parent' || u.role === 'student' || u.role === 'teacher') return true;
+  if (m.automatedType === 'poll' || m.automatedType === 'certificates') return false;
+  if (m.recipientStaffId) return ids.includes(m.recipientStaffId) || m.recipientStaffId === u.id;
+  if (m.senderRole === 'parent') return u.role !== 'executive';
+  return m.targetAudience === 'all' || (m.targetAudience === 'staff' && !m.isAutomated);
+}
+
+/** Queues the alerts for new messages: phone notifications for everyone, WhatsApp for parents who agreed. */
+export function queueMessages(db: Db, messages: Message[], opts: { phone?: boolean } = {}): number {
+  const ctx = { families: db.families, students: db.students, classes: db.classes };
+  const people = reachable(db);
+  let queued = 0;
+  if (opts.phone !== false && messages.length) {
+    const onPhone = connected(db);
+    for (const m of messages) {
+      if (m.automatedType === 'points_awarded') continue;
+      queuePush(db, onPhone.filter((u) => meantFor(u, m, ctx)).map((u) => ({ userId: u.id, open: m.automatedType === 'poll' ? 'voice' : m.automatedType === 'certificates' ? 'certificates' : 'communications', urgent: m.priority === 'critical' || m.priority === 'urgent' || undefined, ...messagePush(u.role, m) })));
+    }
+  }
+  const newMessages = messages.filter((m) => m.senderRole !== 'parent' && !m.replyToId);
+  for (const m of people.length ? newMessages : []) {
     const wantsPhone = !m.channels || m.channels.length === 0 || m.channels.includes('whatsapp') || m.channels.includes('sms') || m.isAutomated === true;
-    if (!wantsPhone) continue;
+    if (!wantsPhone || m.automatedType === 'points_awarded') continue; // the award itself was announced above
     const urgent = m.priority === 'critical' || m.priority === 'urgent';
     for (const u of people) {
       if (!isMessageVisibleTo(m, u as never, ctx)) continue;
+      if (m.assignment) {
+        push(db, { kind: 'assignment', userId: u.id, to: u.phone!, params: [firstName(u.name), m.assignment.className, m.title, m.body, appLink()] });
+        queued++;
+        continue;
+      }
+      if (!m.requiresAcknowledgement && !m.isAutomated) { // written by the office: the parent reads it in WhatsApp itself
+        push(db, { kind: 'message', userId: u.id, to: u.phone!, urgent, params: [firstName(u.name), m.sender, `${m.title}. ${m.body}`, appLink()] });
+        queued++;
+        continue;
+      }
       const confirm = !!m.requiresAcknowledgement;
       push(db, {
         kind: confirm ? 'confirm' : 'notice',
@@ -104,7 +168,17 @@ export function queueAlerts(db: Db, before: { activities: Set<string>; messages:
       queued++;
     }
   }
+  trimOutbox(db);
   return queued;
+}
+
+/** The daily summary by WhatsApp, for parents who agreed to alerts. */
+export function queueSummary(db: Db, of: (u: Recipient) => { day: string; text: string } | undefined): void {
+  for (const u of reachable(db)) {
+    const s = of(u);
+    if (s) push(db, { kind: 'summary', userId: u.id, to: u.phone!, uncapped: true, params: [firstName(u.name), s.day, s.text, appLink()] });
+  }
+  trimOutbox(db);
 }
 
 let timer: NodeJS.Timeout | null = null;
@@ -127,11 +201,11 @@ export async function processOutbox(limit = 20): Promise<number> {
     for (const item of due) {
       const db = readDb();
       const user = db.users.find((u) => u.id === item.userId);
-      const today = (db.outbox || []).filter((i) => i.userId === item.userId && i.status === 'sent' && i.kind !== 'otp' && new Date(i.sentAt || 0).getTime() >= startOfTodayMs()).length;
+      const today = (db.outbox || []).filter((i) => i.userId === item.userId && i.status === 'sent' && i.kind !== 'otp' && !i.uncapped && new Date(i.sentAt || 0).getTime() >= startOfTodayMs()).length;
       let skip = '';
       if (!user || user.isActive === false || !user.phone || user.whatsappOptIn !== true) skip = 'Alerts are off for this person';
       else if (user.phone !== item.to) skip = 'Phone number changed after this was queued';
-      else if (!item.urgent && today >= DAILY_CAP) skip = `Daily limit of ${DAILY_CAP} alerts reached`;
+      else if (!item.urgent && !item.uncapped && today >= DAILY_CAP) skip = `Daily limit of ${DAILY_CAP} alerts reached`;
       if (skip) {
         await commitDb((d) => { const o = d.outbox?.find((x) => x.id === item.id); if (o) { o.status = 'skipped'; o.error = skip; } });
         continue;
@@ -166,7 +240,14 @@ export async function processOutbox(limit = 20): Promise<number> {
 
 export function startOutboxWorker() {
   if (timer) return;
-  timer = setInterval(() => { void processOutbox(); }, Number(process.env.OUTBOX_INTERVAL_MS || 20_000));
+  const round = async () => {
+    await refreshDb().catch(() => undefined);
+    await dailyTick();
+    void processPushes(); // apart from WhatsApp, which can take minutes
+    await processOutbox();
+  };
+  void round(); // catches up at once after the host was asleep
+  timer = setInterval(() => { void round(); }, Number(process.env.OUTBOX_INTERVAL_MS || 20_000));
   timer.unref?.();
 }
 export function stopOutboxWorker() { if (timer) clearInterval(timer); timer = null; }

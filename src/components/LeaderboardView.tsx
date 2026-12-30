@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { isLeader } from '../utils/permissions';
 import { designedMix } from '../../shared/scoring';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
@@ -32,7 +33,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
   const [teacherFilterCohort, setTeacherFilterCohort] = useState<boolean>(true);
 
   const role = currentUser?.role || 'parent';
-  const isStaff = role === 'admin' || role === 'teacher';
+  const isStaff = role === 'teacher' || isLeader(currentUser);
   const assignedClasses = currentUser?.linkedEntities.assignedClasses || [];
 
   const { rankedFamilies, topThree, currentUserRank, categoryWinner, publicEnabled, scoresHidden } = getLeaderboardData(timeframe, category);
@@ -71,7 +72,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
       id: 'parent_participation', 
       label: 'Parent Participation', 
       icon: <Users className="w-4 h-4 text-violet-400 shrink-0" />,
-      desc: 'PTA conferences, event attendance, communications, and volunteering'
+      desc: 'Open Day and event attendance, communications, and volunteering'
     },
     { 
       id: 'most_improved', 
@@ -315,12 +316,12 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                {role === 'teacher' ? 'Assigned Class Cohort Roster' : 'Authorized Administrative Roster'}
+                {role === 'teacher' ? 'Assigned Class Cohort Roster' : role === 'section_admin' ? 'Your section' : 'Authorized Administrative Roster'}
               </h3>
               <p className="text-xs text-slate-500">
                 {role === 'teacher'
                   ? 'Showing impact standings for families of students in your assigned classes.'
-                  : 'Confidential school-wide administrative access.'}
+                  : role === 'section_admin' ? 'Families with a child in your section.' : 'Confidential school-wide administrative access.'}
               </p>
             </div>
 
@@ -438,7 +439,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
                 <div className="text-indigo-700 break-words">
                   Normalized Student Score = (Score Child A + Score Child B + ...) ÷ Number of Children
                 </div>
-                <div>2. Parent Participation ({mix.parent}% Weight): Family-level activities (PTA, events, volunteering, communication).</div>
+                <div>2. Parent Participation ({mix.parent}% Weight): Family-level activities (Open Day, events, volunteering, communication).</div>
                 <div className="font-bold text-slate-900 break-words">
                   Total Impact Score = ({(mix.student / 100).toFixed(2)} × Normalized Student Score) + ({(mix.parent / 100).toFixed(2)} × Parent Participation Score)
                 </div>

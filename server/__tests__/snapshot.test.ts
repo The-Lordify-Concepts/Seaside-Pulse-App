@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { changeBetween, changeSql, copy, keep, type Change } from '../snapshot';
+import { applyChange, changeBetween, changeSql, copy, keep } from '../snapshot';
 import { buildClientState, isEverydayAction, migrateDb, runAction, type ActionName, type Actor, type DbState } from '../../shared/engine';
 import { scoreFamilies } from '../../shared/scoring';
 import { everydayCopy, type DbShape } from '../db';
@@ -7,14 +7,6 @@ import { makeDb } from '../../shared/__tests__/fixture';
 
 type Rec = { id: string; n: number; tags?: string[] };
 const list = (n: number): Rec[] => Array.from({ length: n }, (_, i) => ({ id: `r${i}`, n: i }));
-
-/** What the SQL does, in plain code. */
-const apply = (old: Record<string, unknown>, c: Change) => {
-  const out: Record<string, unknown> = { ...old, ...c.set };
-  c.remove.forEach((k) => delete out[k]);
-  for (const [k, l] of Object.entries(c.lists)) out[k] = [...l.before, ...(old[k] as unknown[]).slice(0, l.stay).map((v, i) => l.edits[i] ?? v), ...l.after];
-  return out;
-};
 
 describe('shared copy', () => {
   it('is locked at every level and equals its plain JSON', () => {
@@ -53,7 +45,7 @@ describe('sending only what changed', () => {
     draft.rows = change(draft.rows as Rec[]) || draft.rows;
     const two = keep(one, draft);
     const c = changeBetween(one, two);
-    expect(apply(one, c)).toEqual(two);
+    expect(applyChange(one, JSON.parse(JSON.stringify(c)))).toEqual(two);
     return c;
   };
   it('describes additions, edits and trimming briefly', () => {

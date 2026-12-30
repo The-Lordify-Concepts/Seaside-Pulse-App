@@ -116,7 +116,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
       case 'executive':
         return [
           { id: 'leaderboard', label: 'Leaderboard' },
-          { id: 'admin', label: role === 'executive' ? 'Oversight' : role === 'section_admin' ? 'My section' : 'Admin' },
+          { id: 'admin', label: role === 'executive' ? 'Oversight' : role === 'section_admin' ? 'My Section' : 'Admin' },
           { id: 'parent-portal', label: 'Families' },
           { 
             id: 'communications', 
@@ -226,6 +226,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
               <span className="flex flex-col leading-none">
                 <span className="font-display font-bold text-[#0040A0] tracking-wide text-lg">PULSE</span>
                 <span className="hidden sm:block text-[10px] font-medium text-slate-500 mt-0.5">Parents &amp; School Together</span>
+                {isLeader(currentUser) && <span className="sm:hidden text-[10px] font-semibold text-slate-600 mt-1 max-w-[68px] whitespace-normal leading-[11px]">{roleTitle(currentUser)}</span>}
               </span>
             </button>
           </div>
@@ -323,7 +324,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                   rounded="xl"
                 />
                 <div className="hidden sm:block text-xs leading-tight">
-                  <div className="font-semibold text-slate-900 truncate max-w-[120px]">
+                  <div className="font-semibold text-slate-900 truncate max-w-[160px]">
                     {currentUser?.name}
                   </div>
                   <div className="text-[10px] text-slate-500">
@@ -346,9 +347,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                     <div className="text-slate-500 text-[11px] truncate">
                       {isPlaceholderEmail(currentUser?.email) ? currentUser?.phone : currentUser?.email}
                     </div>
-                    <div className="text-indigo-700 font-medium text-[11px] pt-0.5">
-                      {currentUser?.title}
-                    </div>
+                    {!isLeader(currentUser) && currentUser?.title && <div className="text-indigo-700 font-medium text-[11px] pt-0.5">{currentUser.title}</div>}
                   </div>
 
                   {/* Linked Entities Info */}

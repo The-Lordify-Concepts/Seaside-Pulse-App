@@ -1,7 +1,7 @@
 // What a phone notification says. The same news is worded differently for a parent, a pupil, a
 // teacher and the school's leaders. Nothing private goes in: it can be read on a locked phone.
 import type { Message, SchoolEvent, UserRole } from '../src/types/pulse';
-import { eventWhen } from './calendar';
+import { eventWhen, shortDate } from './calendar';
 
 export interface PushText { title: string; body: string }
 const pts = (n: number) => `${n} ${Math.abs(n) === 1 ? 'point' : 'points'}`;
@@ -13,15 +13,28 @@ export const eventsTitle = (events: SchoolEvent[], today: string): string =>
   events.length === 1 ? `${events[0].title} ${eventWhen(events[0], today)}` : `Coming up: ${list(events.map((e) => e.title))}`;
 
 const eventLines = (events: SchoolEvent[], today: string) =>
-  events.slice(0, 4).map((e) => `${e.title} ${eventWhen(e, today)}${e.time ? ` at ${e.time}` : ''}${e.noSchool ? ' (no school)' : ''}`).join('; ');
+  events.slice(0, 4).map((e) => `${e.title} ${eventWhen(e, today)}${e.time ? ` at ${e.time}` : ''}${e.endsOn && e.endsOn !== e.startsOn && e.startsOn >= today ? ` until ${shortDate(e.endsOn)}` : ''}${e.noSchool ? ' (no school)' : ''}`).join('; ');
+
+type Kind = 'closed' | 'test' | 'back' | 'together' | 'other';
+const kindOf = (e: SchoolEvent): Kind =>
+  e.noSchool ? 'closed'
+    : /\b(tests?|exam\w*|assessments?|waec|neco|igcse|jamb|bece)\b/i.test(e.title) ? 'test'
+    : /\bresum|\borientation\b|\bback to school\b/i.test(e.title) ? 'back'
+    : /\b(open day|visiting|concert|cultural|festival|sports?|graduation|prize|speech|fair|party|carol\w*|founder\S*|investiture|exhibition|play|show|competition|debate|pta|parents?)\b/i.test(e.title) ? 'together'
+    : 'other';
+/** Different kinds of activities in one notification get the neutral words. */
+const kindOfAll = (events: SchoolEvent[]): Kind => { const all = new Set(events.map(kindOf)); return all.size === 1 ? [...all][0] : 'other'; };
+
+const FAMILY: Record<Kind, string> = { closed: 'Please make a note of it.', test: 'Please help your child prepare and rest well.', back: 'Please have everything ready.', together: 'We look forward to it with you.', other: 'Please make a note of it.' };
+const PUPIL: Record<Kind, string> = { closed: 'Rest well and read something you enjoy.', test: 'Revise a little each day and sleep well. You can do it!', back: 'Pack your things and come ready to learn.', together: 'Come ready to take part and enjoy it!', other: 'Be prepared and do your best!' };
 
 export const eventPush = (role: UserRole, events: SchoolEvent[], today: string): PushText => {
   const what = eventLines(events, today);
-  const closed = events.every((e) => e.noSchool);
-  if (role === 'student') return { title: closed ? 'Time for a break!' : 'Get ready!', body: `${what}. ${closed ? 'Rest well and read something you enjoy.' : 'Be prepared and do your best!'}` };
-  if (role === 'teacher') return { title: 'Reminder for staff', body: `${what}. ${closed ? 'Please plan your lessons around it.' : 'Please have your class ready.'}` };
+  const kind = kindOfAll(events);
+  if (role === 'student') return { title: kind === 'closed' ? 'Time for a break!' : 'Get ready!', body: `${what}. ${PUPIL[kind]}` };
+  if (role === 'teacher') return { title: 'Reminder for staff', body: `${what}. ${kind === 'closed' ? 'Please plan your lessons around it.' : 'Please have your class ready.'}` };
   if (isLeaderRole(role)) return { title: 'On the school calendar', body: `${what}.` };
-  return { title: 'A reminder for your family', body: `${what}. ${closed ? 'Please make a note of it.' : 'We look forward to it with you.'}` };
+  return { title: 'A reminder for your family', body: `${what}. ${FAMILY[kind]}` };
 };
 
 export const weekPush = (role: UserRole, events: SchoolEvent[], today: string): PushText => {

@@ -22,12 +22,12 @@ const PRAISE = [
   (n: string) => `Well done, ${n}! Keep up the good work.`,
   (n: string) => `${n} did very well. Please say a big “well done” at home.`,
   (n: string) => `Bravo, ${n}! Your good habits are showing.`,
-  (n: string) => `A day to be proud of, ${n}. Aim just as high tomorrow.`
+  (n: string) => `A day to be proud of, ${n}. Aim just as high next time.`
 ];
 const ENCOURAGE = [
-  (n: string) => `Every day is a new chance, ${n}. One good habit tomorrow is a great start.`,
-  (n: string) => `${n} can do it! Finishing homework tonight is a good way to begin.`,
-  (n: string) => `Do not worry, ${n}. Being on time and taking part tomorrow will make a difference.`,
+  (n: string) => `Every day is a new chance, ${n}. One good habit is a great start.`,
+  (n: string) => `${n} can do it! Finishing homework on time is a good way to begin.`,
+  (n: string) => `Do not worry, ${n}. Being on time and taking part will make a difference.`,
   (n: string) => `Great things take practice, ${n}. A little more effort next time will show.`,
   (n: string) => `We believe in you, ${n}. Ask your teacher what you can work on next.`
 ];

@@ -5,7 +5,7 @@
  * The data as it is now is kept first, under tomorrow's date, so a restore can be undone.
  */
 import 'dotenv/config';
-import { STORE_MODE, closeDb, getPool, initDb } from './db.js';
+import { STORE_MODE, closeDb, foldDb, getPool, initDb } from './db.js';
 
 if (STORE_MODE !== 'postgres') {
   console.log('Daily copies are kept only with a Postgres database (DATABASE_URL).');
@@ -14,12 +14,14 @@ if (STORE_MODE !== 'postgres') {
 await initDb();
 const [command, day] = process.argv.slice(2);
 if (command === 'restore' && /^\d{4}-\d{2}-\d{2}$/.test(day || '')) {
+  await foldDb();
   const client = await getPool().connect();
   try {
     await client.query('BEGIN');
     const copy = await client.query('SELECT data FROM pulse_backups WHERE day = $1::date', [day]);
     if (!copy.rows[0]) throw new Error(`There is no copy for ${day}.`);
     await client.query('SELECT 1 FROM pulse_state WHERE id = 1 FOR UPDATE');
+    if ((await client.query('SELECT 1 FROM pulse_changes WHERE change IS NOT NULL LIMIT 1')).rowCount) throw new Error('Someone is saving in the app right now. Please run this again.');
     await client.query(`INSERT INTO pulse_backups (day, data) SELECT CURRENT_DATE + 1, data FROM pulse_state WHERE id = 1
       ON CONFLICT (day) DO UPDATE SET data = EXCLUDED.data, taken_at = now()`);
     // What was already sent stays known, so no summary or alert goes out a second time

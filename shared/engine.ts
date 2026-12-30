@@ -35,7 +35,7 @@ import type {
   VoiceKind,
   VoiceNote
 } from '../src/types/pulse';
-import { DEFAULT_SETTINGS, canSeeFamilyDetail, canSeeStudentDetail, emptyCategoryScores, publicFamilyView, scopeActivities, scopeAuditLogs, scopeCorrections, scopeFamilies, scopeParents, scopeStudents, isClassStaff, seesWholeSchool, teacherInScope, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, withSectionClasses, type Viewer } from './privacy';
+import { DEFAULT_SETTINGS, canSeeFamilyDetail, canSeeStudentDetail, designation, emptyCategoryScores, publicFamilyView, scopeActivities, scopeAuditLogs, scopeCorrections, scopeFamilies, scopeParents, scopeStudents, isClassStaff, seesWholeSchool, teacherInScope, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, withSectionClasses, type Viewer } from './privacy';
 import { eventsForSections, isDay, viewerSections, type CalendarRow } from './calendar';
 import { isMessageVisibleTo, notificationCounts, redactMessage, visibleMessagesFor } from './messages';
 import { effectivePoints, evaluateAwardFlags, rankFamilies } from './points';
@@ -83,7 +83,7 @@ const fail = (message: string): ActionResult => ({ ok: false, message, tone: 'wa
 
 const uid = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
-const roleLabel = (u: Viewer) => (u.role === 'admin' ? 'School Admin' : u.role === 'section_admin' ? `${u.linkedEntities?.section || 'Section'} Admin` : u.role === 'executive' ? u.title || 'School Leadership' : u.role === 'teacher' ? 'Teacher' : u.role === 'student' ? 'Student' : 'Parent');
+const roleLabel = (u: Viewer) => designation(u);
 const staffIdOf = (u: Viewer) => u.linkedEntities?.teacherId || u.id;
 /** The super admin. Section admins and leaders get their own, narrower permissions one by one. */
 const isAdmin = (u: Viewer) => u.role === 'admin';
@@ -997,7 +997,7 @@ const readEvent = (a: Partial<CalendarRow>): CalendarRow | string => {
   if (a.endsOn && !isDay(a.endsOn)) return 'Please choose a valid last day.';
   if (a.endsOn && a.endsOn < a.startsOn) return 'The last day cannot be before the first day.';
   if (a.section && !SECTIONS.some((s) => s === a.section)) return 'Choose a section of the school.';
-  return { title, startsOn: a.startsOn, endsOn: a.endsOn && a.endsOn !== a.startsOn ? a.endsOn : undefined, time: text(a.time, 30), section: a.section || undefined, noSchool: a.noSchool ? true : undefined, note: text(a.note, 400) };
+  return { title, startsOn: a.startsOn, endsOn: a.endsOn && a.endsOn !== a.startsOn ? a.endsOn : undefined, time: text(a.time, 30), section: a.section || undefined, noSchool: a.noSchool ? true : undefined, quiet: typeof a.quiet === 'boolean' ? a.quiet : undefined, note: text(a.note, 400) };
 };
 const eventDenied = (db: DbState, actor: Actor) =>
   denied(db, actor, `${actor.name} (${actor.role}) tried to change the school calendar.`, actor.role === 'section_admin' ? 'You can change the activities of your own section. The super admin looks after the rest.' : 'Only the school’s administrators can change the calendar.');
@@ -1026,25 +1026,48 @@ const deleteEvent = (db: DbState, actor: Actor, a: { id: string }): ActionResult
   return ok(`${e.title} was removed from the calendar.`);
 };
 
-const importEvents = (db: DbState, actor: Actor, a: { events: Partial<CalendarRow>[] }): ActionResult => {
+const importEvents = (db: DbState, actor: Actor, a: { events: Partial<CalendarRow>[]; replace?: boolean }): ActionResult => {
   const rows = Array.isArray(a.events) ? a.events : [];
   if (!rows.length) return fail('There are no activities to add.');
-  if (db.calendar.length + rows.length > 1000) return fail('That is too many activities (1,000 at most).');
+  if (rows.length > 1000) return fail('That is too many activities (1,000 at most).');
   if (!rows.every((r) => mayEditEvent(actor, r?.section))) return eventDenied(db, actor);
-  const key = (e: Partial<CalendarRow>) => `${e.startsOn}|${e.section || ''}|${String(e.title).toLowerCase()}`;
-  const known = new Set(db.calendar.map(key));
+  const section = rows[0].section || undefined;
+  if (a.replace && !rows.every((r) => (r.section || undefined) === section)) return fail('Only a list for one section, or for the whole school, can take the place of an earlier one.');
+  const key = (e: Partial<CalendarRow>) => `${e.startsOn}|${e.section || ''}|${String(e.title).trim().replace(/\s+/g, ' ').toLowerCase()}`;
+  const old = new Map(db.calendar.map((e) => [key(e), e]));
+  const known = new Set<string>();
+  const kept = new Map<string, SchoolEvent>();
   const fresh: SchoolEvent[] = [];
   let skipped = 0;
   for (const r of rows) {
     const e = readEvent(r);
     if (typeof e === 'string') return fail(`${r.title || 'One activity'}: ${e}`);
-    if (known.has(key(e))) { skipped++; continue; }
-    known.add(key(e));
-    fresh.push({ ...e, id: uid('ev') });
+    const k = key(e);
+    if (known.has(k)) { skipped++; continue; }
+    known.add(k);
+    const had = old.get(k);
+    if (!had) { fresh.push({ ...e, id: uid('ev') }); continue; }
+    skipped++;
+    kept.set(had.id, { ...had, ...e, quiet: e.quiet ?? had.quiet });
   }
-  db.calendar = [...db.calendar, ...fresh];
-  if (fresh.length) audit(db, actor, 'IMPORT_EVENTS', `Added ${fresh.length} activities to the calendar.`);
-  return ok(`${fresh.length} ${fresh.length === 1 ? 'activity' : 'activities'} added${skipped ? `, ${skipped} already there` : ''}.`, undefined, fresh.length ? 'success' : 'info');
+  let next = db.calendar;
+  let removed = 0;
+  if (a.replace) {
+    // The new list stands for its own dates: from its first day to its last. Other terms stay.
+    const days = [...kept.values(), ...fresh].map((e) => e.startsOn).sort();
+    const [first, last] = [days[0], days[days.length - 1]];
+    next = next.flatMap((e) => {
+      const same = kept.get(e.id);
+      if (same) return [same];
+      return (e.section || undefined) === section && e.startsOn >= first && e.startsOn <= last ? [] : [e];
+    });
+    removed = db.calendar.length - next.length;
+  }
+  if (next.length + fresh.length > 1000) return fail('The calendar would hold more than 1,000 activities. Remove some old ones first.');
+  db.calendar = [...next, ...fresh];
+  const where = section && rows.every((r) => r.section === section) ? ` for the ${section}` : '';
+  if (fresh.length || removed) audit(db, actor, 'IMPORT_EVENTS', `Added ${fresh.length} activities to the calendar${where}${removed ? ` and removed ${removed} of the earlier list` : ''}.`);
+  return ok(`${fresh.length} ${fresh.length === 1 ? 'activity' : 'activities'} added${skipped ? `, ${skipped} already there` : ''}${removed ? `, ${removed} of the earlier list removed` : ''}.`, undefined, fresh.length ? 'success' : 'info');
 };
 
 // ------------------------------------------------------------
@@ -1314,7 +1337,7 @@ const assignTeacher = (db: DbState, actor: Actor, a: { teacherId: string; classN
   return ok(`${t.name} now teaches ${names.join(', ') || 'no classes'}.`);
 };
 
-export const LEADER_TITLES = ['Head of Schools', 'Human Resource Manager', 'Managing Director'] as const;
+export const LEADER_TITLES = ['Head of Schools', 'Managing Director', 'HR Manager'] as const;
 
 /** Section admins, the school's leaders, or another super admin. */
 const addLeader = (db: DbState, actor: Actor, a: { name: string; email: string; role: 'admin' | 'section_admin' | 'executive'; section?: string; title?: string }): ActionResult<{ newUserIds: string[] }> => {
@@ -1330,7 +1353,7 @@ const addLeader = (db: DbState, actor: Actor, a: { name: string; email: string; 
   const r = createUser(db, { name, email: a.email, role: a.role, linkedEntities: a.role === 'section_admin' ? { section: a.section } : {}, ...(a.role === 'executive' ? { title: a.title } : {}) });
   if (typeof r === 'string') return fail(r) as R;
   audit(db, actor, 'ADD_LEADER', `Created a ${roleLabel(r)} account for ${name}.`);
-  return ok(`${name} added as ${a.role === 'admin' ? 'super admin' : roleLabel(r)}.`, { newUserIds: [r.id] });
+  return ok(`${name} added as ${a.role === 'admin' ? 'Super Admin' : roleLabel(r)}.`, { newUserIds: [r.id] });
 };
 
 const setAccountActive = (db: DbState, actor: Actor, a: { userId: string; active: boolean }): ActionResult => {

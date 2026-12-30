@@ -12,6 +12,7 @@ import {
   MessageAudienceType,
   AuditLogEntry
 } from '../types/pulse';
+import { designation } from '../../shared/privacy';
 
 /** Safe role getter */
 const roleOf = (user: UserAccount | null | undefined): UserRole | null =>
@@ -40,17 +41,7 @@ export const isAwarder = (user: UserAccount | null | undefined): boolean =>
   isAdmin(user) || isSectionAdmin(user) || isTeacher(user);
 
 /** What to call this person on screen. */
-export const roleTitle = (user: Pick<UserAccount, 'role' | 'title' | 'linkedEntities'> | null | undefined): string => {
-  switch (user?.role) {
-    case 'admin': return 'Super admin';
-    case 'section_admin': return `${user.linkedEntities?.section || 'Section'} admin`;
-    case 'executive': return user.title || 'School leader';
-    case 'teacher': return 'Teacher';
-    case 'student': return 'Student';
-    case 'parent': return 'Parent';
-    default: return '';
-  }
-};
+export const roleTitle = designation;
 
 export const isParent = (user: UserAccount | null | undefined): boolean =>
   roleOf(user) === 'parent';

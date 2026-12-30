@@ -1,10 +1,12 @@
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { isAwarder } from '../utils/permissions';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import { Search, Filter, ShieldCheck, Clock, CheckCircle2, AlertCircle, PlusCircle } from 'lucide-react';
 import { EmptyStateCard } from './ui/Visuals';
-import { PointActivity } from '../types/pulse';
+import { Btn } from './admin/ui';
+
+const PAGE = 50; // drawing a whole term at once takes seconds
 
 export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ onOpenRecordModal }) => {
   const { currentUser } = useAuth();
@@ -13,12 +15,15 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [selectedTimeframe, setSelectedTimeframe] = useState<string>('all');
 
+  const [limit, setLimit] = useState(PAGE);
+  const familyOf = useMemo(() => new Map(families.map((f) => [f.id, f])), [families]);
+
   const role = currentUser?.role || 'parent';
   const isStaff = isAwarder(currentUser);
   const assignedClasses = currentUser?.linkedEntities.assignedClasses || [];
 
   // Strict RBAC filtering of base activity records
-  const roleScopedActivities = activities.filter((act) => {
+  const roleScopedActivities = useMemo(() => activities.filter((act) => {
     if (role === 'student') {
       const studentId = currentUser?.linkedEntities.studentId;
       return act.studentId === studentId;
@@ -29,7 +34,7 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
     }
     if (role === 'teacher') {
       // Find the family or student associated with this activity
-      const fam = families.find((f) => f.id === act.familyId);
+      const fam = familyOf.get(act.familyId);
       if (!fam) return false;
       // If student activity, student must be in teacher's assigned classes
       if (act.studentId) {
@@ -41,9 +46,9 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
     }
     // Admin has full access
     return true;
-  });
+  }), [activities, familyOf, currentUser]);
 
-  const filteredActivities = roleScopedActivities.filter((act) => {
+  const filteredActivities = useMemo(() => roleScopedActivities.filter((act) => {
     if (selectedCategory !== 'all' && act.categoryId !== selectedCategory) {
       return false;
     }
@@ -56,13 +61,13 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
       const matchDesc = act.description.toLowerCase().includes(q);
       const matchStudent = act.studentName?.toLowerCase().includes(q);
       const matchTeacher = act.recordedByTeacher.toLowerCase().includes(q);
-      const fam = families.find((f) => f.id === act.familyId);
+      const fam = familyOf.get(act.familyId);
       const matchFamily = fam?.displayTitle.toLowerCase().includes(q);
 
       return matchTitle || matchDesc || matchStudent || matchTeacher || matchFamily;
     }
     return true;
-  });
+  }), [roleScopedActivities, familyOf, selectedCategory, selectedTimeframe, searchQuery]);
 
   const getLedgerHeader = () => {
     if (role === 'student') {
@@ -137,7 +142,7 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
               type="text"
               placeholder={role === 'student' ? 'Search your habit or teacher...' : 'Search student, family, habit, teacher...'}
               value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
+              onChange={(e) => { setSearchQuery(e.target.value); setLimit(PAGE); }}
               className="w-full pl-9 pr-4 py-2 text-xs rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
             />
           </div>
@@ -146,7 +151,7 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
             {/* Category Filter */}
             <select
               value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value)}
+              onChange={(e) => { setSelectedCategory(e.target.value); setLimit(PAGE); }}
               className="text-xs p-2 rounded-lg border border-slate-200 bg-white text-slate-700 w-full sm:w-auto"
             >
               <option value="all">All Categories</option>
@@ -160,7 +165,7 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
             {/* Timeframe Filter */}
             <select
               value={selectedTimeframe}
-              onChange={(e) => setSelectedTimeframe(e.target.value)}
+              onChange={(e) => { setSelectedTimeframe(e.target.value); setLimit(PAGE); }}
               className="text-xs p-2 rounded-lg border border-slate-200 bg-white text-slate-700 w-full sm:w-auto"
             >
               <option value="all">All Timeframes</option>
@@ -176,7 +181,7 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs overflow-hidden">
         <div className="p-3.5 sm:p-4 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-1 bg-slate-50/50">
           <span className="text-xs font-semibold text-slate-700">
-            Showing {filteredActivities.length} of {roleScopedActivities.length} Accessible Records
+            Showing {Math.min(limit, filteredActivities.length).toLocaleString()} of {filteredActivities.length.toLocaleString()} records{filteredActivities.length < roleScopedActivities.length ? ` (${roleScopedActivities.length.toLocaleString()} without the filters)` : ''}
           </span>
           <span className="text-[11px] sm:text-xs text-slate-500 font-mono">
             {role === 'student' ? 'Individual Student Scoped' : role === 'parent' ? 'Family Private Scoped' : 'Staff Verified'}
@@ -193,8 +198,8 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
               />
             </div>
           ) : (
-            filteredActivities.map((act) => {
-              const fam = families.find((f) => f.id === act.familyId);
+            filteredActivities.slice(0, limit).map((act) => {
+              const fam = familyOf.get(act.familyId);
 
               return (
                 <div key={act.id} className="p-4 sm:p-5 hover:bg-slate-50/70 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
@@ -259,6 +264,7 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
             })
           )}
         </div>
+        {filteredActivities.length > limit && <div className="p-4 text-center border-t border-slate-100"><Btn tone="quiet" onClick={() => setLimit(limit + PAGE)}>Show more ({(filteredActivities.length - limit).toLocaleString()} left)</Btn></div>}
       </div>
     </div>
   );

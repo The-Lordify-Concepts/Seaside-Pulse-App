@@ -20,13 +20,14 @@ import { CalendarView } from './components/CalendarView';
 import { OnboardingBanner } from './components/OnboardingBanner';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { ErrorScreen, LoadingScreen } from './components/ui/AppStates';
-import { isAwarder, isLeader } from './utils/permissions';
+import { isAwarder, isLeader, roleTitle } from './utils/permissions';
 import { AwardReminder } from './components/AwardReminder';
 import { PushInvite } from './components/NotificationSettings';
 import { WeekCard } from './components/WeekCard';
 import { CertificatesView } from './components/CertificatesView';
 import { QuoteCard } from './components/QuoteCard';
 import { VoiceView } from './components/VoiceView';
+import { WelcomeLine } from './components/WelcomeLine';
 import { TeacherRecordModal } from './components/TeacherRecordModal';
 import { X, CheckCircle2, AlertTriangle, Info, ShieldCheck, ShieldAlert, ArrowLeft } from 'lucide-react';
 
@@ -137,7 +138,7 @@ const AuthenticatedApp: React.FC = () => {
             </div>
             <h2 className="text-lg font-bold text-slate-900">Access Restricted</h2>
             <p className="text-xs text-slate-600 leading-relaxed">
-              Your account ({currentUser.name}, {role}) does not have permission to view this section.
+              Your account ({currentUser.name}, {roleTitle(currentUser)}) does not have permission to view this section.
             </p>
             <div className="pt-2">
               <button
@@ -151,6 +152,7 @@ const AuthenticatedApp: React.FC = () => {
           </div>
         ) : (
           <>
+            {currentTab === getDefaultTab() && <WelcomeLine />}
             <OnboardingBanner onGo={setCurrentTab} />
             {currentTab === getDefaultTab() && <QuoteCard />}
             {(currentTab === 'student-portal' || currentTab === 'my-classes' || (currentTab === getDefaultTab() && isLeader(currentUser))) && <PushInvite />}

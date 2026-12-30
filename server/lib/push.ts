@@ -98,7 +98,7 @@ async function deliver(item: PushItem, device: Device, pair: { publicKey: string
       {
         vapidDetails: { subject: link.startsWith('https://') ? link : 'https://seaside-pulse.vercel.app', ...pair },
         TTL: Math.max(60, Math.round((Date.parse(item.expiresAt) - Date.now()) / 1000)),
-        urgency: item.urgent ? 'high' : 'normal'
+        urgency: 'high' // otherwise a sleeping phone shows it only when it is next picked up
       }
     );
     const headers = Object.fromEntries(Object.entries(r.headers).filter(([k]) => k.toLowerCase() !== 'content-length').map(([k, v]) => [k, String(v)]));

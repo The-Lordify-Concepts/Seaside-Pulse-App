@@ -5,6 +5,8 @@ import { isWeekend, schoolDay } from './oversight';
 import { SECTIONS, sectionFromText, sectionOfClass } from './school';
 import { isClassStaff, seesWholeSchool, viewerClassNames, viewerFamilyId, type Viewer } from './privacy';
 
+/** As a school writes them: Mon, Tues, Wednesday, Thur … */
+export const WEEKDAY = /\b(mon|tue|tues|wed|weds|thu|thur|thurs|fri|sat|sun|(?:mon|tues|wednes|thurs|fri|satur|sun)day)s?\b\.?/gi;
 const DAY_MS = 86400000;
 const at = (day: string) => Date.parse(`${day}T12:00:00Z`);
 
@@ -33,11 +35,16 @@ export const weekdayName = (day: string) => fmt(day, { weekday: 'long' });
 export const shortDate = (day: string) => fmt(day, { weekday: 'short', day: 'numeric', month: 'short' });
 export const eventDates = (e: SchoolEvent) =>
   `${shortDate(e.startsOn)}${e.endsOn && e.endsOn !== e.startsOn ? ` to ${shortDate(e.endsOn)}` : ''}${e.time ? `, ${e.time}` : ''}`;
-/** "today", "tomorrow" or "on Fri 9 Jan" */
+/** "today", "tomorrow", "on Fri 9 Jan", or "until Sun 10 Jan" once it has begun */
 export const eventWhen = (e: SchoolEvent, today: string) => {
   const n = daysBetween(today, e.startsOn);
+  if (n < 0) return `until ${shortDate(lastDay(e))}`;
   return n === 0 ? 'today' : n === 1 ? 'tomorrow' : `on ${shortDate(e.startsOn)}`;
 };
+
+/** Things that come round all the time. They are in Monday's message and get no reminder of their own. */
+export const isRoutine = (title: string): boolean => /\bweekly\b|\bco-? ?curricular\b|\brevision\b|\brehears|^\s*(world|international) (?!.*competition).*\bday\b/i.test(title);
+export const isQuiet = (e: Pick<SchoolEvent, 'title' | 'quiet'>): boolean => e.quiet ?? isRoutine(e.title);
 
 /** Weekends, and days the calendar marks as having no school (for the whole school or this section). */
 export const noSchoolOn = (events: SchoolEvent[], day: string, section?: string): boolean =>
@@ -74,22 +81,29 @@ export const readDate = (raw: unknown, today = schoolDay()): string | undefined 
   m = t.match(/^(\d{1,2})[-/.](\d{1,2})(?:[-/.](\d{2}|\d{4}))?$/);
   if (m) return make(m[3] ? +m[3] : undefined, +m[2], +m[1]);
   const month = (w: string) => MONTHS.indexOf(w.slice(0, 3)) + 1;
-  m = t.match(/^(\d{1,2})[ -]([a-z]{3,9})\.?(?:[ -](\d{2}|\d{4}))?$/);
+  m = t.match(/^(\d{1,2})[ -]?(?:of )?([a-z]{3,9})\.?(?:[ -](\d{2}|\d{4}))?$/);
   if (m && month(m[2])) return make(m[3] ? +m[3] : undefined, month(m[2]), +m[1]);
   m = t.match(/^([a-z]{3,9})\.? (\d{1,2})(?: (\d{4}))?$/);
   if (m && month(m[1])) return make(m[3] ? +m[3] : undefined, month(m[1]), +m[2]);
   return undefined;
 };
 
-export interface CalendarRow { title: string; startsOn: string; endsOn?: string; time?: string; section?: string; noSchool?: boolean; note?: string }
+/** `check` is only for the person who looks over a list before it is added. */
+export interface CalendarRow { check?: string;  title: string; startsOn: string; endsOn?: string; time?: string; section?: string; noSchool?: boolean; quiet?: boolean; note?: string }
 const HEADERS: Record<string, string[]> = {
-  date: ['date', 'start', 'start date', 'starts', 'from', 'day'],
+  date: ['date', 'dates', 'days and dates', 'date and day', 'day and date', 'start', 'start date', 'starts', 'from', 'day'],
   end: ['end', 'end date', 'ends', 'to', 'until'],
-  title: ['activity', 'event', 'title', 'name', 'activities'],
+  title: ['activity', 'event', 'title', 'name', 'activities', 'events', 'programme', 'program', 'programmes', 'particulars'],
   time: ['time', 'start time'],
   section: ['section', 'school section', 'for', 'who'],
   noSchool: ['no school', 'holiday', 'school closed', 'closed'],
   note: ['note', 'notes', 'details', 'description', 'remark', 'remarks']
+};
+/** Which column holds what, by the names in the first row. */
+export const columnsOf = (row: string[]): Record<string, number> => {
+  const head = row.map((h) => h.toLowerCase().replace(/&/g, ' and ').replace(/[^a-z ]/g, ' ').replace(/\s+/g, ' ').trim());
+  // 'day' alone names the dates only when no other column does
+  return Object.fromEntries(Object.entries(HEADERS).map(([k, names]) => [k, head.findIndex((h) => names.includes(h) && !(k === 'date' && h === 'day' && head.some((x) => x !== 'day' && names.includes(x))))]));
 };
 const whole = (t: string) => !t || /^(all|every|whole|general|both|school)/i.test(t);
 
@@ -97,9 +111,7 @@ const whole = (t: string) => !t || /^(all|every|whole|general|both|school)/i.tes
 export const readCalendarRows = (rows: string[][], today = schoolDay()): { events: CalendarRow[]; problems: string[] } => {
   const clean = rows.map((r) => r.map((c) => c.trim())).filter((r) => r.some(Boolean));
   if (!clean.length) return { events: [], problems: ['There is nothing in this file.'] };
-  const head = clean[0].map((h) => h.toLowerCase().replace(/[^a-z ]/g, '').trim());
-  const col: Record<string, number> = {};
-  for (const [k, names] of Object.entries(HEADERS)) col[k] = head.findIndex((h) => names.includes(h));
+  const col = columnsOf(clean[0]);
   if (col.date < 0 || col.title < 0) return { events: [], problems: ['The first row must name the columns, with at least Date and Activity.'] };
   const events: CalendarRow[] = [];
   const problems: string[] = [];

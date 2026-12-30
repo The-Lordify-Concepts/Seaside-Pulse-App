@@ -1,6 +1,7 @@
 /**
  * What the school's day brings by itself:
- *   morning          reminders of coming activities, and on Mondays the week ahead
+ *   morning          on Mondays the week ahead; on other days what comes next
+ *                    (routine activities are in Monday's message only)
  *   early afternoon  a nudge to teachers who have not awarded points yet
  *   end of the day   each family's summary, and the list of such teachers for their administrators
  *
@@ -9,7 +10,7 @@
  * up when it wakes, as far as that still makes sense.
  */
 import type { Message, SchoolEvent } from '../../src/types/pulse.js';
-import { addDays, daysBetween, eventDates, eventsBetween, eventsForSections, noSchoolOn, schoolTime, schoolWeek, viewerSections, weekday, weekdayName } from '../../shared/calendar.js';
+import { addDays, daysBetween, eventDates, eventsBetween, eventsForSections, isQuiet, noSchoolOn, schoolTime, schoolWeek, viewerSections, weekday, weekdayName } from '../../shared/calendar.js';
 import { schoolDay, teachersWithoutAwards } from '../../shared/oversight.js';
 import { withSectionClasses } from '../../shared/privacy.js';
 import { SECTIONS, sectionOfClass } from '../../shared/school.js';
@@ -47,15 +48,18 @@ function tell(db: DbShape, events: SchoolEvent[], words: typeof eventPush, now: 
   }), now);
 }
 
-/** Some days before an activity, and again the day before: a message in the app, on the phone and by
- *  WhatsApp. One that was added too late for that is announced on the morning itself. */
+/** The day before an activity: a message in the app, on the phone and by WhatsApp. One for which
+ *  Monday's message would come too late is also announced some days before. An activity
+ *  that was added too late for the day before is announced on the morning itself. */
 function announce(db: DbShape, now: number, today: string, said = new Set<string>()) {
   const early = schoolTime(now) < '12:00';
+  const monday = addDays(today, (8 - weekday(today)) % 7 || 7); // the next one after today
   const coming = db.calendar.filter((e) => {
+    if (isQuiet(e)) return false;
     const left = daysBetween(today, e.startsOn);
     const had = e.reminded || [];
     if (left === 0) return early && !had.includes('eve');
-    return left === 1 ? !had.includes('eve') : left > 1 && left <= db.settings.eventNoticeDays && !had.includes('early');
+    return left === 1 ? !had.includes('eve') : !(e.startsOn < monday || (e.startsOn > monday && left <= 3)) && left > 1 && left <= db.settings.eventNoticeDays && !had.includes('early');
   }).sort((a, b) => a.startsOn.localeCompare(b.startsOn));
   if (!coming.length) return;
   const messages: Message[] = [];
@@ -82,11 +86,10 @@ function morning(db: DbShape, now: number, today: string) {
     // Mondays: the week ahead, which then also stands for the single reminders of that morning
     if (weekday(today) === 1) {
       const week = schoolWeek(today);
-      const events = eventsBetween(db.calendar, week.from, week.to);
+      const events = eventsBetween(db.calendar, week.from, week.to).filter((e) => e.startsOn >= week.from); // not again what began earlier
       tell(db, events, weekPush, now, today, 10);
       said = new Set(events.map((e) => e.id));
     }
-    tell(db, db.calendar.filter((e) => e.startsOn === today && !said.has(e.id) && e.reminded?.includes('eve')), eventPush, now, today, 6);
   }
   announce(db, now, today, said);
   const old = Date.parse(`${today}T00:00:00Z`) - KEEP_REPORTS_DAYS * 86400000;

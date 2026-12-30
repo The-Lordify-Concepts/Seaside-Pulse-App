@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { usePulse } from '../../context/PulseContext';
 import type { AppSettings } from '../../types/pulse';
+import { useMessagingAvailable } from '../../lib/capabilities';
 import { Btn, Card, Field, inputCls } from './ui';
 
 const Toggle: React.FC<{ label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }> = ({ label, hint, checked, onChange }) => (
@@ -12,6 +13,7 @@ const Toggle: React.FC<{ label: string; hint: string; checked: boolean; onChange
 
 export const SettingsTab: React.FC = () => {
   const { settings, run, busy, families, students, parents, teachers } = usePulse();
+  const messagingOn = useMessagingAvailable();
   const [clearText, setClearText] = useState('');
   const [draft, setDraft] = useState<AppSettings>(settings);
   useEffect(() => setDraft(settings), [settings]);
@@ -42,14 +44,14 @@ export const SettingsTab: React.FC = () => {
       <Card title="Daily messages and reminders" subtitle="Nigerian time. On weekends and on days marked “no school” in the calendar, teachers and families are left in peace.">
         <div className="grid sm:grid-cols-2 gap-4 max-w-xl">
           <Field label="Calendar reminders" hint="In the morning. On Mondays also the week ahead."><input type="time" value={draft.morningTime} onChange={(e) => set('morningTime', e.target.value)} className={inputCls} /></Field>
-          <Field label="First reminder of an activity" hint="days before it. Another comes the day before."><input type="number" min={1} max={14} value={draft.eventNoticeDays} onChange={(e) => set('eventNoticeDays', num(e.target.value, 1, 14, 3))} className={inputCls} /></Field>
+          <Field label="First reminder of an activity" hint="days before it, when Monday’s list would come too late. Everyone also gets that list and a reminder the day before."><input type="number" min={1} max={14} value={draft.eventNoticeDays} onChange={(e) => set('eventNoticeDays', num(e.target.value, 1, 14, 3))} className={inputCls} /></Field>
           <Field label="Reminder to teachers" hint="Only those who gave no points yet that day."><input type="time" value={draft.teacherReminderTime} onChange={(e) => set('teacherReminderTime', e.target.value)} className={inputCls} /></Field>
           <Field label="End of the school day" hint="Every family gets its summary, and you the teachers who gave no points."><input type="time" value={draft.dayEndTime} onChange={(e) => set('dayEndTime', e.target.value)} className={inputCls} /></Field>
         </div>
         <div className="divide-y divide-slate-100 mt-2">
           <Toggle label="Remind teachers to award points" hint="A phone notification at the time above." checked={draft.teacherReminders} onChange={(v) => set('teacherReminders', v)} />
           <Toggle label="Tell administrators about teachers who gave no points" hint="Section admins hear about their own section, you about the whole school." checked={draft.quietTeacherAlerts} onChange={(v) => set('quietTeacherAlerts', v)} />
-          <Toggle label="Send the daily summary by WhatsApp too" hint="To parents who agreed to WhatsApp alerts. WhatsApp charges the school for each message. The summary in the app is always there." checked={draft.whatsappSummary} onChange={(v) => set('whatsappSummary', v)} />
+          {messagingOn && <Toggle label="Send the daily summary by WhatsApp too" hint="To parents who agreed to WhatsApp alerts. WhatsApp charges the school for each message. The summary in the app is always there." checked={draft.whatsappSummary} onChange={(v) => set('whatsappSummary', v)} />}
         </div>
       </Card>
 

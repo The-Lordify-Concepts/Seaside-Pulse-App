@@ -27,7 +27,7 @@ export const LeadershipCard: React.FC<{ busy: boolean; onAdd: (args: unknown) =>
             <option value="">Choose…</option>
             <optgroup label="Section admins">{SECTIONS.map((s) => <option key={s} value={`section_admin:${s}`}>{s} Admin</option>)}</optgroup>
             <optgroup label="School leaders">{LEADER_TITLES.map((t) => <option key={t} value={`executive:${t}`}>{t}</option>)}</optgroup>
-            <optgroup label="Full control"><option value="admin:">Super admin</option></optgroup>
+            <optgroup label="Full control"><option value="admin:">Super Admin</option></optgroup>
           </select>
         </Field>
         <Btn type="submit" disabled={busy || !name.trim() || !email.trim() || !post}><Plus className="w-4 h-4" /> Add login</Btn>

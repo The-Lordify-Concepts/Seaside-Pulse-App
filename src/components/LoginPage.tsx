@@ -100,10 +100,10 @@ export const LoginPage: React.FC = () => {
     },
     {
       id: 'user-admin-shaw',
-      label: 'School Admin',
+      label: 'Super Admin',
       name: 'Dr. Katherine Shaw',
       email: 'katherine.shaw@seasideschools.edu',
-      desc: 'Headteacher · School-wide governance & weight rules',
+      desc: 'Runs the whole school in PULSE',
       icon: <ShieldCheck className="w-4 h-4 text-slate-700" />,
       color: 'hover:border-slate-400 hover:bg-slate-100/60'
     }

@@ -16,8 +16,8 @@ android {
         applicationId = 'com.theseasideschool.pulse' // can never change once the app is on Google Play
         minSdk = 24
         targetSdk = 36
-        versionCode = 1 // one higher for every new APK
-        versionName = '1.0'
+        versionCode = 3 // one higher for every new APK
+        versionName = '1.2'
         manifestPlaceholders = [siteHost: siteHost]
         resValue 'string', 'launch_url', "https://$siteHost/"
         resValue 'string', 'asset_statements', """[{ \\"relation\\": [\\"delegate_permission/common.handle_all_urls\\"], \\"target\\": { \\"namespace\\": \\"web\\", \\"site\\": \\"https://$siteHost\\" } }]"""

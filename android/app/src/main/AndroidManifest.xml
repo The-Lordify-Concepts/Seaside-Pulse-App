@@ -8,6 +8,7 @@
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
+        android:manageSpaceActivity="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity"
         android:theme="@style/Launch">
         <meta-data android:name="asset_statements" android:resource="@string/asset_statements" />
 
@@ -35,6 +36,11 @@
             </intent-filter>
         </activity>
 
+        <!-- Opens the site's data settings. The launcher needs it to exist: without it the app closes at once. -->
+        <activity android:name="com.google.androidbrowserhelper.trusted.ManageDataLauncherActivity">
+            <meta-data android:name="android.support.customtabs.trusted.MANAGE_SPACE_URL" android:value="@string/launch_url" />
+        </activity>
+
         <!-- Shows the website's notifications as this app's own -->
         <service
             android:name="com.google.androidbrowserhelper.trusted.DelegationService"
@@ -47,6 +53,7 @@
             </intent-filter>
         </service>
         <activity android:name="com.google.androidbrowserhelper.trusted.NotificationPermissionRequestActivity" />
+        <activity android:name="com.google.androidbrowserhelper.trusted.FocusActivity" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

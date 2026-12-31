@@ -32,6 +32,10 @@ export const eventsBetween = (events: SchoolEvent[], from: string, to: string): 
 
 const fmt = (day: string, o: Intl.DateTimeFormatOptions) => new Date(at(day)).toLocaleDateString('en-GB', { ...o, timeZone: 'UTC' });
 export const weekdayName = (day: string) => fmt(day, { weekday: 'long' });
+/** Thursday 31 December 2026 */
+export const longDate = (day: string) => `${weekdayName(day)} ${fmt(day, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+/** 17:04 as 5:04 pm */
+export const timeWords = (time: string) => { const [h, m] = time.split(':'); return `${+h % 12 || 12}:${m} ${+h < 12 ? 'am' : 'pm'}`; };
 export const shortDate = (day: string) => fmt(day, { weekday: 'short', day: 'numeric', month: 'short' });
 export const eventDates = (e: SchoolEvent) =>
   `${shortDate(e.startsOn)}${e.endsOn && e.endsOn !== e.startsOn ? ` to ${shortDate(e.endsOn)}` : ''}${e.time ? `, ${e.time}` : ''}`;

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildClientState, runAction, type DbState } from '../engine';
-import { eventsBetween, noSchoolOn, readCalendarRows, readDate, schoolTime, schoolWeek } from '../calendar';
+import { eventsBetween, longDate, noSchoolOn, readCalendarRows, readDate, schoolTime, schoolWeek, timeWords } from '../calendar';
 import { schoolDay, teachersWithoutAwards } from '../oversight';
 import { familyDay, summaryDayOf, summaryPush, summaryText } from '../summary';
 import { awardPush, eventPush, weekPush } from '../wording';
@@ -185,5 +185,12 @@ describe('wording', () => {
     expect(parent('Break', { endsOn: '2027-01-20', noSchool: true }, '2027-01-18')).toContain('Break until Wed');
     expect(awardPush('student', '', 1, 'Neat work').title).toContain('1 point');
     expect(awardPush('parent', 'Leo', 5, 'Neat work').body).toBe('Leo earned 5 points: Neat work.');
+  });
+});
+
+describe('the date and clock at the top of the page', () => {
+  it('writes the date and the time in words, also around midnight and noon', () => {
+    expect(longDate('2026-12-31')).toBe('Thursday 31 December 2026');
+    expect(['00:05', '09:30', '12:00', '17:04'].map(timeWords)).toEqual(['12:05 am', '9:30 am', '12:00 pm', '5:04 pm']);
   });
 });

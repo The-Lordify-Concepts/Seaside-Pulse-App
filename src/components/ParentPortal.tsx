@@ -31,6 +31,7 @@ import { QuoteCard } from './QuoteCard';
 import { CalendarRange, PencilLine, Scale, TrendingUp, Trophy } from 'lucide-react';
 import { InstallPrompt } from './InstallPrompt';
 import { DaySummaryCard } from './DaySummaryCard';
+import { SubjectsCard } from './SubjectRecord';
 import { PushInvite } from './NotificationSettings';
 import { PollInvite } from './VoiceView';
 import { WeekCard } from './WeekCard';
@@ -165,6 +166,7 @@ export const ParentPortal: React.FC<{ onGo: (tab: string) => void; onNavigateToC
       {ownFamily && (
         <>
           <DaySummaryCard key={currentFamily.id} family={currentFamily} />
+          <SubjectsCard key={`s-${currentFamily.id}`} family={currentFamily} />
           <WeekCard onOpen={onOpenCalendar} />
           {role === 'parent' && onOpenVoice && <PollInvite onOpen={onOpenVoice} />}
         </>

@@ -123,6 +123,7 @@ interface PulseContextType {
   voices: ClientState['voices'];
   certificates: ClientState['certificates'];
   homework: ClientState['homework'];
+  classTeam: ClientState['classTeam'];
   certificateTerm: ClientState['certificateTerm'];
   /** My own account as the school has it now */
   me: UserAccount | undefined;
@@ -189,6 +190,7 @@ interface PulseContextType {
 
 const PulseContext = createContext<PulseContextType | undefined>(undefined);
 
+const NO_TEAM: ClientState['classTeam'] = [];
 const DEMO_DB_KEY = 'pulse_demo_db_v3';
 const EMPTY_NOTIFICATIONS: ClientState['notifications'] = { unread: 0, confirmations: 0, total: 0 };
 
@@ -360,6 +362,7 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const voices = state?.voices ?? [];
   const certificates = state?.certificates ?? [];
   const homework = state?.homework ?? [];
+  const classTeam = state?.classTeam ?? NO_TEAM;
   const certificateTerm = state?.certificateTerm;
   const me = state?.user as UserAccount | undefined;
   const activeTerm = terms.find((t) => t.status === 'active');
@@ -579,6 +582,7 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     voices,
     certificates,
     homework,
+        classTeam,
     certificateTerm,
         me,
         notifications,

@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { PencilLine, Zap } from 'lucide-react';
+import { NotebookPen, PencilLine, Zap } from 'lucide-react';
 import { StatTile, ToneCard } from './ui/Kit';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
@@ -34,6 +34,8 @@ import { awardsInTerm } from '../../shared/badges';
 interface TeacherClassViewProps {
   extras?: React.ReactNode;
   onOpenRecordModal: (preselectedStudentId?: string) => void;
+  /** Only for class teachers */
+  onOpenClassRecord?: () => void;
   onNavigateToCorrections: () => void;
   onNavigateToMessages: () => void;
 }
@@ -41,6 +43,7 @@ interface TeacherClassViewProps {
 export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
   extras,
   onOpenRecordModal,
+  onOpenClassRecord,
   onNavigateToCorrections,
   onNavigateToMessages
 }) => {
@@ -152,6 +155,7 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
         <div className="mt-6 flex flex-wrap gap-2.5">
           <button onClick={() => onOpenRecordModal()} className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-slate-950 hover:bg-blue-50"><PlusCircle className="w-4 h-4" /> Award a student</button>
           <button onClick={openBatch} className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800"><Users className="w-4 h-4" /> Award a whole class</button>
+          {onOpenClassRecord && <button onClick={onOpenClassRecord} className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-white/15 px-6 text-sm font-bold text-white hover:bg-white/25"><NotebookPen className="w-4 h-4" aria-hidden="true" /> Class record</button>}
         </div>
       </ToneCard>
 

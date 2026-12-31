@@ -8,6 +8,7 @@ import { ParentPortal } from './components/ParentPortal';
 import { StudentDashboard } from './components/StudentDashboard';
 import { StudentProfileView } from './components/StudentProfileView';
 import { TeacherClassView } from './components/TeacherClassView';
+import { ClassRecordView } from './components/ClassRecordView';
 import { CommunicationCenter } from './components/CommunicationCenter';
 import { PointRecordsView } from './components/PointRecordsView';
 import { CorrectionsQueue } from './components/CorrectionsQueue';
@@ -20,7 +21,7 @@ import { CalendarView } from './components/CalendarView';
 import { OnboardingBanner } from './components/OnboardingBanner';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { ErrorScreen, LoadingScreen } from './components/ui/AppStates';
-import { alsoTeaches, isAwarder, isLeader, roleTitle } from './utils/permissions';
+import { alsoTeaches, isAwarder, isClassTeacher, isLeader, roleTitle } from './utils/permissions';
 import { AwardReminder } from './components/AwardReminder';
 import { PushInvite } from './components/NotificationSettings';
 import { WeekCard } from './components/WeekCard';
@@ -50,6 +51,7 @@ const AuthenticatedApp: React.FC = () => {
   // Check if currentTab is authorized for this role
   const isTabAllowed = (tab: string, userRole: string): boolean => {
     if (tab === 'my-classes' && alsoTeaches(currentUser)) return true;
+    if (tab === 'class-record') return isClassTeacher(currentUser);
     if (userRole === 'admin') return tab !== 'my-classes';
     if (userRole === 'section_admin' || userRole === 'executive') {
       return ['leaderboard', 'parent-portal', 'point-records', 'communications', 'corrections', 'reports', 'fair-formula', 'calendar', 'admin'].includes(tab);
@@ -189,10 +191,12 @@ const AuthenticatedApp: React.FC = () => {
                   setSelectedStudentForModal(stuId);
                   setIsRecordModalOpen(true);
                 }}
+                onOpenClassRecord={isClassTeacher(currentUser) ? () => setCurrentTab('class-record') : undefined}
                 onNavigateToCorrections={() => setCurrentTab('corrections')}
                 onNavigateToMessages={() => setCurrentTab('communications')}
               />
             )}
+            {currentTab === 'class-record' && <ClassRecordView />}
             {currentTab === 'leaderboard' && (
               <LeaderboardView extras={homeExtras} onNavigateToParentPortal={() => setCurrentTab('parent-portal')} />
             )}

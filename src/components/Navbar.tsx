@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { alsoTeaches, isAwarder, isLeader, roleTitle } from '../utils/permissions';
+import { alsoTeaches, isClassTeacher, isAwarder, isLeader, roleTitle } from '../utils/permissions';
 import { jobLines, jobsOf } from '../../shared/teaching';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
@@ -26,7 +26,8 @@ import {
   LayoutGrid,
   PencilLine,
   MessageSquareHeart,
-  UserRound
+  UserRound,
+  NotebookPen
 } from 'lucide-react';
 import seasideLogo from '../assets/brand/seaside-logo-full.png';
 import { ChangePasswordModal } from './ChangePasswordModal';
@@ -42,6 +43,7 @@ const NAV_ICON: Record<string, React.ElementType> = {
   'student-portal': Home,
   'parent-portal': Home,
   'my-classes': Home,
+  'class-record': NotebookPen,
   leaderboard: Trophy,
   admin: ShieldCheck,
   calendar: CalendarDays,
@@ -146,6 +148,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
             label: 'Messages', 
             badge: unreadMessagesCount > 0 ? unreadMessagesCount : undefined 
           },
+          ...(isClassTeacher(currentUser) ? [{ id: 'class-record', label: 'Class Record' }] : []),
           { 
             id: 'corrections', 
             label: 'Corrections', 
@@ -169,6 +172,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
             label: 'Messages', 
             badge: unreadMessagesCount > 0 ? unreadMessagesCount : undefined 
           },
+          ...(isClassTeacher(currentUser) ? [{ id: 'class-record', label: 'Class Record' }] : []),
           { id: 'point-records', label: 'Activity' },
           { 
             id: 'corrections', 

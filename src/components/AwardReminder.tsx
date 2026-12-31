@@ -8,9 +8,9 @@ import { Btn } from './admin/ui';
 /** On the teacher's own page until the first award of a school day. */
 export const AwardReminder: React.FC<{ onAward: () => void }> = ({ onAward }) => {
   const { currentUser } = useAuth();
-  const { teachers, activities, calendar, classes, activeTerm } = usePulse();
+  const { teachers, activities, calendar, classes, homework, activeTerm } = usePulse();
   const mine = teachers.filter((t) => t.id === currentUser?.linkedEntities.teacherId);
-  if (!activeTerm || !teachersWithoutAwards(mine, activities, schoolDay(), calendar, classes).length) return null;
+  if (!activeTerm || !teachersWithoutAwards(mine, activities, schoolDay(), calendar, classes, homework).length) return null;
   return (
     <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 p-4 flex flex-wrap items-center gap-3 text-xs text-amber-950">
       <Star className="w-5 h-5 shrink-0 text-amber-600" aria-hidden="true" />

@@ -122,6 +122,7 @@ interface PulseContextType {
   pollAnswers: ClientState['pollAnswers'];
   voices: ClientState['voices'];
   certificates: ClientState['certificates'];
+  homework: ClientState['homework'];
   certificateTerm: ClientState['certificateTerm'];
   /** My own account as the school has it now */
   me: UserAccount | undefined;
@@ -358,6 +359,7 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const pollAnswers = state?.pollAnswers ?? [];
   const voices = state?.voices ?? [];
   const certificates = state?.certificates ?? [];
+  const homework = state?.homework ?? [];
   const certificateTerm = state?.certificateTerm;
   const me = state?.user as UserAccount | undefined;
   const activeTerm = terms.find((t) => t.status === 'active');
@@ -576,6 +578,7 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     pollAnswers,
     voices,
     certificates,
+    homework,
     certificateTerm,
         me,
         notifications,

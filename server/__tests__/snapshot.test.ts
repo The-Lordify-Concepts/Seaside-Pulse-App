@@ -83,7 +83,7 @@ describe('locked data and the engine', () => {
     const before = total(one);
     const draft = copy(one);
     const s = draft.students[0];
-    const r = runAction(draft, admin, 'awardPoints', { familyId: s.familyId, studentId: s.id, categoryId: 'assignments', title: 'Homework', points: 40 });
+    const r = runAction(draft, admin, 'awardPoints', { familyId: s.familyId, studentId: s.id, categoryId: 'projects', title: 'Model', points: 40 });
     expect(r.ok).toBe(true);
     expect(total(keep(one, draft))).toBeGreaterThan(before);
     expect(total(one)).toBe(before);
@@ -92,8 +92,10 @@ describe('locked data and the engine', () => {
 
 describe('everyday actions on the light copy', () => {
   const ARGS: Record<string, (db: DbState) => Record<string, unknown>> = {
-    awardPoints: (db) => ({ familyId: db.students[0].familyId, studentId: db.students[0].id, categoryId: 'assignments', title: 'Homework', points: 30 }),
+    awardPoints: (db) => ({ familyId: db.students[0].familyId, studentId: db.students[0].id, categoryId: 'projects', title: 'Model', points: 30 }),
     batchAwardPoints: (db) => ({ studentIds: db.students.slice(0, 4).map((s) => s.id), categoryId: 'projects', title: 'Fair', points: 5 }),
+    checkHomework: (db) => ({ className: db.students[0].className, subject: 'Mathematics', title: `Page ${db.homework.length}`, missed: [db.students[0].id] }),
+    removeHomework: (db) => ({ id: db.homework[1]?.id }),
     sendMessage: () => ({ targetAudience: 'all', title: 'Sports day', body: 'Please confirm', requiresAcknowledgement: true }),
     replyToMessage: (db) => ({ messageId: db.messages.find((m) => m.title === 'Sports day')?.id, body: 'Thank you' }),
     markRead: () => ({}),

@@ -91,11 +91,11 @@ describe('class teachers and subject teachers', () => {
     const db = makeDb();
     const { id } = addTeacher(db, 'Cora Class', { classTeacherOf: ['Year 7 Alpha'], teaching: teach('Chemistry', ['Year 7 Alpha']) });
     expect(award(db, id, 'Bem Clear', 'attendance_punctuality').ok).toBe(true);
-    award(db, id, 'Bem Clear', 'assignments');
+    award(db, id, 'Bem Clear', 'participation');
     expect(db.activities[0].subject).toBeUndefined();
-    award(db, id, 'Bem Clear', 'assignments', { subject: 'Chemistry' });
+    award(db, id, 'Bem Clear', 'participation', { subject: 'Chemistry' });
     expect(db.activities[0].subject).toBe('Chemistry');
-    award(db, id, 'Bem Clear', 'assignments', { subject: 'Physics' }); // not theirs
+    award(db, id, 'Bem Clear', 'participation', { subject: 'Physics' }); // not theirs
     expect(db.activities[0].subject).toBeUndefined();
   });
 

@@ -45,7 +45,7 @@ export const DaySummaryCard: React.FC<{ family: Family }> = ({ family }) => {
           <li key={c.id} className={`rounded-xl border p-4 text-sm ${c.didWell ? 'bg-emerald-50 border-emerald-200' : 'bg-blue-50 border-blue-200'}`}>
             <div className="flex items-center justify-between gap-2">
               <span className="font-bold text-slate-950 text-base">{c.firstName}</span>
-              <span className={`font-bold tabular-nums ${c.didWell ? 'text-emerald-800' : 'text-blue-900'}`}>{c.points > 0 ? `+${c.points} ${c.points === 1 ? 'point' : 'points'}` : 'No points to add'}</span>
+              <span className={`font-bold tabular-nums ${c.didWell ? 'text-emerald-800' : 'text-blue-900'}`}>{c.points > 0 ? `+${c.points} ${c.points === 1 ? 'point' : 'points'}` : c.didWell ? 'Homework all done' : 'No points to add'}</span>
             </div>
             {c.didWell && c.reasons.length > 0 && <p className="mt-0.5 text-slate-700">For: {c.reasons.join(', ')}</p>}
             <p className="mt-1.5 flex items-start gap-1.5 text-slate-800 leading-relaxed">

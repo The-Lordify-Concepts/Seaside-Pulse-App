@@ -56,7 +56,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   whatsappSummary: true,
   pollsOpen: false,
   certificatesOpen: false,
-  subjects: STARTER_SUBJECTS
+  subjects: STARTER_SUBJECTS,
+  subjectRules: {}
 };
 
 /** Who runs a section: "Nursery Section" gives Head of Nursery, "Grade School" gives Head of Grade School. */

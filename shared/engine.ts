@@ -33,10 +33,14 @@ import type {
   Timeframe,
   UserAccount,
   VoiceKind,
+  Department,
+  HomeworkCheck,
+  SubjectRule,
   TeachingJob,
   VoiceNote
 } from '../src/types/pulse';
 import { DEFAULT_SETTINGS, canSeeFamilyDetail, canSeeStudentDetail, designation, emptyCategoryScores, publicFamilyView, scopeActivities, scopeAuditLogs, scopeCorrections, scopeFamilies, scopeParents, scopeStudents, isClassStaff, seesWholeSchool, taughtClassNames, teacherInScope, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, withSectionClasses, type Viewer } from './privacy';
+import { DEPARTMENTS, HOMEWORK_EXTRA_POINTS, isSenior, ruleSays, extraHomeworkLeft, homeworkClass, homeworkWeek, mayCheckHomework, takesSubject, weekOf } from './homework';
 import { classTeacherClasses, findSubject, homeworkSubjects, isSubjectOnly, jobLines, jobsOf, splitClasses, subjectFromText, subjectsIn, unsortedClasses, withAllClasses, type Jobs } from './teaching';
 import { eventsForSections, isDay, viewerSections, type CalendarRow } from './calendar';
 import { isMessageVisibleTo, notificationCounts, redactMessage, visibleMessagesFor } from './messages';
@@ -68,6 +72,7 @@ export interface DbState {
   pollAnswers: PollAnswer[];
   voices: VoiceNote[];
   certificates: Certificate[];
+  homework: HomeworkCheck[];
 }
 
 export type Actor = Viewer & { name: string };
@@ -119,6 +124,7 @@ export const migrateDb = (db: Partial<DbState> & Record<string, unknown>): DbSta
   d.pollAnswers ||= [];
   d.voices ||= [];
   d.certificates ||= [];
+  d.homework ||= [];
   d.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) };
   if (!Array.isArray(d.terms) || d.terms.length === 0) {
     d.terms = [{ id: 'term-initial', name: 'Current Term', startedAt: new Date().toISOString(), status: 'active' }];
@@ -226,6 +232,13 @@ const award = (db: DbState, actor: Actor, a: AwardArgs): ActionResult<{ activity
     ? findSubject(taught, String(a.subject || '')) || (taught.length === 1 && isSubjectOnly(jobs, student.className) ? taught[0] : undefined)
     : undefined;
 
+  // homework itself is ticked and scored by the share done; extra praise is limited, so that a child
+  // with 15 teachers cannot collect more of it than a child with one
+  if (student && a.categoryId === 'assignments' && pts > 0) {
+    const left = extraHomeworkLeft(db.activities, student.id);
+    if (pts > left) return fail(`${student.name.split(' ')[0]} can get ${left ? `only ${left} more` : 'no more'} extra homework points this week (${HOMEWORK_EXTRA_POINTS} from all teachers together). Homework that was done is counted when it is ticked under My Classes.`) as ActionResult<{ activity: PointEntry }>;
+  }
+
   const rule = db.categoryRules.find((r) => r.id === a.categoryId);
   const awarderId = staffIdOf(actor);
   const nowMs = Date.now();
@@ -297,7 +310,7 @@ const batchAward = (db: DbState, actor: Actor, a: Omit<AwardArgs, 'familyId' | '
     }
   }
   if (!done) return { ok: false, tone: 'warning', message: first || 'No points were awarded.', data: { done, skipped } };
-  return ok(`+${a.points} pts awarded to ${done} student${done === 1 ? '' : 's'}${skipped ? ` (${skipped} skipped – outside your classes or inactive)` : ''}.`, { done, skipped }, skipped ? 'info' : 'success');
+  return ok(`+${a.points} pts awarded to ${done} student${done === 1 ? '' : 's'}${skipped ? ` (${skipped} skipped: outside your classes, inactive, or at this week’s limit)` : ''}.`, { done, skipped }, skipped ? 'info' : 'success');
 };
 
 // ------------------------------------------------------------
@@ -556,6 +569,7 @@ const sendAssignment = (db: DbState, actor: Actor, a: { className: string; subje
   const subject = (mine === 'any' ? findSubject(db.settings.subjects, asked) || asked : findSubject(mine, asked) || (mine.length === 1 ? mine[0] : '')) || 'Assignment';
   const dueOn = String(a.dueOn || '').trim();
   if (dueOn && (!/^\d{4}-\d{2}-\d{2}$/.test(dueOn) || Number.isNaN(Date.parse(dueOn)))) return fail('Please choose a valid due date.');
+  const notFor = db.students.filter((s) => s.className === cls.name && !takesSubject(s, subject, db.settings.subjectRules)).map((s) => s.id);
   const now = new Date().toISOString();
   const due = dueOn ? new Date(`${dueOn}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }) : '';
   db.messages.unshift({
@@ -563,10 +577,153 @@ const sendAssignment = (db: DbState, actor: Actor, a: { className: string; subje
     targetAudience: 'class', targetFilter: cls.name, targetClassId: cls.id,
     title: `${subject}: ${title}`, body: [details || title, due && `Due: ${due}.`].filter(Boolean).join('\n\n'),
     priority: 'general', channels: ['app', 'whatsapp'], sentAt: now, readBy: { [actor.id]: now }, isAutomated: false,
-    assignment: { subject, className: cls.name, ...(dueOn ? { dueOn } : {}) }
+    assignment: { subject, className: cls.name, ...(dueOn ? { dueOn } : {}), ...(notFor.length ? { notFor } : {}) }
   });
   audit(db, actor, 'SEND_ASSIGNMENT', `Sent an assignment to ${cls.name}: ${subject}, "${title}".`);
   return ok(`Assignment sent to ${cls.name} and their parents.`);
+};
+
+// ------------------------------------------------------------
+// Homework: ticked for a whole class, scored by the share done
+// ------------------------------------------------------------
+/** Works out one child's homework entry for one week again. Corrections made to it are kept. */
+const refreshHomework = (db: DbState, checks: HomeworkCheck[], studentId: string, week: string, termId: string) => {
+  const s = db.students.find((x) => x.id === studentId);
+  if (!s) return;
+  const id = `hw-${termId}-${week}-${studentId}`;
+  const at = db.activities.findIndex((x) => x.id === id);
+  const old = at >= 0 ? db.activities[at] : undefined;
+  const homework = homeworkWeek(checks, studentId, week);
+  const changedBy = old ? old.rawPoints - (old.homework?.base || 0) : 0;
+  if (!homework.set && (!old || (old.status === 'approved' && !changedBy))) {
+    if (old) db.activities.splice(at, 1);
+    return;
+  }
+  const rule = db.categoryRules.find((r) => r.id === 'assignments');
+  const from = new Date(`${week}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const names = (r: 'done' | 'missed') => [...new Set(homework.items.filter((i) => i.result === r).map((i) => i.subject))].join(', ');
+  const next: PointEntry = {
+    ...(old || {
+      id, familyId: s.familyId, studentId: s.id, studentName: s.name, awardedByTeacherId: 'sys-homework', recordedByTeacher: 'Homework check', awardedByRole: 'automated' as const,
+      categoryId: 'assignments' as const, categoryName: rule?.name || 'Homework', categoryType: 'student' as const, timeframe: 'weekly' as const, status: 'approved' as const, termId
+    }),
+    title: `Homework, week of ${from}: ${homework.done} of ${homework.set} done`,
+    description: [names('done') && `Done: ${names('done')}.`, names('missed') && `Not done: ${names('missed')}.`, 'Counted by the share done, whatever the number of subjects.'].filter(Boolean).join(' '),
+    rawPoints: Math.max(0, homework.base + changedBy),
+    timestamp: homework.items.length ? homework.items[homework.items.length - 1].at : old!.timestamp,
+    homework
+  };
+  if (old) db.activities[at] = next;
+  else db.activities.unshift(next);
+};
+
+const mayCheck = (actor: Actor, className: string, subject: string) => isAdmin(actor) || viewerSectionHas(actor, className) || mayCheckHomework(actor, className, subject);
+
+/** Everyone who takes the subject did the homework, except those named here. Give `id` to change an earlier check. */
+const checkHomework = (db: DbState, actor: Actor, a: { id?: string; assignmentId?: string; className?: string; subject?: string; title?: string; missed?: string[]; excused?: string[] }): ActionResult<{ id: string }> => {
+  type R = ActionResult<{ id: string }>;
+  const term = activeTermOf(db);
+  if (!term) return fail('There is no active term. Ask an administrator to start a new term.') as R;
+  const sent = a.assignmentId ? db.messages.find((m) => m.id === a.assignmentId && m.assignment) : undefined;
+  const old = db.homework.find((h) => (a.id ? h.id === a.id : !!sent && h.assignmentId === sent.id));
+  if (a.id && !old) return fail('That homework could not be found.') as R;
+  if (a.assignmentId && !sent && !old) return fail('That assignment could not be found.') as R;
+  if (old && old.termId !== term.id) return fail('That homework belongs to an earlier term and can no longer be changed.') as R;
+  const className = old?.className || sent?.assignment?.className || String(a.className || '');
+  const asked = old?.subject || sent?.assignment?.subject || String(a.subject || '').trim().slice(0, 60);
+  const subject = findSubject(db.settings.subjects, asked) || asked;
+  if (!mayCheck(actor, className, subject)) return denied(db, actor, `${actor.name} (${actor.role}) tried to tick ${subject || 'homework'} in ${className || 'no class'}.`, 'You can tick homework only in the subjects and classes you teach.') as R;
+  if (!old && !openClass(db, className)) return fail('Please choose a class.') as R;
+  if (!subject) return fail('Please choose the subject.') as R;
+  const title = old?.title || (sent ? sent.title.replace(`${asked}: `, '') : String(a.title || '').trim().slice(0, 120)) || 'Homework';
+  const now = new Date().toISOString();
+  if (!old && !sent && db.homework.some((h) => h.className === className && h.subject === subject && h.title.toLowerCase() === title.toLowerCase() && schoolDay(h.at) === schoolDay(now))) {
+    return fail(`${subject} “${title}” was already ticked for ${className} today. Open it under “Ticked” to change it, or give this one another name.`) as R;
+  }
+  const ids = old ? [...old.done, ...old.missed, ...old.excused] : homeworkClass(db.students, className, subject, db.settings.subjectRules).map((s) => s.id);
+  if (!ids.length) return fail(`${className} has no students who take ${subject} yet.`) as R;
+  const excused = ids.filter((id) => (a.excused || []).includes(id));
+  const missed = ids.filter((id) => (a.missed || []).includes(id) && !excused.includes(id));
+  const done = ids.filter((id) => !missed.includes(id) && !excused.includes(id));
+  const check: HomeworkCheck = {
+    ...(old || { id: uid('hwk'), ...(sent ? { assignmentId: sent.id } : {}), className, subject, title, week: weekOf(now), termId: term.id, at: now, byId: staffIdOf(actor), byName: actor.name }),
+    done, missed, excused
+  };
+  // checks from before the last term are no longer needed: the weekly entries keep the result
+  const kept = new Set(db.terms.slice(-2).map((t) => t.id));
+  db.homework = old ? db.homework.map((h) => (h === old ? check : h)) : [check, ...db.homework.filter((h) => kept.has(h.termId))];
+  const week = db.homework.filter((h) => h.week === check.week && h.termId === check.termId);
+  ids.forEach((id) => refreshHomework(db, week, id, check.week, check.termId));
+  audit(db, actor, 'CHECK_HOMEWORK', `${old ? 'Changed' : 'Ticked'} ${subject} homework in ${className}, “${title}”: ${done.length} done, ${missed.length} not done, ${excused.length} absent.`);
+  return ok(`Saved. ${done.length} of ${done.length + missed.length} did the ${subject} homework${excused.length ? `. ${excused.length} absent, not counted` : ''}.`, { id: check.id });
+};
+
+/** Takes back homework that was ticked by mistake. */
+const removeHomework = (db: DbState, actor: Actor, a: { id: string }): ActionResult => {
+  const h = db.homework.find((x) => x.id === a.id);
+  if (!h) return fail('That homework could not be found.');
+  if (!mayCheck(actor, h.className, h.subject)) return denied(db, actor, `${actor.name} (${actor.role}) tried to remove ${h.subject} homework in ${h.className}.`, 'You can change homework only in the subjects and classes you teach.');
+  if (h.termId !== activeTermOf(db)?.id) return fail('That homework belongs to an earlier term and can no longer be changed.');
+  db.homework = db.homework.filter((x) => x !== h);
+  const week = db.homework.filter((x) => x.week === h.week && x.termId === h.termId);
+  [...h.done, ...h.missed, ...h.excused].forEach((id) => refreshHomework(db, week, id, h.week, h.termId));
+  audit(db, actor, 'REMOVE_HOMEWORK', `Removed ${h.subject} homework in ${h.className}, “${h.title}”.`);
+  return ok(`Removed. ${h.subject} “${h.title}” no longer counts.`);
+};
+
+/** For optional subjects: which students of a class do not take it. */
+const setSubjectStudents = (db: DbState, actor: Actor, a: { className: string; subject: string; notTaking: string[] }): ActionResult => {
+  const subject = findSubject(db.settings.subjects, String(a.subject || ''));
+  const className = String(a.className || '');
+  if (!subject) return fail('Please choose a subject from the school’s list.');
+  if (!mayCheck(actor, className, subject)) return denied(db, actor, `${actor.name} (${actor.role}) tried to change who takes ${subject} in ${className || 'no class'}.`, 'You can change this only in the subjects and classes you teach.');
+  const out = new Set((a.notTaking || []).map(String));
+  const group = db.students.filter((s) => s.className === className && s.isActive !== false);
+  if (group.length && group.every((s) => out.has(s.id))) return fail(`At least one student must take ${subject}.`);
+  group.forEach((s) => { // only what differs from the subject's rule is kept, so a later change of department still counts
+    const takes = !out.has(s.id);
+    const usual = ruleSays(s, subject, db.settings.subjectRules);
+    s.notTaking = [...(s.notTaking || []).filter((x) => x !== subject), ...(!takes && usual ? [subject] : [])];
+    s.alsoTaking = [...(s.alsoTaking || []).filter((x) => x !== subject), ...(takes && !usual ? [subject] : [])];
+  });
+  const count = group.filter((s) => !out.has(s.id)).length;
+  audit(db, actor, 'SET_SUBJECT_STUDENTS', `${count} of ${group.length} students in ${className} take ${subject}.`);
+  return ok(`Saved. ${count} of ${group.length} students in ${className} take ${subject}.`);
+};
+
+/** Senior classes: Science, Arts or Commercial for each student. */
+const setDepartments = (db: DbState, actor: Actor, a: { className: string; departments: Record<string, string> }): ActionResult => {
+  const className = String(a.className || '');
+  if (!isAdmin(actor) && !viewerSectionHas(actor, className) && !classTeacherClasses(jobsOf(actor)).includes(className)) {
+    return denied(db, actor, `${actor.name} (${actor.role}) tried to change departments in ${className || 'no class'}.`, 'Departments are set by the class teacher, the head of the section or the school office.');
+  }
+  if (!isSenior(className)) return fail('Departments are for senior secondary classes, from Year 10.');
+  const wanted = Object.entries(a.departments || {});
+  if (wanted.some(([, d]) => d && !DEPARTMENTS.includes(d as Department))) return fail('Please choose Science, Arts or Commercial.');
+  let count = 0;
+  for (const [id, d] of wanted) {
+    const s = db.students.find((x) => x.id === id && x.className === className);
+    if (!s || (s.department || '') === d) continue;
+    s.department = (d || undefined) as Department | undefined;
+    count++;
+  }
+  audit(db, actor, 'SET_DEPARTMENTS', `Changed the department of ${count} ${count === 1 ? 'student' : 'students'} in ${className}.`);
+  return ok(`Saved. ${count} ${count === 1 ? 'student' : 'students'} in ${className} updated.`);
+};
+
+/** Who takes a subject: everyone, some departments, or students chosen one by one. */
+const setSubjectRule = (db: DbState, actor: Actor, a: { subject: string; rule: 'everyone' | SubjectRule }): ActionResult => {
+  const d = requireAdmin(db, actor, 'change who takes a subject');
+  if (d) return d;
+  const subject = findSubject(db.settings.subjects, String(a.subject || ''));
+  if (!subject) return fail('That subject is not on the list.');
+  const { [subject]: _old, ...others } = db.settings.subjectRules;
+  const picked = Array.isArray(a.rule) ? DEPARTMENTS.filter((x) => a.rule.includes(x)) : [];
+  if (Array.isArray(a.rule) ? !picked.length : a.rule !== 'everyone' && a.rule !== 'chosen') return fail('Please choose at least one department.');
+  db.settings = { ...db.settings, subjectRules: a.rule === 'everyone' ? others : { ...others, [subject]: a.rule === 'chosen' ? 'chosen' : picked } };
+  const who = a.rule === 'everyone' ? 'everyone' : a.rule === 'chosen' ? 'only the students chosen for it' : `${picked.join(' and ')} in the senior classes, and everyone in the junior ones`;
+  audit(db, actor, 'EDIT_SUBJECTS', `${subject} is now taken by ${who}.`);
+  return ok(`${subject} is taken by ${who}.`);
 };
 
 const replyToMessage = (db: DbState, actor: Actor, a: { messageId: string; body: string }): ActionResult => {
@@ -679,6 +836,7 @@ const updateWeights = (db: DbState, actor: Actor, a: { weights?: Record<string, 
 const updateSettings = (db: DbState, actor: Actor, a: { patch: Partial<AppSettings> }): ActionResult => {
   if (!isAdmin(actor)) return denied(db, actor, `${actor.name} (${actor.role}) tried to change settings.`, 'Only School Administrators can change system settings.');
   const next: AppSettings = { ...db.settings, ...(a.patch || {}) };
+  next.subjectRules = db.settings.subjectRules;
   next.subjects = db.settings.subjects; // changed only through the list of subjects
   next.publicTopCount = clamp(Math.round(Number(next.publicTopCount)) || 3, 1, 10);
   next.flagThresholdPoints = clamp(Math.round(Number(next.flagThresholdPoints)) || 25, 5, 500);
@@ -1458,9 +1616,18 @@ const editSubjects = (db: DbState, actor: Actor, a: { add?: string; rename?: { f
   const taughtBy = db.teachers.filter((t) => t.teaching?.some((x) => x.subject === old));
   if (a.remove) {
     if (taughtBy.length) return fail(`${old} is taught by ${taughtBy.slice(0, 3).map((t) => t.name).join(', ')}${taughtBy.length > 3 ? ` and ${taughtBy.length - 3} more` : ''}. Take it away from them first.`);
+    const { [old]: _rule, ...rules } = db.settings.subjectRules;
+    db.settings = { ...db.settings, subjectRules: rules };
     return save(list.filter((s) => s !== old), `${old} removed from the subjects.`);
   }
   taughtBy.forEach((t) => setTeacherJobs(db, t.id, { assignedClasses: t.assignedClasses, classTeacherOf: t.classTeacherOf, teaching: t.teaching!.map((x) => (x.subject === old ? { ...x, subject: next } : x)) }));
+  db.students.forEach((s) => {
+    if (s.notTaking?.includes(old)) s.notTaking = s.notTaking.map((x) => (x === old ? next : x));
+    if (s.alsoTaking?.includes(old)) s.alsoTaking = s.alsoTaking.map((x) => (x === old ? next : x));
+  });
+  const { [old]: rule, ...rules } = db.settings.subjectRules;
+  if (rule) db.settings = { ...db.settings, subjectRules: { ...rules, [next]: rule } };
+  db.homework = db.homework.map((h) => (h.subject === old ? { ...h, subject: next } : h));
   return save(list.map((s) => (s === old ? next : s)), `${old} is now called ${next}.`);
 };
 
@@ -1818,6 +1985,7 @@ const clearSampleData = (db: DbState, actor: Actor, a: { confirm?: string }): Ac
   db.pollAnswers = [];
   db.voices = [];
   db.certificates = [];
+  db.homework = [];
   db.polls = db.polls.filter((p) => !p.id.startsWith('poll-sample'));
   db.classes = db.classes.filter((c) => !!c.section).map((c) => ({ ...c, teacherIds: [], studentIds: [] }));
   const dbx = db as DbState & { sessions?: { userId: string }[]; avatars?: Record<string, number>; outbox?: unknown[]; otps?: unknown[]; pushQueue?: unknown[]; devices?: { userId: string }[] };
@@ -1896,6 +2064,11 @@ export const ACTIONS = {
   addLeader,
   assignTeacher,
   setTeaching,
+  checkHomework,
+  removeHomework,
+  setSubjectStudents,
+  setDepartments,
+  setSubjectRule,
   editSubjects,
   setAccountActive,
   createClass,
@@ -1918,7 +2091,7 @@ export const isActionName = (n: unknown): n is ActionName => typeof n === 'strin
 
 /** Actions many people do at the same time. They only add records and edit the message they are about
  *  (markRead: any message), so the server can run them without copying everything first. */
-const EVERYDAY = new Set<ActionName>(['awardPoints', 'batchAwardPoints', 'sendMessage', 'sendAssignment', 'replyToMessage', 'markRead', 'acknowledgeMessage', 'logView', 'answerPoll', 'sendVoice', 'requestCertificate']);
+const EVERYDAY = new Set<ActionName>(['awardPoints', 'batchAwardPoints', 'sendMessage', 'sendAssignment', 'checkHomework', 'removeHomework', 'replyToMessage', 'markRead', 'acknowledgeMessage', 'logView', 'answerPoll', 'sendVoice', 'requestCertificate']);
 export const isEverydayAction = (n: ActionName): boolean => EVERYDAY.has(n);
 
 /** Runs one action against the db (mutates it). Always returns a result; never throws for bad input. */
@@ -2036,6 +2209,8 @@ export interface ClientState {
   pollAnswers: PollAnswer[];
   voices: VoiceNote[];
   certificates: Certificate[];
+  /** Homework ticked in the last weeks, for the staff of those classes */
+  homework: HomeworkCheck[];
   /** The term certificates can be requested for now */
   certificateTerm?: { id: string; name: string; running: boolean };
   leaderboards: Record<string, LeaderboardResult>;
@@ -2043,6 +2218,12 @@ export interface ClientState {
   /** Super admin: everyone. Section admin: the teachers, parents and students of the section. */
   accounts?: { id: string; title?: string; name: string; email: string; username?: string; role: string; isActive: boolean; linkedEntities: UserAccount['linkedEntities']; phone?: string; phoneVerified?: boolean; whatsappOptIn?: boolean; whatsappOptInSource?: string }[];
 }
+
+const recentHomework = (db: DbState) => {
+  const since = new Date(Date.now() - 28 * 86400000).toISOString();
+  const term = activeTermOf(db)?.id;
+  return db.homework.filter((h) => h.at >= since && h.termId === term);
+};
 
 /** Polls, parents' messages and certificates, cut down to what this viewer may see. */
 const voiceState = (db: DbState, user: Viewer): Pick<ClientState, 'polls' | 'pollAnswers' | 'voices' | 'certificates' | 'certificateTerm'> => {
@@ -2124,6 +2305,7 @@ export const buildClientState = (stored: DbState, account: Actor & Partial<UserA
     settings,
     calendar: eventsForSections(db.calendar || [], viewerSections(user, db)).map(({ reminded: _r, ...e }) => e),
     ...voiceState(db, user),
+    homework: isClassStaff(user) || seesWholeSchool(user) ? recentHomework(db).filter((h) => seesWholeSchool(user) || [...viewerClassNames(user), ...taughtClassNames(user)].includes(h.className)) : [],
     leaderboards,
     notifications: notificationCounts(db.messages, user, ctx)
   };

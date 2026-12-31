@@ -39,7 +39,7 @@ describe('privacy – private data never reaches the wrong client', () => {
 
   it('a parent never receives admin-only fields, audit logs, other users or account lists', () => {
     const db = makeDb();
-    run(db, REED, 'awardPoints', { familyId: 'fam-bennett', studentId: 'stu-leo', categoryId: 'assignments', title: 'Huge', points: 60 });
+    run(db, REED, 'awardPoints', { familyId: 'fam-bennett', studentId: 'stu-leo', categoryId: 'projects', title: 'Huge', points: 60 });
     const s = buildClientState(db, as(db, BENNETT));
     expect(s.auditLogs).toEqual([]);
     expect(s.accounts).toBeUndefined();
@@ -111,7 +111,7 @@ describe('anti-gaming and points', () => {
 
   it('flags large awards and rapid repeats for admin review', () => {
     const db = makeDb();
-    run(db, REED, 'awardPoints', { familyId: 'fam-bennett', studentId: 'stu-leo', categoryId: 'assignments', title: 'Huge', points: 60 });
+    run(db, REED, 'awardPoints', { familyId: 'fam-bennett', studentId: 'stu-leo', categoryId: 'projects', title: 'Huge', points: 60 });
     expect(db.activities[0].flagged).toBe(true);
     const db2 = makeDb();
     for (let i = 0; i < 3; i++) run(db2, REED, 'awardPoints', { familyId: 'fam-chen', studentId: 'stu-lucas', categoryId: 'participation', title: `r${i}`, points: 2 });

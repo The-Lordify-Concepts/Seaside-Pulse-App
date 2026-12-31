@@ -8,7 +8,7 @@
 // handling are therefore written, and tested, once.
 // ============================================================
 import { normalizePhone } from './phone';
-import { SECTIONS, allClassNames, sectionOfClass, familyTitleFromSurname, fullName, parseSchoolClass, tidyName } from './school';
+import { SECONDARY_ARMS, SECTIONS, allClassNames, sectionOfClass, familyTitleFromSurname, fullName, parseSchoolClass, tidyName } from './school';
 import type {
   AcademicTerm,
   AppSettings,
@@ -33,9 +33,11 @@ import type {
   Timeframe,
   UserAccount,
   VoiceKind,
+  TeachingJob,
   VoiceNote
 } from '../src/types/pulse';
-import { DEFAULT_SETTINGS, canSeeFamilyDetail, canSeeStudentDetail, designation, emptyCategoryScores, publicFamilyView, scopeActivities, scopeAuditLogs, scopeCorrections, scopeFamilies, scopeParents, scopeStudents, isClassStaff, seesWholeSchool, teacherInScope, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, withSectionClasses, type Viewer } from './privacy';
+import { DEFAULT_SETTINGS, canSeeFamilyDetail, canSeeStudentDetail, designation, emptyCategoryScores, publicFamilyView, scopeActivities, scopeAuditLogs, scopeCorrections, scopeFamilies, scopeParents, scopeStudents, isClassStaff, seesWholeSchool, taughtClassNames, teacherInScope, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, withSectionClasses, type Viewer } from './privacy';
+import { classTeacherClasses, findSubject, homeworkSubjects, isSubjectOnly, jobLines, jobsOf, splitClasses, subjectFromText, subjectsIn, unsortedClasses, withAllClasses, type Jobs } from './teaching';
 import { eventsForSections, isDay, viewerSections, type CalendarRow } from './calendar';
 import { isMessageVisibleTo, notificationCounts, redactMessage, visibleMessagesFor } from './messages';
 import { effectivePoints, evaluateAwardFlags, rankFamilies } from './points';
@@ -84,6 +86,8 @@ const fail = (message: string): ActionResult => ({ ok: false, message, tone: 'wa
 const uid = (prefix: string) => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 const clamp = (n: number, min: number, max: number) => Math.min(max, Math.max(min, n));
 const roleLabel = (u: Viewer) => designation(u);
+/** Runs the section this class is in. */
+const viewerSectionHas = (u: Viewer, className: string) => u.role === 'section_admin' && viewerClassNames(u).includes(className);
 const staffIdOf = (u: Viewer) => u.linkedEntities?.teacherId || u.id;
 /** The super admin. Section admins and leaders get their own, narrower permissions one by one. */
 const isAdmin = (u: Viewer) => u.role === 'admin';
@@ -175,14 +179,18 @@ export interface AwardArgs {
   description?: string;
   points: number;
   timeframe?: Timeframe;
+  /** The subject it was earned in. Filled in by itself for a teacher of one subject. */
+  subject?: string;
 }
 
-const canAwardToStudent = (actor: Actor, s: Student) => isAdmin(actor) || (isClassStaff(actor) && viewerClassNames(actor).includes(s.className));
+/** The classes whose students someone may award and give homework. Leaders who also teach have theirs too. */
+const workingClasses = (actor: Actor) => [...viewerClassNames(actor), ...taughtClassNames(actor)];
+const canAwardToStudent = (actor: Actor, s: Student) => isAdmin(actor) || workingClasses(actor).includes(s.className);
 const canAwardToFamily = (actor: Actor, f: Family) =>
-  isAdmin(actor) || (isClassStaff(actor) && f.children.some((c) => viewerClassNames(actor).includes(c.className)));
+  isAdmin(actor) || f.children.some((c) => workingClasses(actor).includes(c.className));
 
 const award = (db: DbState, actor: Actor, a: AwardArgs): ActionResult<{ activity: PointEntry }> => {
-  if (!isClassStaff(actor) && !isAdmin(actor)) return denied(db, actor, `${actor.name} (${actor.role}) tried to award points.`, 'Only teachers and administrators can award points.') as ActionResult<{ activity: PointEntry }>;
+  if (!isClassStaff(actor) && !isAdmin(actor) && !taughtClassNames(actor).length) return denied(db, actor, `${actor.name} (${actor.role}) tried to award points.`, 'Only teachers and administrators can award points.') as ActionResult<{ activity: PointEntry }>;
   const term = activeTermOf(db);
   if (!term) return fail('There is no active term. Ask an administrator to start a new term.') as ActionResult<{ activity: PointEntry }>;
   const pts = Math.round(Number(a.points));
@@ -204,9 +212,19 @@ const award = (db: DbState, actor: Actor, a: AwardArgs): ActionResult<{ activity
       db,
       actor,
       `Access Denied: ${actor.name} (${actor.role}) attempted to award points to ${student ? student.name : family.displayTitle}, outside their assigned classes.`,
-      `You can only award points to students in your assigned classes (${viewerClassNames(actor).join(', ') || 'none yet'}).`
+      `You can only award points to students in your assigned classes (${workingClasses(actor).join(', ') || 'none yet'}).`
     ) as ActionResult<{ activity: PointEntry }>;
   }
+
+  // the register belongs to the class teacher: with 15 subjects, one early morning must not count 15 times
+  const jobs = jobsOf(actor);
+  if (student && a.categoryId === 'attendance_punctuality' && !isAdmin(actor) && !viewerSectionHas(actor, student.className) && isSubjectOnly(jobs, student.className)) {
+    return fail(`Punctuality and attendance in ${student.className} are recorded by the class teacher. You can award ${student.name.split(' ')[0]} for homework, projects, participation and behaviour.`) as ActionResult<{ activity: PointEntry }>;
+  }
+  const taught = student ? subjectsIn(jobs, student.className) : [];
+  const subject = student && a.categoryId !== 'attendance_punctuality'
+    ? findSubject(taught, String(a.subject || '')) || (taught.length === 1 && isSubjectOnly(jobs, student.className) ? taught[0] : undefined)
+    : undefined;
 
   const rule = db.categoryRules.find((r) => r.id === a.categoryId);
   const awarderId = staffIdOf(actor);
@@ -225,6 +243,7 @@ const award = (db: DbState, actor: Actor, a: AwardArgs): ActionResult<{ activity
     categoryName: rule?.name || a.categoryId,
     categoryType: rule?.type || (student ? 'student' : 'parent'),
     title,
+    ...(subject ? { subject } : {}),
     description: String(a.description || '').trim(),
     rawPoints: pts,
     timestamp: new Date(nowMs).toISOString(),
@@ -248,7 +267,7 @@ const award = (db: DbState, actor: Actor, a: AwardArgs): ActionResult<{ activity
     recipientName: family.displayTitle,
     targetAudience: 'family',
     title: `Points Awarded: ${pts > 0 ? '+' : ''}${pts} pts for ${student ? student.name : 'Parent Participation'}`,
-    body: `${title}${activity.description ? `. ${activity.description}` : ''}. Credited by ${actor.name} to your family Impact Score.`,
+    body: `${title}${activity.description ? `. ${activity.description}` : ''}${subject ? ` (${subject})` : ''}. Credited by ${actor.name} to your family Impact Score.`,
     priority: 'personal',
     channels: ['app'],
     sentAt: activity.timestamp,
@@ -324,7 +343,7 @@ const resolveCorrection = (db: DbState, actor: Actor, a: { correctionId: string;
   const act = db.activities.find((x) => x.id === c.activityId);
   const isOwn = !!act && viewerStaffIds(actor).includes(act.awardedByTeacherId);
   const inMySection = actor.role === 'section_admin' && !!act && awardInScope(db, actor, act);
-  if (!(isAdmin(actor) || inMySection || (actor.role === 'teacher' && isOwn))) {
+  if (!(isAdmin(actor) || inMySection || ((actor.role === 'teacher' || taughtClassNames(actor).length > 0) && isOwn))) {
     return denied(db, actor, `Unauthorized attempt by ${actor.name} to resolve a correction for "${c.activityTitle}".`, 'Teachers can only review corrections for their own awards. School administrators can resolve all requests.');
   }
   const note = String(a.note || '').trim();
@@ -521,7 +540,7 @@ const sendMessage = (db: DbState, actor: Actor, a: SendArgs): ActionResult<{ mes
 /** Homework for one class. Parents get it in the app and, if they agreed to alerts, on WhatsApp. */
 const sendAssignment = (db: DbState, actor: Actor, a: { className: string; subject?: string; title: string; details?: string; dueOn?: string }): ActionResult => {
   const className = String(a.className || '');
-  if (!(isAdmin(actor) || isClassStaff(actor)) || (!isAdmin(actor) && !viewerClassNames(actor).includes(className))) {
+  if (!isAdmin(actor) && !workingClasses(actor).includes(className)) {
     return denied(db, actor, `${actor.name} (${actor.role}) tried to send an assignment to ${className || 'no class'}.`, 'You can send assignments only to the classes you teach.');
   }
   const cls = db.classes.find((c) => c.name === className && !c.isArchived);
@@ -529,7 +548,12 @@ const sendAssignment = (db: DbState, actor: Actor, a: { className: string; subje
   const title = String(a.title || '').trim().slice(0, 120);
   if (!title) return fail('Please say what the assignment is.');
   const details = String(a.details || '').trim().slice(0, 2000);
-  const subject = String(a.subject || '').trim().slice(0, 60) || 'Assignment';
+  const asked = String(a.subject || '').trim().slice(0, 60);
+  // a subject teacher sets homework in their own subjects
+  const mine = isAdmin(actor) || viewerSectionHas(actor, className) ? 'any' : homeworkSubjects(jobsOf(actor), className);
+  if (mine !== 'any' && !mine.length) return fail(`You are the class teacher of ${className}. Homework there comes from the subject teachers.`);
+  if (mine !== 'any' && asked && !findSubject(mine, asked)) return fail(`In ${className} you teach ${mine.join(' and ')}. Please choose one of your own subjects.`);
+  const subject = (mine === 'any' ? findSubject(db.settings.subjects, asked) || asked : findSubject(mine, asked) || (mine.length === 1 ? mine[0] : '')) || 'Assignment';
   const dueOn = String(a.dueOn || '').trim();
   if (dueOn && (!/^\d{4}-\d{2}-\d{2}$/.test(dueOn) || Number.isNaN(Date.parse(dueOn)))) return fail('Please choose a valid due date.');
   const now = new Date().toISOString();
@@ -655,6 +679,7 @@ const updateWeights = (db: DbState, actor: Actor, a: { weights?: Record<string, 
 const updateSettings = (db: DbState, actor: Actor, a: { patch: Partial<AppSettings> }): ActionResult => {
   if (!isAdmin(actor)) return denied(db, actor, `${actor.name} (${actor.role}) tried to change settings.`, 'Only School Administrators can change system settings.');
   const next: AppSettings = { ...db.settings, ...(a.patch || {}) };
+  next.subjects = db.settings.subjects; // changed only through the list of subjects
   next.publicTopCount = clamp(Math.round(Number(next.publicTopCount)) || 3, 1, 10);
   next.flagThresholdPoints = clamp(Math.round(Number(next.flagThresholdPoints)) || 25, 5, 500);
   next.flagRapidAwardCount = clamp(Math.round(Number(next.flagRapidAwardCount)) || 3, 2, 20);
@@ -1293,48 +1318,150 @@ const linkParent = (db: DbState, actor: Actor, a: { parentId: string; familyId: 
   return ok(`${p.name} is now linked to ${fam.displayTitle}.`);
 };
 
-const setTeacherClasses = (db: DbState, teacherId: string, classNames: string[]) => {
+/** Saves someone's jobs on the teacher record, the classes and the account together. */
+const setTeacherJobs = (db: DbState, teacherId: string, jobs: Jobs & { assignedClasses: string[] }) => {
   const t = db.teachers.find((x) => x.id === teacherId);
   if (!t) return;
-  t.assignedClasses = classNames;
+  const { assignedClasses, classTeacherOf, teaching } = jobs;
+  Object.assign(t, { assignedClasses, classTeacherOf, teaching });
   db.classes.forEach((c) => {
-    c.teacherIds = classNames.includes(c.name) ? Array.from(new Set([...c.teacherIds, teacherId])) : c.teacherIds.filter((id) => id !== teacherId);
+    c.teacherIds = assignedClasses.includes(c.name) ? Array.from(new Set([...c.teacherIds, teacherId])) : c.teacherIds.filter((id) => id !== teacherId);
   });
   db.users.forEach((u) => {
-    if (u.role === 'teacher' && u.linkedEntities?.teacherId === teacherId) u.linkedEntities = { ...u.linkedEntities, assignedClasses: classNames };
+    if (u.linkedEntities?.teacherId !== teacherId) return;
+    if (u.role === 'teacher') u.linkedEntities = { ...u.linkedEntities, assignedClasses, classTeacherOf, teaching };
+    else if (isLeader(u)) u.linkedEntities = { ...u.linkedEntities, taughtClasses: assignedClasses, classTeacherOf, teaching };
   });
 };
 
-const addTeacher = (db: DbState, actor: Actor, a: { name: string; email: string; assignedClasses?: string[] }): ActionResult<{ newUserIds: string[] }> => {
-  const wanted = a.assignedClasses || [];
-  const d = requireSection(db, actor, 'add a teacher', wanted.every((c) => viewerClassNames(actor).includes(c)));
-  if (d) return d as ActionResult<{ newUserIds: string[] }>;
-  const name = String(a.name || '').trim();
-  if (!name) return fail('Please enter the teacher’s name.') as ActionResult<{ newUserIds: string[] }>;
-  if (actor.role === 'section_admin' && !wanted.length) return fail('Please choose at least one class for this teacher.') as ActionResult<{ newUserIds: string[] }>;
-  const classes = wanted.filter((c) => db.classes.some((k) => k.name === c));
-  const teacher: Teacher = { id: uid('teach'), name, email: String(a.email || '').trim(), assignedClasses: [], isActive: true };
-  const r = createUser(db, { name, email: teacher.email || '', role: 'teacher', linkedEntities: { teacherId: teacher.id, assignedClasses: classes } });
-  if (typeof r === 'string') return fail(r) as ActionResult<{ newUserIds: string[] }>;
-  db.teachers.push(teacher);
-  setTeacherClasses(db, teacher.id, classes);
-  audit(db, actor, 'ADD_TEACHER', `Added teacher ${name} (${classes.join(', ') || 'no classes yet'}).`);
-  return ok(`${name} added.`, { newUserIds: [r.id] });
+const openClass = (db: DbState, name: string) => db.classes.some((k) => k.name === name && !k.isArchived);
+const jobsText = (j: Jobs) => jobLines(j).join('; ') || 'no classes';
+
+/** Reads jobs sent by the browser, keeping only real classes and subjects on the school's list. */
+const readJobs = (db: DbState, a: { classTeacherOf?: unknown; teaching?: unknown; otherClasses?: unknown }): Required<Jobs> | string => {
+  const names = (v: unknown) => (Array.isArray(v) ? v : []).map(String).filter((c) => openClass(db, c));
+  const teaching: TeachingJob[] = [];
+  for (const t of Array.isArray(a.teaching) ? (a.teaching as Partial<TeachingJob>[]) : []) {
+    const subject = findSubject(db.settings.subjects, String(t?.subject || ''));
+    if (!subject) return `“${String(t?.subject || '')}” is not on the school’s list of subjects.`;
+    if (openClass(db, String(t?.className))) teaching.push({ subject, className: String(t.className) });
+  }
+  return withAllClasses(names(a.classTeacherOf), teaching, names(a.otherClasses));
 };
 
+/** A school leader who also teaches has a teacher record of their own, tied to their login. */
+const teacherRecordFor = (db: DbState, leader: UserAccount): Teacher => {
+  const known = db.teachers.find((x) => x.id === leader.linkedEntities?.teacherId);
+  if (known) return known;
+  const t: Teacher = { id: uid('teach'), name: leader.name, email: leader.email, assignedClasses: [], leaderUserId: leader.id, isActive: true };
+  db.teachers.push(t);
+  leader.linkedEntities = { ...leader.linkedEntities, teacherId: t.id };
+  return t;
+};
+
+const SUBJECTS_MAX = 80;
+interface JobArgs { classTeacherOf?: string[]; teaching?: TeachingJob[] }
+
+const addTeacher = (db: DbState, actor: Actor, a: { name: string; email: string; assignedClasses?: string[] } & JobArgs): ActionResult<{ newUserIds: string[]; teacherId: string }> => {
+  type R = ActionResult<{ newUserIds: string[]; teacherId: string }>;
+  const named = a.classTeacherOf || a.teaching ? readJobs(db, a) : undefined;
+  if (typeof named === 'string') return fail(named) as R;
+  const wanted = named ? named.assignedClasses : a.assignedClasses || [];
+  const d = requireSection(db, actor, 'add a teacher', wanted.every((c) => viewerClassNames(actor).includes(c)));
+  if (d) return d as R;
+  const name = String(a.name || '').trim();
+  if (!name) return fail('Please enter the teacher’s name.') as R;
+  if (actor.role === 'section_admin' && !wanted.length) return fail('Please choose at least one class for this teacher.') as R;
+  const jobs = named || { assignedClasses: wanted.filter((c) => db.classes.some((k) => k.name === c)) };
+  const teacher: Teacher = { id: uid('teach'), name, email: String(a.email || '').trim(), assignedClasses: [], isActive: true };
+  const r = createUser(db, { name, email: teacher.email || '', role: 'teacher', linkedEntities: { teacherId: teacher.id, ...jobs } });
+  if (typeof r === 'string') return fail(r) as R;
+  db.teachers.push(teacher);
+  setTeacherJobs(db, teacher.id, jobs);
+  audit(db, actor, 'ADD_TEACHER', `Added teacher ${name} (${jobsText(jobs)}).`);
+  return ok(`${name} added.`, { newUserIds: [r.id], teacherId: teacher.id });
+};
+
+/** A head of section decides only about their own classes. What the teacher does elsewhere stays. */
+const keepElsewhere = (actor: Actor, before: Jobs | undefined, wanted: Required<Jobs>): { jobs: Required<Jobs>; allowed: boolean } => {
+  if (actor.role !== 'section_admin') return { jobs: wanted, allowed: true };
+  const mine = viewerClassNames(actor);
+  const away = (c: string) => !mine.includes(c);
+  const old = { own: classTeacherClasses(before || {}).filter(away), teaching: (before?.teaching || []).filter((t) => away(t.className)), other: unsortedClasses(before || {}).filter(away) };
+  const had = new Set([...old.own, ...old.teaching.map((t) => t.className), ...old.other]);
+  return {
+    allowed: wanted.assignedClasses.every((c) => !away(c) || had.has(c)),
+    jobs: withAllClasses(
+      [...wanted.classTeacherOf.filter((c) => !away(c)), ...old.own],
+      [...wanted.teaching.filter((t) => !away(t.className)), ...old.teaching],
+      [...wanted.assignedClasses.filter((c) => !away(c)), ...old.other]
+    )
+  };
+};
+
+/** What a teacher does: class teacher of these classes, these subjects in those classes. A school leader
+ *  who also teaches is given by their account; the super admin decides about them. */
+const setTeaching = (db: DbState, actor: Actor, a: { teacherId?: string; userId?: string; otherClasses?: string[] } & JobArgs): ActionResult => {
+  let t = db.teachers.find((x) => x.id === a.teacherId);
+  const leader = a.userId ? db.users.find((u) => u.id === a.userId && isLeader(u)) : undefined;
+  if (leader && !t) t = db.teachers.find((x) => x.id === leader.linkedEntities?.teacherId);
+  const jobs = readJobs(db, a);
+  if (typeof jobs === 'string') return fail(jobs);
+  // a class nobody has sorted yet can be kept or dropped here, but not added
+  const before = t && { ...t };
+  const other = new Set(unsortedClasses(before || {}));
+  const wanted = withAllClasses(jobs.classTeacherOf, jobs.teaching, (a.otherClasses || []).filter((c) => other.has(c)));
+  const own = keepElsewhere(actor, before, wanted);
+  const d = leader || t?.leaderUserId
+    ? requireAdmin(db, actor, 'change what a school leader teaches')
+    : requireSection(db, actor, 'assign classes', !!t && teacherInScope(actor, t) && own.allowed);
+  if (d) return d;
+  if (!t && !leader) return fail('Teacher not found.');
+  t ||= teacherRecordFor(db, leader!);
+  setTeacherJobs(db, t.id, own.jobs);
+  audit(db, actor, 'ASSIGN_CLASSES', `Set what ${t.name} teaches: ${jobsText(own.jobs)}.`);
+  return ok(own.jobs.assignedClasses.length ? `Saved. ${t.name}: ${jobsText(own.jobs)}.` : `${t.name} has no classes now.`);
+};
+
+/** The plain list of classes, from before subjects. Jobs in the classes that stay are kept. */
 const assignTeacher = (db: DbState, actor: Actor, a: { teacherId: string; classNames: string[] }): ActionResult => {
   const t = db.teachers.find((x) => x.id === a.teacherId);
-  // a section admin decides only about their own classes; what the teacher has elsewhere stays
   const mine = viewerClassNames(actor);
   const wanted = a.classNames || [];
   const elsewhere = actor.role === 'section_admin' && t ? t.assignedClasses.filter((c) => !mine.includes(c)) : [];
-  const d = requireSection(db, actor, 'assign classes', !!t && teacherInScope(actor, t) && wanted.every((c) => mine.includes(c) || elsewhere.includes(c)));
+  const d = t?.leaderUserId ? requireAdmin(db, actor, 'change what a school leader teaches')
+    : requireSection(db, actor, 'assign classes', !!t && teacherInScope(actor, t) && wanted.every((c) => mine.includes(c) || elsewhere.includes(c)));
   if (d) return d;
   if (!t) return fail('Teacher not found.');
-  const names = [...new Set([...elsewhere, ...wanted])].filter((c) => db.classes.some((k) => k.name === c && !k.isArchived));
-  setTeacherClasses(db, t.id, names);
+  const names = [...new Set([...elsewhere, ...wanted])].filter((c) => openClass(db, c));
+  setTeacherJobs(db, t.id, { assignedClasses: names, classTeacherOf: t.classTeacherOf?.filter((c) => names.includes(c)), teaching: t.teaching?.filter((x) => names.includes(x.className)) });
   audit(db, actor, 'ASSIGN_CLASSES', `Assigned ${t.name} to: ${names.join(', ') || 'no classes'}.`);
   return ok(`${t.name} now teaches ${names.join(', ') || 'no classes'}.`);
+};
+
+/** The school's list of subjects. Renaming one also renames it for everyone who teaches it. */
+const editSubjects = (db: DbState, actor: Actor, a: { add?: string; rename?: { from: string; to: string }; remove?: string }): ActionResult => {
+  const d = requireAdmin(db, actor, 'change the list of subjects');
+  if (d) return d;
+  const list = db.settings.subjects;
+  const clean = (v: unknown) => String(v || '').trim().replace(/\s+/g, ' ').slice(0, 60);
+  const save = (subjects: string[], what: string) => { db.settings = { ...db.settings, subjects }; audit(db, actor, 'EDIT_SUBJECTS', what); return ok(what); };
+  const next = clean(a.add || a.rename?.to);
+  if (a.add || a.rename) {
+    if (!next) return fail('Please type the name of the subject.');
+    const same = findSubject(list, next);
+    if (same && same !== findSubject(list, a.rename?.from || '')) return fail(`${same} is already on the list.`);
+  }
+  if (a.add) return list.length >= SUBJECTS_MAX ? fail('The list is full. Remove a subject first.') : save([...list, next], `${next} added to the subjects.`);
+  const old = findSubject(list, a.rename?.from || a.remove || '');
+  if (!old) return fail('That subject is not on the list.');
+  const taughtBy = db.teachers.filter((t) => t.teaching?.some((x) => x.subject === old));
+  if (a.remove) {
+    if (taughtBy.length) return fail(`${old} is taught by ${taughtBy.slice(0, 3).map((t) => t.name).join(', ')}${taughtBy.length > 3 ? ` and ${taughtBy.length - 3} more` : ''}. Take it away from them first.`);
+    return save(list.filter((s) => s !== old), `${old} removed from the subjects.`);
+  }
+  taughtBy.forEach((t) => setTeacherJobs(db, t.id, { assignedClasses: t.assignedClasses, classTeacherOf: t.classTeacherOf, teaching: t.teaching!.map((x) => (x.subject === old ? { ...x, subject: next } : x)) }));
+  return save(list.map((s) => (s === old ? next : s)), `${old} is now called ${next}.`);
 };
 
 export const LEADER_TITLES = ['Head of Schools', 'Managing Director', 'HR Manager'] as const;
@@ -1476,7 +1603,7 @@ const importStudents = (db: DbState, actor: Actor, a: { rows: ImportRow[]; creat
 
 
 export interface ParentImportRow { name: string; email?: string; phone?: string; family?: string; surname?: string; child?: string; className?: string; arm?: string }
-export interface TeacherImportRow { name: string; email?: string; classes?: string }
+export interface TeacherImportRow { name: string; email?: string; classTeacher?: string; subject?: string; classes?: string }
 
 const importParents = (db: DbState, actor: Actor, a: { rows: ParentImportRow[]; offset?: number }): ActionResult<{ added: number; errors: string[] }> => {
   const d = requireAdmin(db, actor, 'import parents');
@@ -1519,55 +1646,89 @@ const importParents = (db: DbState, actor: Actor, a: { rows: ParentImportRow[]; 
   return ok(added ? `${added} parent${added === 1 ? '' : 's'} imported.` : 'No parents were imported.', { added, errors }, added ? 'success' : 'warning');
 };
 
-const importTeachers = (db: DbState, actor: Actor, a: { rows: TeacherImportRow[]; offset?: number }): ActionResult<{ added: number; errors: string[] }> => {
+const importTeachers = (db: DbState, actor: Actor, a: { rows: TeacherImportRow[]; offset?: number }): ActionResult<{ added: number; updated?: number; errors: string[] }> => {
   const d = requireAdmin(db, actor, 'import teachers');
   if (d) return { ...d, data: { added: 0, errors: [d.message] } };
   if ((a.rows || []).length > IMPORT_MAX) return { ...fail(`Send at most ${IMPORT_MAX} rows at a time.`), data: { added: 0, errors: [`Send at most ${IMPORT_MAX} rows at a time.`] } };
   const errors: string[] = [];
   let added = 0;
-  (a.rows || []).forEach((r, i) => {
-    const line = rowLine(a, i);
-    const name = String(r.name || '').trim();
-    if (!name) return void errors.push(`Row ${line}: name is missing.`);
-    const email = String(r.email || '').trim();
-    if (db.teachers.some((t) => t.isActive !== false && ((email && (t.email || '').toLowerCase() === email.toLowerCase()) || t.name.toLowerCase() === name.toLowerCase()))) return void errors.push(`Row ${line}: ${name} is already a teacher.`);
-    const wanted = String(r.classes || '').split(/[;|,\/&]+|\band\b/i).map((x) => x.trim()).filter(Boolean);
-    const classNames: string[] = [];
-    let lastBase = '';
-    const addClass = (c: { name: string }) => { if (!classNames.includes(c.name)) classNames.push(c.name); };
+  const updated = new Set<string>();
+  /** Finds the classes named in one cell. Real Seaside classes that are missing are created. */
+  const classesFrom = (cell: unknown, line: number, name: string): string[] => {
+    const found: string[] = [];
+    const add = (n: string) => { if (!found.includes(n)) found.push(n); };
     const ensure = (pc: { name: string; base: string; section: string; arm?: string }) => {
       let c = db.classes.find((k) => k.name.toLowerCase() === pc.name.toLowerCase() && !k.isArchived);
       if (!c) {
         c = { id: `class-${pc.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}`, name: pc.name, yearGroup: pc.base, section: pc.section, arm: pc.arm, teacherIds: [], studentIds: [] };
         db.classes.push(c);
       }
-      return c;
+      return c.name;
     };
-    wanted.forEach((w) => {
-      // "Beta" on its own continues the class before it: "Year 7 Alpha / Beta"
-      const token = /^(alpha|beta|a|b)$/i.test(w) && lastBase ? `${lastBase} ${w}` : w;
-      let pc = parseSchoolClass(token);
+    splitClasses(cell).forEach((w) => {
+      const pc = parseSchoolClass(w);
       if (pc && 'error' in pc && /needs an arm/.test(pc.error)) {
         // "Year 8" with no arm means both arms
-        const both = ['Alpha', 'Beta'].map((arm) => parseSchoolClass(token, arm)).filter((x): x is Exclude<typeof x, null | { error: string }> => !!x && !('error' in x));
-        both.forEach((x) => { addClass(ensure(x)); lastBase = x.base; });
+        SECONDARY_ARMS.forEach((arm) => { const x = parseSchoolClass(w, arm); if (x && !('error' in x)) add(ensure(x)); });
         return;
       }
       if (pc && 'error' in pc) return void errors.push(`Row ${line}: ${pc.error} (${name} was not given “${w}”).`);
-      if (pc) { addClass(ensure(pc)); lastBase = pc.base; return; }
+      if (pc) return add(ensure(pc));
       const c = db.classes.find((k) => k.name.toLowerCase() === w.toLowerCase() && !k.isArchived);
-      if (c) addClass(c);
+      if (c) add(c.name);
       else errors.push(`Row ${line}: class “${w}” is not a Seaside class, so ${name} was not given it.`);
     });
-    const teacher: Teacher = { id: uid('teach'), name, email, assignedClasses: [], isActive: true };
-    const u = createUser(db, { name, email, role: 'teacher', linkedEntities: { teacherId: teacher.id, assignedClasses: classNames } });
+    return found;
+  };
+  (a.rows || []).forEach((r, i) => {
+    const line = rowLine(a, i);
+    const name = String(r.name || '').trim();
+    if (!name) return void errors.push(`Row ${line}: name is missing.`);
+    const email = String(r.email || '').trim();
+    const sameEmail = (x?: string) => !!email && (x || '').toLowerCase() === email.toLowerCase();
+    const sameName = (x: string) => x.toLowerCase() === name.toLowerCase();
+    const withJobs = !!(String(r.subject || '').trim() || String(r.classTeacher || '').trim());
+    let teacher = db.teachers.find((t) => t.isActive !== false && sameEmail(t.email)) || db.teachers.find((t) => t.isActive !== false && sameName(t.name));
+    if (teacher && !withJobs) return void errors.push(`Row ${line}: ${name} is already a teacher.`);
+    // the same name with another email could be another person
+    if (teacher && email && teacher.email && !isPlaceholderEmail(teacher.email) && !sameEmail(teacher.email)) return void errors.push(`Row ${line}: there is already a teacher called ${name} with another email address, so this row was skipped.`);
+
+    const classes = classesFrom(r.classes, line, name);
+    const own = classesFrom(r.classTeacher, line, name);
+    const teaching: TeachingJob[] = [];
+    const subjects = String(r.subject || '').split(/[;|,/&\n]+/).map((x) => x.trim()).filter(Boolean);
+    if (subjects.length && !classes.length) errors.push(`Row ${line}: no class was given for ${subjects.join(', ')}, so ${name} was not given it.`);
+    else subjects.forEach((x) => {
+      const { name: subject, known } = subjectFromText(x, db.settings.subjects);
+      if (!known) {
+        if (db.settings.subjects.length >= SUBJECTS_MAX) return void errors.push(`Row ${line}: the list of subjects is full, so “${subject}” was left out.`);
+        db.settings = { ...db.settings, subjects: [...db.settings.subjects, subject] };
+        errors.push(`Row ${line}: “${subject}” was not on the list of subjects, so it was added. If it is a spelling mistake, correct it under People, Teachers, Subjects.`);
+      }
+      classes.forEach((className) => teaching.push({ subject, className }));
+    });
+    const plain = subjects.length ? [] : classes;
+
+    const leader = !teacher ? db.users.find((u) => isLeader(u) && u.isActive !== false && sameEmail(u.email)) || (!email ? db.users.find((u) => isLeader(u) && u.isActive !== false && sameName(u.name)) : undefined) : undefined;
+    if (leader && !withJobs) return void errors.push(`Row ${line}: ${name} already has a login as ${roleLabel(leader)}. Add a Subject or a Class teacher column to say what they teach.`);
+    if (leader) teacher = teacherRecordFor(db, leader);
+    if (teacher) {
+      setTeacherJobs(db, teacher.id, withAllClasses([...classTeacherClasses(teacher), ...own], [...(teacher.teaching || []), ...teaching], [...unsortedClasses(teacher), ...plain]));
+      updated.add(teacher.id);
+      return;
+    }
+    const jobs: Jobs & { assignedClasses: string[] } = withJobs ? withAllClasses(own, teaching, plain) : { assignedClasses: plain };
+    teacher = { id: uid('teach'), name, email, assignedClasses: [], isActive: true };
+    const u = createUser(db, { name, email, role: 'teacher', linkedEntities: { teacherId: teacher.id, ...jobs } });
     if (typeof u === 'string') return void errors.push(`Row ${line}: ${name} could not be added (${u})`);
     db.teachers.push(teacher);
-    setTeacherClasses(db, teacher.id, classNames);
+    setTeacherJobs(db, teacher.id, jobs);
     added++;
   });
-  if (added) audit(db, actor, 'IMPORT_TEACHERS', `Imported ${added} teacher${added === 1 ? '' : 's'} from CSV (${errors.length} note${errors.length === 1 ? '' : 's'}).`);
-  return ok(added ? `${added} teacher${added === 1 ? '' : 's'} imported.` : 'No teachers were imported.', { added, errors }, added ? 'success' : 'warning');
+  const more = updated.size;
+  if (added || more) audit(db, actor, 'IMPORT_TEACHERS', `Imported ${added} teacher${added === 1 ? '' : 's'} from a file and added to what ${more} already teach${more === 1 ? 'es' : ''} (${errors.length} note${errors.length === 1 ? '' : 's'}).`);
+  const said = [added ? `${added} teacher${added === 1 ? '' : 's'} imported.` : '', more ? `${more} already here: their subjects and classes were added.` : ''].filter(Boolean).join(' ');
+  return ok(said || 'No teachers were imported.', { added, updated: more, errors }, said ? 'success' : 'warning');
 };
 
 /** Anyone can change their own username. */
@@ -1643,7 +1804,10 @@ const clearSampleData = (db: DbState, actor: Actor, a: { confirm?: string }): Ac
   const keepUsers = db.users.filter((u) => isLeader(u) && !(SAMPLE_ADMIN_IDS.includes(u.id) && u.id !== actor.id));
   if (!keepUsers.some((u) => u.id === actor.id)) return fail('Your own account could not be found.');
   const counts = { families: db.families.length, students: db.students.length, parents: db.parents.length, teachers: db.teachers.length, accounts: db.users.length - keepUsers.length };
-  db.users = keepUsers;
+  db.users = keepUsers.map((u) => {
+    const { teacherId: _t, taughtClasses: _c, classTeacherOf: _o, teaching: _s, ...rest } = u.linkedEntities || {};
+    return { ...u, linkedEntities: rest };
+  });
   db.families = [];
   db.students = [];
   db.parents = [];
@@ -1731,6 +1895,8 @@ export const ACTIONS = {
   addTeacher,
   addLeader,
   assignTeacher,
+  setTeaching,
+  editSubjects,
   setAccountActive,
   createClass,
   setupSchoolClasses,
@@ -1926,7 +2092,7 @@ export const buildClientState = (stored: DbState, account: Actor & Partial<UserA
     classes = db.classes;
     teachers = db.teachers;
   } else if (isClassStaff(user)) {
-    const mine = viewerClassNames(user);
+    const mine = [...viewerClassNames(user), ...taughtClassNames(user)];
     classes = db.classes.filter((c) => mine.includes(c.name));
     teachers = db.teachers.filter((t) => viewerStaffIds(user).includes(t.id) || teacherInScope(user, t));
   } else {

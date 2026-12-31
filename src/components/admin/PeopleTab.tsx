@@ -4,6 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { roleTitle } from '../../utils/permissions';
 import type { UserAccount } from '../../types/pulse';
 import { LeadershipCard } from './LeadershipCard';
+import { TeachersPanel } from './TeachersPanel';
 import { usePulse, type RunResult } from '../../context/PulseContext';
 import { EmptyState } from '../ui/AppStates';
 import { EditableAvatar } from '../PhotoDialog';
@@ -19,7 +20,7 @@ type Sub = 'families' | 'students' | 'parents' | 'staff' | 'accounts';
 export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({ onCredentials }) => {
   const { currentUser } = useAuth();
   const full = currentUser?.role === 'admin'; // section admins look after their own students and teachers
-  const { families, students, parents, teachers, classes, accounts, run, busy } = usePulse();
+  const { families, students, parents, classes, accounts, run, busy } = usePulse();
   const messagingOn = useMessagingAvailable();
   const [sub, setSub] = useState<Sub>(full ? 'families' : 'students');
   const [editFamily, setEditFamily] = useState<string | null>(null);
@@ -35,9 +36,6 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
   const [parConsent, setParConsent] = useState(false);
   const [parFamily, setParFamily] = useState('');
   const [parAccount, setParAccount] = useState(true);
-  const [tName, setTName] = useState('');
-  const [tEmail, setTEmail] = useState('');
-  const [tClass, setTClass] = useState('');
   const [q, setQ] = useState('');
 
   const activeClasses = classes.filter((c) => !c.isArchived);
@@ -148,36 +146,7 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
         </>
       )}
 
-      {sub === 'staff' && (
-        <>
-          <FormCard icon={UserCog} title="Add a teacher" subtitle="A sign-in is created with a one-time temporary password.">
-            <form className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 items-end" onSubmit={async (e) => { e.preventDefault(); const r = await wrap('addTeacher', { name: tName, email: tEmail, assignedClasses: tClass ? [tClass] : [] }); if (r.ok) { setTName(''); setTEmail(''); } }}>
-              <Field label="Name"><input required value={tName} onChange={(e) => setTName(e.target.value)} className={inputCls} /></Field>
-              <Field label="Email"><input required type="email" value={tEmail} onChange={(e) => setTEmail(e.target.value)} className={inputCls} /></Field>
-              <Field label={full ? 'Class (optional)' : 'Class'}><select required={!full} value={tClass} onChange={(e) => setTClass(e.target.value)} className={inputCls}><option value="">Choose…</option>{activeClasses.map((c) => <option key={c.id}>{c.name}</option>)}</select></Field>
-              <Btn type="submit" disabled={busy || !tName.trim() || !tEmail.trim() || (!full && !tClass)}><Plus className="w-4 h-4" /> Add teacher</Btn>
-            </form>
-          </FormCard>
-          <Card title="Who teaches which class" subtitle="Teachers can only award points to students in the classes ticked here.">
-            {teachers.length === 0 ? <EmptyState icon={<UserCog className="w-6 h-6" />} title="No teachers yet" description="Add a teacher above." /> : (
-              <ul className="divide-y divide-slate-100">
-                {teachers.filter((t) => match(t.name, t.email)).map((t) => (
-                  <li key={t.id} className="py-3 text-xs space-y-2">
-                    <div className="font-semibold text-slate-900 flex items-center gap-3"><EditableAvatar name={t.name} avatarKey={`teacher:${t.id}`} size="sm" role="teacher" rounded="full" editable /><span>{t.name} <span className="font-normal text-slate-500">{t.email}</span></span></div>
-                    {messagingOn && <PhoneEditor account={accounts.find((a) => a.linkedEntities?.teacherId === t.id)} />}
-                    <div className="flex flex-wrap gap-2">
-                      {activeClasses.map((c) => {
-                        const on = t.assignedClasses.includes(c.name);
-                        return <label key={c.id} className={`pick inline-flex items-center gap-2 px-3 min-h-[46px] rounded-lg font-bold ${on ? 'text-[#0040A0]' : 'text-slate-700'}`}><input type="checkbox" checked={on} onChange={() => run('assignTeacher', { teacherId: t.id, classNames: on ? t.assignedClasses.filter((n) => n !== c.name) : [...t.assignedClasses, c.name] })} />{c.name}</label>;
-                      })}
-                      {activeClasses.length === 0 && <span className="text-slate-500">Create a class first (Classes and terms).</span>}
-                    </div>
-                  </li>))}
-              </ul>
-            )}
-          </Card>
-        </>
-      )}
+      {sub === 'staff' && <TeachersPanel onCredentials={onCredentials} match={match} />}
 
       {sub === 'accounts' && full && <LeadershipCard busy={busy} onAdd={(args) => wrap('addLeader', args)} />}
       {sub === 'accounts' && (

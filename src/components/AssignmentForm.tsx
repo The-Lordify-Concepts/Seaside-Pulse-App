@@ -2,18 +2,26 @@ import React, { useState } from 'react';
 import { BookOpen } from 'lucide-react';
 import { usePulse } from '../context/PulseContext';
 import { useMessagingAvailable } from '../lib/capabilities';
+import { useAuth } from '../context/AuthContext';
+import { homeworkSubjects, jobsOf } from '../../shared/teaching';
 import { Btn, Field, inputCls } from './admin/ui';
 import { FormCard } from './ui/Form';
 
 /** The one thing teachers send home: the day's assignment, to a whole class. */
 export const AssignmentForm: React.FC<{ classNames: string[]; onDone: () => void }> = ({ classNames, onDone }) => {
-  const { run, busy } = usePulse();
+  const { run, busy, settings } = usePulse();
+  const jobs = jobsOf(useAuth().currentUser);
   const whatsapp = useMessagingAvailable();
   const [className, setClassName] = useState(classNames[0] || '');
-  const [subject, setSubject] = useState('');
+  const [picked, setSubject] = useState('');
   const [title, setTitle] = useState('');
   const [details, setDetails] = useState('');
   const [dueOn, setDueOn] = useState('');
+
+  // a subject teacher chooses from their own subjects in this class; whoever teaches the class everything, from the whole list
+  const mine = homeworkSubjects(jobs, className);
+  const choices = mine === 'any' ? settings.subjects : mine;
+  const subject = choices.length === 1 ? choices[0] : choices.includes(picked) ? picked : '';
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -23,11 +31,11 @@ export const AssignmentForm: React.FC<{ classNames: string[]; onDone: () => void
 
   return (
     <FormCard title="Send an assignment" icon={BookOpen} onClose={onDone} subtitle={`Every student in the class and their parents see it${whatsapp ? '. It is also sent to the WhatsApp of parents who agreed' : ''}.`}>
-      {classNames.length === 0 ? <p className="text-sm text-slate-600">You have no class yet. Please ask the school office to assign one.</p> : (
+      {classNames.length === 0 ? <p className="text-sm text-slate-600">You have no subject to set homework in yet. Please ask the school office to add the subjects you teach.</p> : (
         <form onSubmit={submit} className="space-y-4">
           <div className="grid sm:grid-cols-3 gap-3">
             <Field label="Class"><select value={className} onChange={(e) => setClassName(e.target.value)} className={inputCls}>{classNames.map((c) => <option key={c}>{c}</option>)}</select></Field>
-            <Field label="Subject"><input required maxLength={60} value={subject} onChange={(e) => setSubject(e.target.value)} placeholder="Mathematics" className={inputCls} /></Field>
+            <Field label="Subject"><select required value={subject} onChange={(e) => setSubject(e.target.value)} className={inputCls}>{choices.length !== 1 && <option value="">Choose…</option>}{choices.map((s) => <option key={s}>{s}</option>)}</select></Field>
             <Field label="Due date (optional)"><input type="date" value={dueOn} onChange={(e) => setDueOn(e.target.value)} className={inputCls} /></Field>
           </div>
           <Field label="Assignment"><input required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Workbook page 24, questions 1 to 10" className={inputCls} /></Field>

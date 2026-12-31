@@ -7,6 +7,7 @@
 // responds, so a parent's browser never receives another family's data.
 // ============================================================
 import { sectionOfClass } from './school';
+import { STARTER_SUBJECTS } from './teaching';
 import type {
   AppSettings,
   AuditLogEntry,
@@ -54,7 +55,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   quietTeacherAlerts: true,
   whatsappSummary: true,
   pollsOpen: false,
-  certificatesOpen: false
+  certificatesOpen: false,
+  subjects: STARTER_SUBJECTS
 };
 
 /** Who runs a section: "Nursery Section" gives Head of Nursery, "Grade School" gives Head of Grade School. */
@@ -84,6 +86,11 @@ export const isClassStaff = (user: Viewer | null | undefined): boolean => user?.
 export const seesWholeSchool = (user: Viewer | null | undefined): boolean => user?.role === 'admin' || user?.role === 'executive';
 export const viewerClassNames = (user: Viewer | null | undefined): string[] =>
   isClassStaff(user) ? user!.linkedEntities?.assignedClasses || [] : [];
+/** The classes a school leader also teaches. They may see and award these students, and set homework. */
+export const taughtClassNames = (user: Viewer | null | undefined): string[] =>
+  user && user.role !== 'teacher' ? user.linkedEntities?.taughtClasses || [] : [];
+/** Everyone this person may see: their own classes or section, and whatever else they teach. */
+const visibleClassNames = (user: Viewer | null | undefined): string[] => [...viewerClassNames(user), ...taughtClassNames(user)];
 export const viewerSection = (user: Viewer | null | undefined): string | undefined =>
   user?.role === 'section_admin' ? user.linkedEntities?.section : undefined;
 
@@ -106,7 +113,7 @@ export const canSeeFamilyDetail = (user: Viewer | null | undefined, family: Fami
   if (seesWholeSchool(user)) return true;
   if (user.role === 'parent' || user.role === 'student') return viewerFamilyId(user) === family.id;
   if (isClassStaff(user)) {
-    const mine = viewerClassNames(user);
+    const mine = visibleClassNames(user);
     return (family.children || []).some((c) => mine.includes(c.className));
   }
   return false;
@@ -117,7 +124,7 @@ export const canSeeStudentDetail = (user: Viewer | null | undefined, student: St
   if (seesWholeSchool(user)) return true;
   if (user.role === 'parent') return viewerFamilyId(user) === student.familyId;
   if (user.role === 'student') return user.linkedEntities?.studentId === student.id;
-  if (isClassStaff(user)) return viewerClassNames(user).includes(student.className);
+  if (isClassStaff(user)) return visibleClassNames(user).includes(student.className);
   return false;
 };
 
@@ -170,8 +177,8 @@ export const scopeParents = (user: Viewer | null | undefined, parents: Parent[],
   const visible = new Set(families.filter((f) => canSeeFamilyDetail(user, f)).map((f) => f.id));
   return parents
     .filter((p) => visible.has(p.familyId))
-    // teachers get names only – contact details stay with the office
-    .map((p) => (user.role === 'teacher' ? ({ id: p.id, name: p.name, familyId: p.familyId } as Parent) : p));
+    // teachers get names only – contact details stay with the office, and with the head of the section
+    .map((p) => (user.role === 'teacher' || !families.some((f) => f.id === p.familyId && f.children.some((c) => viewerClassNames(user).includes(c.className))) ? ({ id: p.id, name: p.name, familyId: p.familyId } as Parent) : p));
 };
 
 /** Admin-only fields never leave the office. */

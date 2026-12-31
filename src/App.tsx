@@ -20,7 +20,7 @@ import { CalendarView } from './components/CalendarView';
 import { OnboardingBanner } from './components/OnboardingBanner';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { ErrorScreen, LoadingScreen } from './components/ui/AppStates';
-import { isAwarder, isLeader, roleTitle } from './utils/permissions';
+import { alsoTeaches, isAwarder, isLeader, roleTitle } from './utils/permissions';
 import { AwardReminder } from './components/AwardReminder';
 import { PushInvite } from './components/NotificationSettings';
 import { WeekCard } from './components/WeekCard';
@@ -49,7 +49,8 @@ const AuthenticatedApp: React.FC = () => {
 
   // Check if currentTab is authorized for this role
   const isTabAllowed = (tab: string, userRole: string): boolean => {
-    if (userRole === 'admin') return true;
+    if (tab === 'my-classes' && alsoTeaches(currentUser)) return true;
+    if (userRole === 'admin') return tab !== 'my-classes';
     if (userRole === 'section_admin' || userRole === 'executive') {
       return ['leaderboard', 'parent-portal', 'point-records', 'communications', 'corrections', 'reports', 'fair-formula', 'calendar', 'admin'].includes(tab);
     }
@@ -112,7 +113,7 @@ const AuthenticatedApp: React.FC = () => {
   const homeExtras = currentTab === getDefaultTab() && role !== 'parent' ? (
     <>
       <PushInvite />
-      {role === 'teacher' && <AwardReminder onAward={() => { setSelectedStudentForModal(undefined); setIsRecordModalOpen(true); }} />}
+      {(role === 'teacher' || alsoTeaches(currentUser)) && <AwardReminder onAward={() => { setSelectedStudentForModal(undefined); setIsRecordModalOpen(true); }} />}
       <WeekCard onOpen={() => setCurrentTab('calendar')} />
       <QuoteCard />
     </>

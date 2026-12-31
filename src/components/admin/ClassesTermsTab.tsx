@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { classTeacherClasses, subjectsIn, unsortedClasses } from '../../../shared/teaching';
 import { Archive, CalendarPlus, Layers } from 'lucide-react';
 import { usePulse } from '../../context/PulseContext';
 import { EmptyState } from '../ui/AppStates';
@@ -13,7 +14,13 @@ export const ClassesTermsTab: React.FC = () => {
   const [confirmStart, setConfirmStart] = useState(false);
 
   const count = (name: string) => students.filter((s) => s.className === name && s.isActive !== false).length;
-  const teachersOf = (name: string) => teachers.filter((t) => t.assignedClasses.includes(name)).map((t) => t.name).join(', ') || 'No teacher yet';
+  const staffOf = (name: string) => {
+    const here = teachers.filter((t) => t.assignedClasses.includes(name));
+    const own = here.filter((t) => classTeacherClasses(t).includes(name)).map((t) => t.name);
+    const taught = here.flatMap((t) => subjectsIn(t, name).map((s) => `${s} (${t.name})`)).sort();
+    const rest = here.filter((t) => unsortedClasses(t).includes(name)).map((t) => t.name);
+    return { own: own.length ? `Class teacher: ${own.join(', ')}` : rest.length ? `Teachers: ${rest.join(', ')}` : 'No class teacher yet', taught };
+  };
 
   return (
     <div className="space-y-5">
@@ -44,7 +51,7 @@ export const ClassesTermsTab: React.FC = () => {
           <ul className="divide-y divide-slate-100">
             {classes.map((c) => (
               <li key={c.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
-                <div><div className="font-semibold text-slate-900">{c.name} <span className="font-normal text-slate-500">{c.section || c.yearGroup}</span> {c.isArchived && <Pill tone="slate">Archived</Pill>}</div><div className="text-slate-500">{count(c.name)} students · {teachersOf(c.name)}</div></div>
+                <div><div className="font-semibold text-slate-900">{c.name} <span className="font-normal text-slate-500">{c.section || c.yearGroup}</span> {c.isArchived && <Pill tone="slate">Archived</Pill>}</div><div className="text-slate-500">{count(c.name)} students · {staffOf(c.name).own}</div>{staffOf(c.name).taught.length > 0 && <div className="text-slate-600 mt-0.5">{staffOf(c.name).taught.join(', ')}</div>}</div>
                 <Btn tone="quiet" onClick={() => run('archiveClass', { classId: c.id, archived: !c.isArchived })}>{c.isArchived ? 'Restore' : 'Archive'}</Btn>
               </li>))}
           </ul>

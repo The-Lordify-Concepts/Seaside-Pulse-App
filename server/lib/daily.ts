@@ -11,7 +11,7 @@
  */
 import type { Message, SchoolEvent } from '../../src/types/pulse.js';
 import { addDays, daysBetween, eventDates, eventsBetween, eventsForSections, isQuiet, noSchoolOn, schoolTime, schoolWeek, viewerSections, weekday, weekdayName } from '../../shared/calendar.js';
-import { schoolDay, teachersWithoutAwards } from '../../shared/oversight.js';
+import { dailyClasses, schoolDay, teachersWithoutAwards } from '../../shared/oversight.js';
 import { withSectionClasses } from '../../shared/privacy.js';
 import { SECTIONS, sectionOfClass } from '../../shared/school.js';
 import { familyDay, summaryDayOf, summaryPush, summaryText, type FamilyDay } from '../../shared/summary.js';
@@ -102,8 +102,8 @@ function remindTeachers(db: DbShape, now: number, today: string) {
   if (!db.settings.teacherReminders || !inTerm(db) || schoolTime(now) >= db.settings.dayEndTime) return;
   const quiet = new Map(teachersWithoutAwards(db.teachers, db.activities, today, db.calendar, db.classes).map((t) => [t.id, t]));
   queuePush(db, connected(db).flatMap((u) => {
-    const t = u.role === 'teacher' ? quiet.get(u.linkedEntities?.teacherId || '') : undefined;
-    return t ? [{ userId: u.id, open: 'my-classes', hours: 3, ...teacherReminder(t.assignedClasses) }] : [];
+    const t = quiet.get(u.linkedEntities?.teacherId || '');
+    return t ? [{ userId: u.id, open: 'my-classes', hours: 3, ...teacherReminder(dailyClasses(t)) }] : [];
   }), now);
 }
 
@@ -130,12 +130,12 @@ function endOfDay(db: DbShape, now: number, day: string) {
   const sectionOf = (name: string) => sectionOfClass(db.classes.find((c) => c.name === name) || { name });
   for (const section of SECTIONS) {
     const open = !noSchoolOn(db.calendar, day, section);
-    const names = quiet.filter((t) => open && t.assignedClasses.some((c) => sectionOf(c) === section));
+    const names = quiet.filter((t) => open && dailyClasses(t).some((c) => sectionOf(c) === section));
     if (!names.length) continue;
     db.messages.unshift({
       id: `msg-quiet-${day}-${section.split(' ')[0].toLowerCase()}`, sender: 'PULSE', senderId: 'sys-quiet', senderRole: 'system', targetAudience: 'staff', targetFilter: section,
       title: `${section}: ${names.length} ${names.length === 1 ? 'teacher' : 'teachers'} gave no points on ${weekdayName(day)}`,
-      body: names.map((t) => `${t.name} (${t.assignedClasses.join(', ')})`).join('\n'),
+      body: names.map((t) => `${t.name} (${dailyClasses(t).join(', ')})`).join('\n'),
       priority: 'general', channels: ['app'], sentAt: new Date(now).toISOString(), isAutomated: true, automatedType: 'quiet_teachers'
     });
     queuePush(db, connected(db).filter((u) => u.role === 'section_admin' && u.linkedEntities?.section === section).map((u) => ({ userId: u.id, open: 'communications', hours: 15, ...quietTeachersPush(names.length, section) })), now);

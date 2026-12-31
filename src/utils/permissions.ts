@@ -36,9 +36,17 @@ export const isExecutive = (user: UserAccount | null | undefined): boolean =>
 export const isLeader = (user: UserAccount | null | undefined): boolean =>
   isAdmin(user) || isSectionAdmin(user) || isExecutive(user);
 
-/** Anyone who may give points: teachers, section admins, the super admin. */
+/** A school leader who also teaches some classes, on the same login. */
+export const alsoTeaches = (user: UserAccount | null | undefined): boolean =>
+  !!user && isLeader(user) && !!user.linkedEntities.taughtClasses?.length;
+
+/** The classes someone teaches or looks after. For leaders, only those they teach themselves. */
+export const myClassNames = (user: UserAccount | null | undefined): string[] =>
+  !user ? [] : isTeacher(user) ? user.linkedEntities.assignedClasses || [] : isLeader(user) ? user.linkedEntities.taughtClasses || [] : [];
+
+/** Anyone who may give points: teachers, section admins, the super admin, and leaders who also teach. */
 export const isAwarder = (user: UserAccount | null | undefined): boolean =>
-  isAdmin(user) || isSectionAdmin(user) || isTeacher(user);
+  isAdmin(user) || isSectionAdmin(user) || isTeacher(user) || alsoTeaches(user);
 
 /** What to call this person on screen. */
 export const roleTitle = designation;
@@ -68,11 +76,10 @@ export const canAwardPoints = (
 ): boolean => {
   if (!user) return false;
   if (isAdmin(user) || isSectionAdmin(user)) return true;
-  if (!isTeacher(user)) return false;
+  if (!isAwarder(user)) return false;
   if (!student) return true; // parent-participation style awards allowed for teachers in general UI
 
-  const assigned = user.linkedEntities.assignedClasses || [];
-  return assigned.includes(student.className);
+  return myClassNames(user).includes(student.className);
 };
 
 export const canBatchAwardPoints = (user: UserAccount | null | undefined): boolean =>
@@ -87,10 +94,7 @@ export const getPermittedStudentsForAwarding = (
 ): Student[] => {
   if (!user) return [];
   if (isAdmin(user) || isSectionAdmin(user)) return allStudents;
-  if (!isTeacher(user)) return [];
-
-  const assigned = user.linkedEntities.assignedClasses || [];
-  return allStudents.filter((s) => assigned.includes(s.className));
+  return allStudents.filter((s) => myClassNames(user).includes(s.className));
 };
 
 // ------------------------------------------------------------
@@ -116,11 +120,11 @@ export const canResolveCorrection = (
 ): boolean => {
   if (!user) return false;
   if (isAdmin(user) || (isSectionAdmin(user) && !!activity)) return true;
-  if (!isTeacher(user)) return false;
+  if (!isTeacher(user) && !alsoTeaches(user)) return false;
   if (!activity) return false;
 
   const teacherId = user.linkedEntities.teacherId || user.id;
-  return activity.awardedByTeacherId === teacherId;
+  return activity.awardedByTeacherId === teacherId || activity.awardedByTeacherId === user.id;
 };
 
 // ------------------------------------------------------------

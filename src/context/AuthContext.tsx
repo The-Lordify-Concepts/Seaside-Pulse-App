@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useState, useEffect, useCallback } from 'react';
 import { UserAccount, UserRole } from '../types/pulse';
 import { INITIAL_USERS } from '../data/mockData';
 import { canManageUsers } from '../utils/permissions';
@@ -16,6 +16,7 @@ interface AuthContextType {
   logout: () => void;
   /** Demo mode only: keeps the sign-in list in step with accounts created by the admin tools. */
   syncUsers: (users: UserAccount[]) => void;
+  refreshLinks: (linked: UserAccount['linkedEntities']) => void;
   /** True when sign-in is handled by the real school server */
   serverMode: boolean;
   requestPasswordReset: (email: string) => { success: boolean; message: string };
@@ -140,9 +141,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setCurrentUser(null);
   };
 
+  /** The school changed this person's classes or subjects: show them without a new sign-in. */
+  const refreshLinks = useCallback((linked: UserAccount['linkedEntities']) => {
+    setCurrentUser((cur) => (cur && JSON.stringify(cur.linkedEntities) !== JSON.stringify(linked) ? { ...cur, linkedEntities: linked } : cur));
+  }, []);
+
   const syncUsers = (next: UserAccount[]) => {
     if (serverMode) return;
     setUsers((next as (UserAccount & { passwordHash?: string })[]).map(({ passwordHash: _p, ...u }) => u as UserAccount));
+    const mine = next.find((u) => u.id === currentUser?.id);
+    if (mine) refreshLinks(mine.linkedEntities);
   };
 
   const requestPasswordReset = (email: string): { success: boolean; message: string } => {
@@ -258,6 +266,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         loginWithPhoneCode,
         logout,
         syncUsers,
+        refreshLinks,
         serverMode,
         requestPasswordReset,
         updateUserAccount,

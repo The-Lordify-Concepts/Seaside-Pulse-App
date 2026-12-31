@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { shortClasses } from '../../shared/teaching';
 import { isAwarder } from '../utils/permissions';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
@@ -86,9 +87,9 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
     }
     if (role === 'teacher') {
       return {
-        tag: `Class Ledger · ${assignedClasses.join(' & ')}`,
+        tag: `Class Ledger · ${shortClasses(assignedClasses)}`,
         title: 'Assigned Class Activity Records',
-        desc: `Auditing verified points and habits for students in ${assignedClasses.join(', ')}.`
+        desc: `Auditing verified points and habits for students in ${shortClasses(assignedClasses)}.`
       };
     }
     if (role === 'section_admin') {
@@ -225,7 +226,7 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
                       <span aria-hidden="true">·</span>
                       <span>{new Date(act.timestamp).toLocaleDateString()}</span>
                       <span aria-hidden="true">·</span>
-                      <span>By {act.recordedByTeacher}</span>
+                      <span>{act.subject ? `${act.subject}, ` : ''}by {act.recordedByTeacher}</span>
                     </div>
 
                     <h3 className="text-xs sm:text-sm font-bold text-slate-900">{act.title}</h3>

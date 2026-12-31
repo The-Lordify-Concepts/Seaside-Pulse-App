@@ -152,6 +152,7 @@ interface PulseContextType {
     studentId?: string;
     categoryId: CategoryId;
     title: string;
+    subject?: string;
     description: string;
     points: number;
     timeframe?: Timeframe;
@@ -161,6 +162,7 @@ interface PulseContextType {
     studentIds: string[];
     categoryId: CategoryId;
     title: string;
+    subject?: string;
     description: string;
     points: number;
   }) => Promise<RunResult>;
@@ -232,7 +234,7 @@ const friendlyError = (e: unknown): string => {
 };
 
 export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { currentUser, users: authUsers, syncUsers, logout } = useAuth();
+  const { currentUser, users: authUsers, syncUsers, refreshLinks, logout } = useAuth();
   const apiMode = isApiConfigured();
 
   const [role, setRole] = useState<UserRole>(currentUser ? currentUser.role : 'parent');
@@ -333,6 +335,8 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return buildClientState(demoDb, actor as Actor & Partial<import('../types/pulse').UserAccount>);
   }, [apiMode, serverState, demoDb, actor]);
 
+  useEffect(() => { const u = serverState?.user as UserAccount | undefined; if (u && u.id === currentUser?.id && u.linkedEntities) refreshLinks(u.linkedEntities); }, [serverState?.user, currentUser?.id, refreshLinks]);
+
   const families = state?.families ?? [];
   const students = state?.students ?? [];
   const parents = state?.parents ?? [];
@@ -344,7 +348,8 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const categoryRules = state?.categoryRules ?? [];
   const auditLogs = state?.auditLogs ?? [];
   const terms = state?.terms ?? [];
-  const settings = state?.settings ?? DEFAULT_SETTINGS;
+  // an older server may not send every setting yet
+  const settings = useMemo<AppSettings>(() => ({ ...DEFAULT_SETTINGS, ...(state?.settings || {}) }), [state?.settings]);
   const notifications = state?.notifications ?? EMPTY_NOTIFICATIONS;
   const accounts = state?.accounts ?? [];
   const calendar = state?.calendar ?? [];

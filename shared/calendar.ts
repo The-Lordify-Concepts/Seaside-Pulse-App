@@ -34,6 +34,11 @@ const fmt = (day: string, o: Intl.DateTimeFormatOptions) => new Date(at(day)).to
 export const weekdayName = (day: string) => fmt(day, { weekday: 'long' });
 /** Thursday 31 December 2026 */
 export const longDate = (day: string) => `${weekdayName(day)} ${fmt(day, { day: 'numeric', month: 'long', year: 'numeric' })}`;
+/** The date and time where the reader is: their device's own time zone, unless one is named. The school's days still follow schoolDay(). */
+export const localNow = (now: number | Date = Date.now(), timeZone?: string): { day: string; time: string } => {
+  const p = Object.fromEntries(new Intl.DateTimeFormat('en-GB', { year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hourCycle: 'h23', timeZone }).formatToParts(now).map((x) => [x.type, x.value]));
+  return { day: `${p.year}-${p.month}-${p.day}`, time: `${p.hour}:${p.minute}` };
+};
 /** 17:04 as 5:04 pm */
 export const timeWords = (time: string) => { const [h, m] = time.split(':'); return `${+h % 12 || 12}:${m} ${+h < 12 ? 'am' : 'pm'}`; };
 export const shortDate = (day: string) => fmt(day, { weekday: 'short', day: 'numeric', month: 'short' });

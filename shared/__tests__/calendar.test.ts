@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildClientState, runAction, type DbState } from '../engine';
-import { eventsBetween, longDate, noSchoolOn, readCalendarRows, readDate, schoolTime, schoolWeek, timeWords } from '../calendar';
+import { eventsBetween, localNow, longDate, noSchoolOn, readCalendarRows, readDate, schoolTime, schoolWeek, timeWords } from '../calendar';
 import { schoolDay, teachersWithoutAwards } from '../oversight';
 import { familyDay, summaryDayOf, summaryPush, summaryText } from '../summary';
 import { awardPush, eventPush, weekPush } from '../wording';
@@ -192,5 +192,13 @@ describe('the date and clock at the top of the page', () => {
   it('writes the date and the time in words, also around midnight and noon', () => {
     expect(longDate('2026-12-31')).toBe('Thursday 31 December 2026');
     expect(['00:05', '09:30', '12:00', '17:04'].map(timeWords)).toEqual(['12:05 am', '9:30 am', '12:00 pm', '5:04 pm']);
+  });
+  it('follows the place the reader is in, with its own date and summer time', () => {
+    const at = Date.parse('2026-12-31T23:30:00Z');
+    expect(localNow(at, 'Africa/Lagos')).toEqual({ day: '2027-01-01', time: '00:30' });
+    expect(localNow(at, 'Europe/London')).toEqual({ day: '2026-12-31', time: '23:30' });
+    expect(localNow(at, 'America/New_York')).toEqual({ day: '2026-12-31', time: '18:30' });
+    expect(localNow(at, 'Asia/Kolkata')).toEqual({ day: '2027-01-01', time: '05:00' });
+    expect(localNow(Date.parse('2027-07-01T12:00:00Z'), 'Europe/London').time).toBe('13:00');
   });
 });

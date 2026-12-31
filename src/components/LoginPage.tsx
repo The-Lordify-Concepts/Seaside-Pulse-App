@@ -18,6 +18,8 @@ import {
 import loginLogos from '../assets/brand/login-logos.png';
 import { AchievementBadge } from './ui/Visuals';
 import { PhoneSignIn } from './PhoneSignIn';
+import { Btn, Field, inputCls } from './admin/ui';
+import { FormDialog, FormNote } from './ui/Form';
 
 export const LoginPage: React.FC = () => {
   const { login, loginAsDemoUser, requestPasswordReset, serverMode } = useAuth();
@@ -183,7 +185,7 @@ export const LoginPage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="ada.okoro or you@example.com"
-                  className="w-full pl-11 pr-3 h-[52px] text-base rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0040A0] bg-white"
+                  className="w-full pl-11 pr-3 h-[56px] text-base rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0040A0] bg-white"
                 />
               </div>
             </div>
@@ -212,7 +214,7 @@ export const LoginPage: React.FC = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full pl-11 pr-3 h-[52px] text-base rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0040A0] bg-white"
+                  className="w-full pl-11 pr-3 h-[56px] text-base rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0040A0] bg-white"
                 />
               </div>
             </div>
@@ -280,86 +282,15 @@ export const LoginPage: React.FC = () => {
       </div>
 
       {/* Forgot Password Modal */}
-      {showForgotModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 ">
-          <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                Reset Account Password
-              </h3>
-              <button
-                onClick={() => setShowForgotModal(false)}
-                className="text-slate-500 hover:text-slate-600 p-1 text-lg"
-              >
-                ✕
-              </button>
-            </div>
-
-            {forgotFeedback ? (
-              <div className="space-y-4 py-2">
-                <div className={`p-3.5 rounded-xl text-xs flex items-start gap-2 ${
-                  forgotFeedback.success
-                    ? 'bg-emerald-50 text-emerald-800 border border-emerald-200'
-                    : 'bg-rose-50 text-rose-800 border border-rose-200'
-                }`}>
-                  {forgotFeedback.success ? (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0 mt-0.5" />
-                  ) : (
-                    <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
-                  )}
-                  <span className="leading-relaxed">{forgotFeedback.message}</span>
-                </div>
-
-                <div className="flex justify-end">
-                  <button
-                    type="button"
-                    onClick={() => setShowForgotModal(false)}
-                    className="inline-flex items-center justify-center px-5 min-h-[44px] text-xs font-bold text-white bg-indigo-600 rounded-full hover:bg-indigo-700"
-                  >
-                    Return to Login
-                  </button>
-                </div>
-              </div>
-            ) : (
-              <form onSubmit={handleForgotSubmit} className="space-y-4">
-                <p className="text-xs text-slate-600 leading-relaxed">
-                  Enter your registered school or parent email address and we will show you how to get back in.
-                </p>
-
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1">
-                    Registered Email
-                  </label>
-                  <input
-                    type="email"
-                    required
-                    value={forgotEmail}
-                    onChange={(e) => setForgotEmail(e.target.value)}
-                    placeholder="name@seasideschools.edu"
-                    className="w-full p-2.5 text-xs rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0040A0]"
-                  />
-                </div>
-
-                <div className="flex items-center justify-end gap-2.5 pt-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowForgotModal(false)}
-                    className="px-3.5 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
-                  >
-                    Cancel
-                  </button>
-                  <button
-                    type="submit"
-                    className="inline-flex items-center justify-center px-5 min-h-[44px] text-xs font-bold text-white bg-indigo-600 rounded-full hover:bg-indigo-700"
-                  >
-                    Continue
-                  </button>
-                </div>
-              </form>
-            )}
-          </div>
-        </div>
-      )}
+      {showForgotModal && (forgotFeedback ? (
+        <FormDialog title="Forgotten password" icon={KeyRound} size="sm" onClose={() => setShowForgotModal(false)} footer={<Btn onClick={() => setShowForgotModal(false)}>Back to sign in</Btn>}>
+          <FormNote tone={forgotFeedback.success ? 'good' : 'error'} icon={forgotFeedback.success ? CheckCircle2 : AlertCircle}>{forgotFeedback.message}</FormNote>
+        </FormDialog>
+      ) : (
+        <FormDialog title="Forgotten password" subtitle="We will show you how to get back in" icon={KeyRound} size="sm" onClose={() => setShowForgotModal(false)} onSubmit={handleForgotSubmit} footer={<><Btn type="button" tone="quiet" onClick={() => setShowForgotModal(false)}>Cancel</Btn><Btn type="submit">Continue</Btn></>}>
+          <Field label="Your email address" hint="The one the school has for you."><input type="email" required autoComplete="email" value={forgotEmail} onChange={(e) => setForgotEmail(e.target.value)} placeholder="name@example.com" className={inputCls} /></Field>
+        </FormDialog>
+      ))}
     </div>
   );
 };

@@ -3,6 +3,7 @@ import { BookOpen } from 'lucide-react';
 import { usePulse } from '../context/PulseContext';
 import { useMessagingAvailable } from '../lib/capabilities';
 import { Btn, Field, inputCls } from './admin/ui';
+import { FormCard } from './ui/Form';
 
 /** The one thing teachers send home: the day's assignment, to a whole class. */
 export const AssignmentForm: React.FC<{ classNames: string[]; onDone: () => void }> = ({ classNames, onDone }) => {
@@ -21,11 +22,7 @@ export const AssignmentForm: React.FC<{ classNames: string[]; onDone: () => void
   };
 
   return (
-    <section className="bg-white rounded-xl border border-indigo-200 p-4 sm:p-6 shadow-md">
-      <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2"><BookOpen className="w-4 h-4 text-[#0040A0]" /> Send an assignment</h2>
-      <p className="text-xs text-slate-500 mt-1 mb-4">
-        Every student in the class and their parents see it in PULSE{whatsapp ? '. It is also sent to the WhatsApp of parents who agreed to alerts' : ''}.
-      </p>
+    <FormCard title="Send an assignment" icon={BookOpen} onClose={onDone} subtitle={`Every student in the class and their parents see it${whatsapp ? '. It is also sent to the WhatsApp of parents who agreed' : ''}.`}>
       {classNames.length === 0 ? <p className="text-sm text-slate-600">You have no class yet. Please ask the school office to assign one.</p> : (
         <form onSubmit={submit} className="space-y-4">
           <div className="grid sm:grid-cols-3 gap-3">
@@ -41,6 +38,6 @@ export const AssignmentForm: React.FC<{ classNames: string[]; onDone: () => void
           </div>
         </form>
       )}
-    </section>
+    </FormCard>
   );
 };

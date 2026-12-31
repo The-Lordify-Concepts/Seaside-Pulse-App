@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
-import { Plus } from 'lucide-react';
+import { Plus, UserCog } from 'lucide-react';
 import { SECTIONS } from '../../../shared/school';
 import { LEADER_TITLES } from '../../../shared/engine';
-import { Btn, Card, Field, inputCls } from './ui';
+import { Btn, Field, inputCls } from './ui';
+import { FormCard } from '../ui/Form';
 
 /** Super admin only: logins for section admins and the school's leaders. */
 export const LeadershipCard: React.FC<{ busy: boolean; onAdd: (args: unknown) => Promise<{ ok: boolean }> }> = ({ busy, onAdd }) => {
@@ -18,8 +19,8 @@ export const LeadershipCard: React.FC<{ busy: boolean; onAdd: (args: unknown) =>
   };
 
   return (
-    <Card title="Add an administrator or school leader" subtitle="Section admins run one section. The Head of Schools, HR Manager and Managing Director see every section, send messages and can reject awards, but change nothing else. A temporary password is shown once.">
-      <form className="grid sm:grid-cols-4 gap-3 items-end" onSubmit={submit}>
+    <FormCard icon={UserCog} tone="ink" title="Add an administrator or school leader" subtitle="Section admins run one section. The Head of Schools, HR Manager and Managing Director see every section, send messages and can reject awards, but change nothing else. A temporary password is shown once.">
+      <form className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4 items-end" onSubmit={submit}>
         <Field label="Name"><input required value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></Field>
         <Field label="Email"><input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} className={inputCls} /></Field>
         <Field label="Position">
@@ -32,6 +33,6 @@ export const LeadershipCard: React.FC<{ busy: boolean; onAdd: (args: unknown) =>
         </Field>
         <Btn type="submit" disabled={busy || !name.trim() || !email.trim() || !post}><Plus className="w-4 h-4" /> Add login</Btn>
       </form>
-    </Card>
+    </FormCard>
   );
 };

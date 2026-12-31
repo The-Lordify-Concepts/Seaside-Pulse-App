@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
-import { Camera, Trash2, X } from 'lucide-react';
+import { Camera, Trash2 } from 'lucide-react';
+import { FormDialog } from './ui/Form';
 import { PersonAvatar, type PersonAvatarSize } from './ui/Visuals';
 import { removeAvatar, saveAvatar, useAvatarUrl } from '../lib/avatars';
 
@@ -60,12 +61,7 @@ export const PhotoDialog: React.FC<{ avatarKey: string; name: string; role?: Rol
   };
 
   return (
-    <div className="fixed inset-0 z-[60] bg-slate-900/50 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label={`Photo for ${name}`} onClick={onClose}>
-      <div className="bg-white w-full sm:max-w-sm rounded-t-2xl sm:rounded-2xl p-5 shadow-xl" onClick={(e) => e.stopPropagation()}>
-        <div className="flex items-start justify-between">
-          <h2 className="font-display font-bold text-slate-900 text-lg">Photo for {name}</h2>
-          <button onClick={onClose} aria-label="Close" className="p-1.5 rounded-lg text-slate-500 hover:bg-slate-100"><X className="w-4 h-4" /></button>
-        </div>
+    <FormDialog title="Photo" subtitle={name} icon={Camera} size="sm" onClose={onClose}>
         <div className="flex justify-center my-5">
           <PersonAvatar name={name} avatarKey={avatarKey} size="xl" role={role} rounded="2xl" />
         </div>
@@ -77,16 +73,15 @@ export const PhotoDialog: React.FC<{ avatarKey: string; name: string; role?: Rol
         {error && <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 mb-3">{error}</p>}
         <input ref={input} type="file" accept="image/*" onChange={onFile} className="sr-only" aria-label="Choose a photo" />
         <div className="grid gap-2">
-          <button disabled={busy} onClick={() => input.current?.click()} className="inline-flex items-center justify-center gap-2 rounded-full bg-indigo-700 hover:bg-indigo-800 disabled:opacity-60 text-white font-bold text-sm px-5 min-h-[44px]">
+          <button disabled={busy} onClick={() => input.current?.click()} className="tone-blue inline-flex min-h-[54px] items-center justify-center gap-2 rounded-full px-5 text-base font-bold text-white disabled:opacity-60">
             <Camera className="w-4 h-4" /> {busy ? 'Working…' : has ? 'Take or choose a new photo' : 'Take or choose a photo'}
           </button>
           {has && (
-            <button disabled={busy} onClick={onRemove} className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-sm px-4 py-2.5">
+            <button disabled={busy} onClick={onRemove} className="inline-flex items-center justify-center gap-2 rounded-full border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold text-sm px-4 min-h-[48px]">
               <Trash2 className="w-4 h-4" /> Remove photo
             </button>
           )}
         </div>
-      </div>
-    </div>
+    </FormDialog>
   );
 };

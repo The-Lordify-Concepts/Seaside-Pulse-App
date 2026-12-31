@@ -58,8 +58,6 @@
   :focus-visible { outline: 3px solid #4f85de; outline-offset: 2px; }
 }
 
-/* Boxes to type in need an edge that can be seen on white */
-input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea { border-color: #8e9bb3; }
 
 /* Seaside Pulse brand utilities */
 :root {
@@ -105,8 +103,63 @@ button.rounded-full:not(:disabled):active, button:active .raised { transform: tr
 /* Every button is tall enough for a thumb */
 #main button:not([aria-label]):not([class*='h-']) { min-height: 40px; }
 
-/* Boxes to type in are pressed into the card */
-input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea { box-shadow: inset 0 2px 4px rgb(20 40 90 / 0.08); }
+/* FORMS ------------------------------------------------------------------
+   Boxes to type in are solid, pressed into the card, and glow when in use. */
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], .points-box), select, textarea {
+  border: 2px solid #8391ac; background-color: #f3f6fd; color: #0b1020; font-weight: 600;
+  box-shadow: inset 0 2px 5px rgb(20 40 90 / 0.1);
+  transition: border-color 0.15s, box-shadow 0.15s, background-color 0.15s;
+}
+input:hover:not(:disabled, [type='checkbox'], [type='radio'], [type='range'], .points-box), select:hover:not(:disabled), textarea:hover:not(:disabled) { border-color: #4f85de; }
+input:focus:not([type='checkbox'], [type='radio'], [type='range'], .points-box), select:focus, textarea:focus {
+  border-color: #0040a0; background-color: #fff; outline: none; box-shadow: 0 0 0 4px rgb(47 107 216 / 0.24), 0 10px 20px -12px rgb(0 47 125 / 0.5);
+}
+input::placeholder, textarea::placeholder { color: #5d6a83; font-weight: 500; opacity: 1; }
+input:disabled, select:disabled, textarea:disabled, input:read-only:not([type='checkbox'], [type='radio'], [type='range'], [type='file']) { background-color: #e6ebf5; }
+/* Phones zoom in on boxes with smaller letters */
+@media (max-width: 639px) { input:not([type='checkbox'], [type='radio'], .points-box, .text-2xl), select, textarea { font-size: 16px; } }
+select:not([multiple]) {
+  appearance: none; padding-right: 2.6rem; text-overflow: ellipsis;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Ccircle cx='12' cy='12' r='12' fill='%230040a0'/%3E%3Cpath d='M7.5 10.5 12 15l4.5-4.5' fill='none' stroke='%23fff' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  background-repeat: no-repeat; background-position: right 0.65rem center; background-size: 1.35rem;
+}
+.points-box { appearance: textfield; background: transparent; border: 0; border-radius: 1rem; }
+.points-box::-webkit-inner-spin-button { appearance: none; }
+.points-box:focus { outline: 3px solid #4f85de; }
+
+/* Tick boxes, round choices and switches */
+input:is([type='checkbox'], [type='radio']):not(.opacity-0, .sr-only) {
+  appearance: none; flex-shrink: 0; width: 1.5rem; height: 1.5rem; margin: 0; border: 2px solid #6f7f9d; border-radius: 0.5rem; background: #fff center / 100% no-repeat;
+  box-shadow: inset 0 2px 3px rgb(20 40 90 / 0.12); transition: background-color 0.15s, border-color 0.15s, transform 0.15s;
+}
+input[type='radio']:not(.opacity-0, .sr-only) { border-radius: 50%; }
+input:is([type='checkbox'], [type='radio']):not(.opacity-0, .sr-only):checked {
+  border-color: #0040a0; background-color: #0040a0; box-shadow: 0 4px 9px -3px rgb(0 47 125 / 0.6);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='m5.5 12.5 4.2 4.2 8.8-9.2' fill='none' stroke='%23fff' stroke-width='3.2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  animation: tick 0.22s ease-out;
+}
+input[type='radio']:not(.opacity-0, .sr-only):checked { background-image: radial-gradient(circle, #fff 0 32%, transparent 36%); }
+input[role='switch']:not(.opacity-0) { width: 3.25rem; height: 1.95rem; border: 0; border-radius: 99px; background: #74839f; position: relative; box-shadow: inset 0 2px 5px rgb(11 16 32 / 0.3); }
+input[role='switch']:not(.opacity-0):checked { background: linear-gradient(135deg, #2f6bd8, #003485); animation: none; }
+input[role='switch']::after { content: ''; position: absolute; left: 0.225rem; top: 0.225rem; width: 1.5rem; height: 1.5rem; border-radius: 50%; background: #fff; box-shadow: 0 2px 5px rgb(11 16 32 / 0.4); transition: transform 0.2s cubic-bezier(0.3, 1.4, 0.5, 1); }
+input[role='switch']:checked::after { transform: translateX(1.3rem); }
+input:is([type='checkbox'], [type='radio']):focus-visible { outline: 3px solid #4f85de; outline-offset: 2px; }
+input:is([type='checkbox'], [type='radio']):disabled { opacity: 0.55; }
+input[type='range'] { accent-color: #0040a0; height: 2.5rem; cursor: pointer; }
+@keyframes tick { from { transform: scale(0.7); } 60% { transform: scale(1.12); } }
+@media (forced-colors: active) { input:is([type='checkbox'], [type='radio']):not(.opacity-0, .sr-only) { appearance: auto; } input[role='switch']::after { display: none; } }
+
+/* Choices you tap: they stand up, and light up when chosen */
+.pick { cursor: pointer; border: 2px solid #dbe3f1; background: linear-gradient(#fff, #f6f9ff); box-shadow: inset 0 -3px 0 rgb(20 40 90 / 0.06), 0 8px 16px -10px rgb(20 40 90 / 0.35); transition: transform 0.14s ease-out, border-color 0.15s, background-color 0.15s, box-shadow 0.15s; }
+.pick:hover { border-color: #86b0ee; transform: translateY(-1px); }
+.pick-on, .pick:has(> input:checked) { border-color: #0040a0; background: linear-gradient(#f2f7ff, #dce8fb); box-shadow: 0 0 0 3px rgb(47 107 216 / 0.18), 0 14px 22px -12px rgb(0 47 125 / 0.55); }
+.pick:focus-within { outline: 3px solid #4f85de; outline-offset: 2px; }
+.tick { animation: tick 0.25s ease-out; }
+
+.form-track { background: #e8eef9; box-shadow: inset 0 2px 6px rgb(20 40 90 / 0.13); }
+.form-icon { box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.12), 0 8px 16px -6px rgb(0 0 0 / 0.5); }
+.form-panel { box-shadow: 0 40px 80px -20px rgb(11 16 32 / 0.65); }
+.form-foot { border-top: 1px solid #e1e7f1; background: #fff; box-shadow: 0 -12px 24px -18px rgb(20 40 90 / 0.45); }
 
 /* Each part of a page rises gently into place */
 @keyframes rise { from { transform: translateY(14px); opacity: 0; } }
@@ -126,7 +179,7 @@ input:not([type='checkbox'], [type='radio'], [type='range']), select, textarea {
 .no-scrollbar, .scrollbar-none { scrollbar-width: none; }
 .no-scrollbar::-webkit-scrollbar, .scrollbar-none::-webkit-scrollbar { display: none; }
 
-@keyframes sheet-up { from { transform: translateY(24px); opacity: 0; } }
+@keyframes sheet-up { from { transform: translateY(56px); } }
 .sheet-up { animation: sheet-up 0.22s ease-out; }
 
 @keyframes pulse-soft {

@@ -182,7 +182,7 @@ export const RulesAndWeightsModal: React.FC = () => {
                         max={100}
                         value={weights[cat.id]}
                         onChange={(e) => handleWeightChange(cat.id, Number(e.target.value))}
-                        className="w-12 sm:w-14 p-1 text-xs font-mono font-bold text-right border border-indigo-300 rounded bg-white"
+                        className="w-20 min-h-[46px] px-3 font-bold text-right rounded-md"
                       />
                       <span className="text-xs font-bold">%</span>
                     </div>
@@ -193,10 +193,10 @@ export const RulesAndWeightsModal: React.FC = () => {
                   )}
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">{cat.description}</p>
-                <div className="text-xs text-slate-500">
+                {!!cat.examples?.length && <div className="text-xs text-slate-500">
                   <span className="font-semibold text-slate-700">Approved triggers: </span>
                   {(cat.examples ?? []).join(', ')}
-                </div>
+                </div>}
               </div>
             ))}
           </div>
@@ -231,7 +231,7 @@ export const RulesAndWeightsModal: React.FC = () => {
                         max={100}
                         value={weights[cat.id]}
                         onChange={(e) => handleWeightChange(cat.id, Number(e.target.value))}
-                        className="w-12 sm:w-14 p-1 text-xs font-mono font-bold text-right border border-emerald-300 rounded bg-white"
+                        className="w-20 min-h-[46px] px-3 font-bold text-right rounded-md"
                       />
                       <span className="text-xs font-bold">%</span>
                     </div>
@@ -242,10 +242,10 @@ export const RulesAndWeightsModal: React.FC = () => {
                   )}
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">{cat.description}</p>
-                <div className="text-xs text-slate-500">
+                {!!cat.examples?.length && <div className="text-xs text-slate-500">
                   <span className="font-semibold text-slate-700">Approved triggers: </span>
                   {(cat.examples ?? []).join(', ')}
-                </div>
+                </div>}
               </div>
             ))}
           </div>

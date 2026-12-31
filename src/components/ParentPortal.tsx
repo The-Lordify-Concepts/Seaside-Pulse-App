@@ -3,6 +3,8 @@ import { isAwarder, isLeader } from '../utils/permissions';
 import { designedMix } from '../../shared/scoring';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
+import { Btn, Field, inputCls } from './admin/ui';
+import { FormDialog, FormNote } from './ui/Form';
 import { 
   Award, 
   Clock, 
@@ -387,65 +389,17 @@ export const ParentPortal: React.FC<{ onGo: (tab: string) => void; onNavigateToC
 
       {/* CORRECTION REQUEST MODAL */}
       {selectedActivityForCorrection && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55  overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-xl border border-slate-200 space-y-4 my-8">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                Request Activity Correction
-              </h3>
-              <button
-                onClick={() => setSelectedActivityForCorrection(null)}
-                className="text-slate-500 hover:text-slate-600 p-1 text-lg"
-                aria-label="Close correction modal"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-3 bg-slate-50 rounded-lg text-xs space-y-1">
-              <div className="font-semibold text-slate-900">{selectedActivityForCorrection.title}</div>
-              <div className="text-slate-500">
-                Child/Recipient: {selectedActivityForCorrection.studentName || 'Parent'} · Category: {selectedActivityForCorrection.categoryName} · Recorded by: {selectedActivityForCorrection.recordedByTeacher}
-              </div>
-            </div>
-
-            <form onSubmit={handleSubmitCorrection} className="space-y-4">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Explain the correction needed:
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  placeholder="e.g. Leo submitted his homework on Wednesday instead of Thursday; or attendance was verified by Dr. Shaw..."
-                  value={correctionReason}
-                  onChange={(e) => setCorrectionReason(e.target.value)}
-                  className="w-full text-xs p-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-                />
-              </div>
-
-              <div className="text-xs text-slate-500 leading-relaxed">
-                PULSE Rule: If a record is incorrect, parents can request a correction. Your request will be directly routed to the class teacher and pastoral lead for review.
-              </div>
-
-              <div className="flex items-center justify-end gap-2.5 sm:gap-3 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedActivityForCorrection(null)}
-                  className="px-3.5 sm:px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="inline-flex items-center justify-center px-5 sm:px-5 min-h-[44px] text-xs font-bold text-white bg-[#0040A0] rounded-full hover:bg-indigo-700 transition-colors "
-                >
-                  Submit Request
-                </button>
-              </div>
-            </form>
+        <FormDialog
+          title="Ask for a correction" subtitle="Tell us what is not right" icon={PencilLine} tone="red" onClose={() => setSelectedActivityForCorrection(null)} onSubmit={handleSubmitCorrection}
+          footer={<><Btn type="button" tone="quiet" onClick={() => setSelectedActivityForCorrection(null)}>Cancel</Btn><Btn type="submit">Send request</Btn></>}
+        >
+          <div className="form-track rounded-xl p-4">
+            <div className="text-base font-bold text-slate-950">{selectedActivityForCorrection.title}</div>
+            <div className="mt-1 text-xs text-slate-700">{selectedActivityForCorrection.studentName || 'Parent'} · {selectedActivityForCorrection.categoryName} · by {selectedActivityForCorrection.recordedByTeacher}</div>
           </div>
-        </div>
+          <Field label="What should be corrected?"><textarea rows={4} required value={correctionReason} onChange={(e) => setCorrectionReason(e.target.value)} placeholder="Leo handed in his homework on Wednesday, not Thursday." className={inputCls} /></Field>
+          <FormNote icon={PencilLine}>Your request goes to the teacher who gave the points and to the school’s administrators.</FormNote>
+        </FormDialog>
       )}
     </div>
   );

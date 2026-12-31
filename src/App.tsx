@@ -28,6 +28,7 @@ import { CertificatesView } from './components/CertificatesView';
 import { QuoteCard } from './components/QuoteCard';
 import { VoiceView } from './components/VoiceView';
 import { WelcomeLine } from './components/WelcomeLine';
+import { TodayLine } from './components/TodayLine';
 import { TeacherRecordModal } from './components/TeacherRecordModal';
 import { X, CheckCircle2, AlertTriangle, Info, ShieldCheck, ShieldAlert, ArrowLeft } from 'lucide-react';
 
@@ -162,6 +163,7 @@ const AuthenticatedApp: React.FC = () => {
           </div>
         ) : (
           <>
+            <TodayLine />
             {currentTab === getDefaultTab() && <WelcomeLine />}
             <OnboardingBanner onGo={setCurrentTab} />
             {currentTab === 'student-portal' && (

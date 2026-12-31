@@ -12,7 +12,7 @@ import { Btn, Card, Field, inputCls, Pill } from './admin/ui';
 export const PollForm: React.FC<{ poll: Pick<Poll, 'id' | 'questions'>; preview?: boolean; onSend?: (a: PollAnswer['answers']) => void; onCancel?: () => void; busy?: boolean }> = ({ poll, preview, onSend, onCancel, busy }) => {
   const [a, setA] = useState<PollAnswer['answers']>({});
   const set = (id: string, v: number | number[] | string) => setA((x) => ({ ...x, [id]: v }));
-  const option = 'flex items-center gap-2.5 min-h-[42px] px-3 py-2 rounded-lg border border-slate-200 text-sm text-slate-800 cursor-pointer has-[:checked]:border-[#0040A0] has-[:checked]:bg-blue-50';
+  const option = 'pick flex items-center gap-3 min-h-[54px] px-4 py-2.5 rounded-lg text-sm font-semibold text-slate-900';
   return (
     <form className="space-y-5" onSubmit={(e) => { e.preventDefault(); onSend?.(a); }}>
       {poll.questions.map((q, i) => (
@@ -22,7 +22,7 @@ export const PollForm: React.FC<{ poll: Pick<Poll, 'id' | 'questions'>; preview?
           {q.kind === 'many' && <div className="grid gap-2">{q.options!.map((o, n) => { const v = (a[q.id] as number[]) || []; return <label key={n} className={option}><input type="checkbox" checked={v.includes(n)} onChange={(e) => set(q.id, e.target.checked ? [...v, n] : v.filter((x) => x !== n))} className="h-4 w-4 shrink-0 accent-[#0040A0]" />{o}</label>; })}</div>}
           {q.kind === 'rating' && (
             <div>
-              <div className="flex gap-2">{[1, 2, 3, 4, 5].map((n) => <label key={n} className="flex-1 max-w-[64px] min-h-[46px] inline-flex items-center justify-center rounded-lg border border-slate-200 font-bold text-slate-800 cursor-pointer relative has-[:checked]:bg-[#0040A0] has-[:checked]:text-white has-[:checked]:border-[#0040A0] focus-within:ring-2 focus-within:ring-[#0040A0] focus-within:ring-offset-1"><input type="radio" required={!q.optional && !preview} name={`${poll.id}-${q.id}`} checked={a[q.id] === n} onChange={() => set(q.id, n)} className="absolute inset-0 opacity-0 cursor-pointer" />{n}</label>)}</div>
+              <div className="flex gap-2">{[1, 2, 3, 4, 5].map((n) => <label key={n} className="pick relative flex-1 max-w-[68px] min-h-[58px] inline-flex items-center justify-center rounded-lg text-xl font-extrabold text-slate-900 has-[:checked]:text-[#0040A0]"><input type="radio" required={!q.optional && !preview} name={`${poll.id}-${q.id}`} checked={a[q.id] === n} onChange={() => set(q.id, n)} className="absolute inset-0 opacity-0 cursor-pointer" />{n}</label>)}</div>
               <div className="flex justify-between max-w-[352px] mt-1 text-xs text-slate-600"><span>Poor</span><span>Excellent</span></div>
             </div>
           )}
@@ -43,9 +43,9 @@ const WriteForm: React.FC = () => {
   return (
     <form className="space-y-4" onSubmit={async (e) => { e.preventDefault(); const r = await run('sendVoice', { kind, text, studentId: child || undefined }); if (r.ok) { setText(''); setChild(''); } }}>
       <fieldset>
-        <legend className="text-xs font-semibold text-slate-700 mb-1.5">What would you like to send?</legend>
-        <div className="grid sm:grid-cols-2 gap-2">
-          {VOICE_KINDS.map((k) => <label key={k.id} className="flex items-start gap-2.5 p-3 rounded-lg border border-slate-200 cursor-pointer has-[:checked]:border-[#0040A0] has-[:checked]:bg-blue-50"><input type="radio" name="voice-kind" checked={kind === k.id} onChange={() => setKind(k.id)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#0040A0]" /><span className="text-xs text-slate-600"><span className="block text-sm font-semibold text-slate-900">{k.label}</span>{k.hint}</span></label>)}
+        <legend className="text-sm font-bold text-slate-900 mb-2">What would you like to send?</legend>
+        <div className="grid sm:grid-cols-2 gap-3">
+          {VOICE_KINDS.map((k) => <label key={k.id} className="pick flex items-start gap-3 p-3.5 rounded-lg"><input type="radio" name="voice-kind" checked={kind === k.id} onChange={() => setKind(k.id)} className="mt-0.5 h-4 w-4 shrink-0 accent-[#0040A0]" /><span className="text-xs text-slate-600"><span className="block text-sm font-semibold text-slate-900">{k.label}</span>{k.hint}</span></label>)}
         </div>
       </fieldset>
       <Field label="What is it about?"><select value={child} onChange={(e) => setChild(e.target.value)} className={inputCls}><option value="">The school</option>{kids.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>

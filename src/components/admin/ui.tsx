@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { Download, KeyRound, X } from 'lucide-react';
+import { Download, KeyRound } from 'lucide-react';
 import { downloadCsv } from '../../utils/download';
+import { FormDialog } from '../ui/Form';
 import type { TempCredential } from '../../lib/api';
 
 export const Card: React.FC<{ title: string; subtitle?: string; right?: React.ReactNode; children: React.ReactNode }> = ({ title, subtitle, right, children }) => (
@@ -16,21 +17,21 @@ export const Card: React.FC<{ title: string; subtitle?: string; right?: React.Re
   </section>
 );
 
-export const inputCls = 'w-full text-base sm:text-sm px-3.5 py-2.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#0040A0] min-h-[48px]';
+export const inputCls = 'w-full text-base sm:text-sm px-3.5 py-2.5 rounded-lg border border-slate-200 bg-white focus:outline-none focus:ring-2 focus:ring-[#0040A0] min-h-[52px]';
 
 export const Field: React.FC<{ label: string; hint?: string; children: React.ReactNode }> = ({ label, hint, children }) => (
-  <label className="block text-xs font-semibold text-slate-700">
-    <span className="block mb-1">{label}</span>
+  <label className="block text-xs text-slate-700">
+    <span className="block mb-1.5 text-sm font-bold text-slate-900">{label}</span>
     {children}
-    {hint && <span className="block mt-1 font-normal text-slate-500">{hint}</span>}
+    {hint && <span className="block mt-1.5 text-slate-600">{hint}</span>}
   </label>
 );
 
 export const Btn: React.FC<React.ButtonHTMLAttributes<HTMLButtonElement> & { tone?: 'primary' | 'quiet' | 'danger' }> = ({ tone = 'primary', className = '', ...p }) => (
   <button
     {...p}
-    className={`inline-flex items-center justify-center gap-1.5 px-5 min-h-[44px] rounded-full text-xs font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
-      tone === 'primary' ? 'bg-[#0040A0] text-white hover:bg-[#003080]' : tone === 'danger' ? 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100' : 'border border-slate-200 text-slate-700 hover:bg-slate-50'
+    className={`inline-flex items-center justify-center gap-1.5 px-5 min-h-[48px] rounded-full text-sm font-bold transition-colors disabled:opacity-50 disabled:cursor-not-allowed ${
+      tone === 'primary' ? 'tone-blue text-white hover:brightness-110' : tone === 'danger' ? 'bg-rose-50 text-rose-700 border border-rose-200 hover:bg-rose-100' : 'border border-slate-200 text-slate-700 hover:bg-slate-50'
     } ${className}`}
   />
 );
@@ -54,15 +55,10 @@ export const CredentialsDialog: React.FC<{ credentials: TempCredential[]; onClos
     .map((c) => `${c.name}${c.role ? ` (${roleName(c.role)}${c.detail ? `, ${c.detail}` : ''})` : ''}\n  Username: ${c.username || c.email}\n  Temporary password: ${c.tempPassword}`)
     .join('\n\n');
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/55 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Sign-in details">
-      <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl space-y-4 max-h-[92vh] flex flex-col">
-        <div className="flex items-start justify-between gap-3">
-          <div className="flex items-center gap-2 text-base font-bold text-slate-900"><KeyRound className="w-5 h-5 text-[#0040A0]" /> {many ? `Sign-in details (${credentials.length} people)` : 'Sign-in details'}</div>
-          <button onClick={onClose} aria-label="Close" className="p-1 text-slate-500 hover:text-slate-700"><X className="w-4 h-4" /></button>
-        </div>
-        <p className="text-xs text-slate-600 leading-relaxed">These are shown <strong>once</strong>. {many ? 'Download the list now and hand each person their own details privately.' : 'Give them to the person privately.'} Each person must choose their own password at first sign-in, and can change their username any time from the account menu.</p>
-        <pre className="text-xs bg-slate-50 border border-slate-200 rounded-lg p-3 whitespace-pre-wrap break-all select-all overflow-y-auto min-h-[60px]">{text}</pre>
-        <div className="flex flex-wrap justify-end gap-2">
+    <FormDialog
+      title={many ? `Sign-in details (${credentials.length} people)` : 'Sign-in details'} subtitle="Shown once, so save them now" icon={KeyRound} tone="gold"
+      onClose={() => { if (window.confirm('Close this? The passwords will not be shown again.')) onClose(); }}
+      footer={<>
           <Btn
             tone="quiet"
             onClick={() => downloadCsv('pulse-sign-in-details.csv', [['Name', 'Role', 'Class or family', 'Username', 'Temporary password'], ...credentials.map((c) => [c.name, roleName(c.role), c.detail || '', c.username || c.email, c.tempPassword])])}
@@ -83,8 +79,10 @@ export const CredentialsDialog: React.FC<{ credentials: TempCredential[]; onClos
             {copied ? 'Copied' : 'Copy'}
           </Btn>
           <Btn onClick={() => { if (!many || window.confirm('Close this? The passwords will not be shown again.')) onClose(); }}>I have saved {many ? 'them' : 'it'}</Btn>
-        </div>
-      </div>
-    </div>
+      </>}
+    >
+        <p className="text-xs text-slate-600 leading-relaxed">These are shown <strong>once</strong>. {many ? 'Download the list now and hand each person their own details privately.' : 'Give them to the person privately.'} Each person must choose their own password at first sign-in, and can change their username any time from the account menu.</p>
+        <pre className="text-xs bg-slate-50 border border-slate-200 rounded-lg p-3 whitespace-pre-wrap break-all select-all overflow-y-auto min-h-[60px]">{text}</pre>
+    </FormDialog>
   );
 };

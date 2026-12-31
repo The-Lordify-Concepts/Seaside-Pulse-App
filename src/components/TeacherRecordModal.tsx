@@ -112,24 +112,19 @@ export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, 
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-      <div className="bg-white rounded-xl max-w-2xl w-full p-4 sm:p-6 md:p-8 shadow-xl border border-slate-200 my-4 sm:my-8 space-y-4 sm:space-y-6 max-h-[92vh] overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/55  overflow-y-auto">
+      <div className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-6 md:p-8 shadow-xl border border-slate-200 my-4 sm:my-8 space-y-4 sm:space-y-6 max-h-[92vh] overflow-y-auto">
         
         {/* Modal Header */}
         <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-slate-100">
           <div>
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-emerald-600">
-              <span>Teacher Point Recording Desk</span>
-              <span aria-hidden="true">·</span>
-              <span>PULSE Verified Entry</span>
-            </div>
             <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">
-              Award Impact Points
+              Award points
             </h2>
           </div>
           <button
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 p-1.5 rounded-lg text-lg"
+            className="text-slate-500 hover:text-slate-600 p-1.5 rounded-lg text-lg"
             aria-label="Close award modal"
           >
             ✕
@@ -173,7 +168,7 @@ export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, 
                       Select Student Recipient
                     </label>
                     {currentUser?.role === 'teacher' && (
-                      <span className="text-[10px] text-slate-500 font-medium">
+                      <span className="text-[11px] text-slate-500 font-medium">
                         Your Classes: {assignedClassNames.join(', ')}
                       </span>
                     )}
@@ -190,7 +185,7 @@ export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, 
                     }}
                     className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
                   >
-                    <option value="">-- Parent Direct Activity (Open Day / Events / Support) --</option>
+                    <option value="">The parent (Open Day, events, support)</option>
                     {permittedStudents.map((s) => (
                       <option key={s.id} value={s.id}>
                         {s.name} ({s.className} · {s.yearGroup})
@@ -297,7 +292,7 @@ export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, 
           {/* Approved Predefined Templates */}
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              School-Approved Template Catalog (Click to Auto-Fill)
+              Ready-made awards (tap to fill in)
             </label>
             <div className="flex flex-wrap gap-1.5">
               {(rule.examples ?? []).map((ex, i) => (
@@ -305,7 +300,7 @@ export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, 
                   key={i}
                   type="button"
                   onClick={() => handleTemplateSelect(ex)}
-                  className="px-2.5 py-1 text-[11px] sm:text-xs bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 border border-slate-200 rounded-md transition-colors text-slate-700 text-left"
+                  className="px-2.5 py-1 text-xs bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 border border-slate-200 rounded-md transition-colors text-slate-700 text-left"
                 >
                   {ex}
                 </button>
@@ -364,7 +359,7 @@ export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, 
               <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
               <span>Automated Transparency Guarantee</span>
             </div>
-            <p className="text-slate-600 text-[11px] sm:text-xs leading-relaxed">
+            <p className="text-slate-600 text-xs leading-relaxed">
               When you submit, the points are added to the family's score under this category{rule.maxPointsPerEntry ? ` (guideline: up to ${rule.maxPointsPerEntry} points per entry)` : ''}. Your name, the student, the category and the time are recorded, and unusually large awards are sent to an administrator for review.
             </p>
           </div>
@@ -380,7 +375,7 @@ export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, 
             </button>
             <button
               type="submit"
-              className="px-5 py-2 text-xs font-semibold text-white bg-indigo-600 hover:bg-indigo-700 rounded-lg transition-colors shadow-xs text-center"
+              className="inline-flex items-center justify-center px-5 min-h-[44px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-full transition-colors  text-center"
             >
               Confirm & Award Points
             </button>

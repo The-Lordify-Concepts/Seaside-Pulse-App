@@ -113,11 +113,7 @@ export const LoginPage: React.FC = () => {
   const showDemo = visibleDemoAccounts.length > 0;
 
   return (
-    <div className="min-h-screen bg-gradient-to-b from-slate-50 via-blue-50/40 to-red-50/30 flex flex-col justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
-      {/* School colour ribbons */}
-      <div className="absolute top-0 left-0 right-0 h-2 bg-gradient-to-r from-[#0040A0] via-[#0040A0] to-[#D02010]" />
-      <div className="absolute bottom-0 left-0 right-0 h-2 bg-gradient-to-r from-[#D02010] via-[#0040A0] to-[#0040A0]" />
-
+    <div className="app-sky min-h-screen flex flex-col justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
       {/* The school's logo row, exactly as on its slides. On this screen only. */}
       <img
         src={loginLogos}
@@ -128,7 +124,7 @@ export const LoginPage: React.FC = () => {
       />
 
       <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-[#0040A0]">
+        <h1 className="text-4xl font-extrabold tracking-tight text-slate-950">
           Sign in to PULSE
         </h1>
         <p className="mt-1 text-xs sm:text-sm text-slate-600">
@@ -176,7 +172,7 @@ export const LoginPage: React.FC = () => {
                 Username or email
               </label>
               <div className="relative">
-                <Mail className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                 <input
                   type="text"
                   required
@@ -187,7 +183,7 @@ export const LoginPage: React.FC = () => {
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="ada.okoro or you@example.com"
-                  className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0040A0] bg-white"
+                  className="w-full pl-11 pr-3 h-[52px] text-base rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0040A0] bg-white"
                 />
               </div>
             </div>
@@ -210,13 +206,13 @@ export const LoginPage: React.FC = () => {
                 </button>
               </div>
               <div className="relative">
-                <Lock className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+                <Lock className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                 <input
                   type="password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  className="w-full pl-9 pr-3 py-2 text-xs sm:text-sm rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0040A0] bg-white"
+                  className="w-full pl-11 pr-3 h-[52px] text-base rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0040A0] bg-white"
                 />
               </div>
             </div>
@@ -224,9 +220,9 @@ export const LoginPage: React.FC = () => {
             <button
               type="submit"
               disabled={isSubmitting}
-              className="w-full flex items-center justify-center gap-2 py-2.5 px-4 rounded-lg bg-[#0040A0] hover:bg-[#003080] text-white text-xs sm:text-sm font-semibold transition-colors shadow-md"
+              className="w-full flex items-center justify-center gap-2 h-14 px-4 rounded-full bg-slate-950 hover:bg-[#0040A0] text-white text-base font-bold transition-colors"
             >
-              <span>{isSubmitting ? 'Verifying Credentials...' : 'Sign In'}</span>
+              <span>{isSubmitting ? 'Signing in...' : 'Sign in'}</span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </form>
@@ -242,11 +238,11 @@ export const LoginPage: React.FC = () => {
                 <KeyRound className="w-4 h-4 text-[#0040A0]" />
                 <span>Instant Demo Access</span>
               </h2>
-              <p className="text-[11px] sm:text-xs text-slate-500">
+              <p className="text-xs text-slate-500">
                 Sample accounts for trying PULSE. They use sample data only.
               </p>
             </div>
-            <span className="text-[10px] sm:text-xs font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">
+            <span className="text-xs font-mono px-2 py-0.5 rounded bg-slate-100 text-slate-600 font-semibold">
               4 Roles
             </span>
           </div>
@@ -264,12 +260,12 @@ export const LoginPage: React.FC = () => {
                     {account.icon}
                     <span>{account.label}</span>
                   </div>
-                  <span className="text-[10px] font-semibold text-[#0040A0] group-hover:translate-x-0.5 transition-transform">
+                  <span className="text-[11px] font-semibold text-[#0040A0] group-hover:translate-x-0.5 transition-transform">
                     Sign In →
                   </span>
                 </div>
                 <div className="text-xs font-semibold text-slate-800">{account.name}</div>
-                <div className="text-[11px] text-slate-500 mt-0.5 leading-snug">{account.desc}</div>
+                <div className="text-xs text-slate-500 mt-0.5 leading-snug">{account.desc}</div>
               </button>
             ))}
           </div>
@@ -277,15 +273,15 @@ export const LoginPage: React.FC = () => {
         )}
 
         {/* Safe School Assurance Note */}
-        <div className="text-center text-[11px] text-slate-400 space-y-1">
-          <p>The Seaside Schools PULSE · Secure Student & Family Information System</p>
-          <p>Family rankings are private to each family and the school · Zero public rank shaming policy</p>
+        <div className="text-center text-xs text-slate-600 space-y-1">
+          <p>The Seaside Schools · PULSE</p>
+          <p>Family ranks are private to each family and the school</p>
         </div>
       </div>
 
       {/* Forgot Password Modal */}
       {showForgotModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 ">
           <div className="bg-white rounded-2xl max-w-md w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm sm:text-base font-bold text-slate-900">
@@ -293,7 +289,7 @@ export const LoginPage: React.FC = () => {
               </h3>
               <button
                 onClick={() => setShowForgotModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1 text-lg"
+                className="text-slate-500 hover:text-slate-600 p-1 text-lg"
               >
                 ✕
               </button>
@@ -318,7 +314,7 @@ export const LoginPage: React.FC = () => {
                   <button
                     type="button"
                     onClick={() => setShowForgotModal(false)}
-                    className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+                    className="inline-flex items-center justify-center px-5 min-h-[44px] text-xs font-bold text-white bg-indigo-600 rounded-full hover:bg-indigo-700"
                   >
                     Return to Login
                   </button>
@@ -354,7 +350,7 @@ export const LoginPage: React.FC = () => {
                   </button>
                   <button
                     type="submit"
-                    className="px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700"
+                    className="inline-flex items-center justify-center px-5 min-h-[44px] text-xs font-bold text-white bg-indigo-600 rounded-full hover:bg-indigo-700"
                   >
                     Continue
                   </button>

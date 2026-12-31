@@ -6,17 +6,17 @@ import { schoolDay } from '../../shared/oversight';
 import type { SchoolEvent } from '../types/pulse';
 
 export const SectionTag: React.FC<{ e: SchoolEvent }> = ({ e }) => (
-  <span className={`inline-block px-2 py-0.5 rounded-full text-[10px] font-semibold ${e.section ? 'bg-blue-50 text-blue-800' : 'bg-slate-100 text-slate-700'}`}>{e.section || 'Whole school'}</span>
+  <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${e.section ? 'bg-blue-50 text-blue-800' : 'bg-slate-100 text-slate-700'}`}>{e.section || 'Whole school'}</span>
 );
 
 /** Date tile, the same in the card and on the calendar page. */
 export const DateTile: React.FC<{ day: string; muted?: boolean }> = ({ day, muted }) => {
   const [wd, d, m] = shortDate(day).replace(',', '').split(' ');
   return (
-    <span className={`w-12 shrink-0 rounded-lg text-center py-1 leading-tight ${muted ? 'bg-slate-100 text-slate-600' : 'bg-[#0040A0] text-white'}`} aria-hidden="true">
-      <span className="block text-[10px] font-semibold">{wd}</span>
+    <span className={`w-12 shrink-0 rounded-xl text-center py-1.5 leading-tight ${muted ? 'bg-slate-100 text-slate-600' : 'bg-[#0040A0] text-white'}`} aria-hidden="true">
+      <span className="block text-[11px] font-semibold">{wd}</span>
       <span className="block text-base font-bold tabular-nums">{d}</span>
-      <span className="block text-[10px]">{m}</span>
+      <span className="block text-[11px]">{m}</span>
     </span>
   );
 };
@@ -41,9 +41,9 @@ export const WeekCard: React.FC<{ onOpen?: () => void }> = ({ onOpen }) => {
     </li>
   );
   return (
-    <section aria-label="School calendar" className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5">
+    <section aria-label="School calendar" className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3">
-        <h2 className="flex items-center gap-2 text-sm sm:text-base font-bold text-slate-900"><CalendarDays className="w-4 h-4 text-[#0040A0]" /> {weekday(today) === 0 ? 'The week ahead' : 'This week at school'}</h2>
+        <h2 className="flex items-center gap-2 text-lg font-bold text-slate-950"><CalendarDays className="w-4 h-4 text-[#0040A0]" /> {weekday(today) === 0 ? 'The week ahead' : 'This week at school'}</h2>
         {onOpen && <button onClick={onOpen} className="inline-flex items-center text-xs font-semibold text-[#0040A0] min-h-[36px] whitespace-nowrap">Full calendar <ChevronRight className="w-4 h-4" /></button>}
       </div>
       {now.length ? <ul className="mt-1 divide-y divide-slate-100">{now.map(item)}</ul> : <p className="text-xs text-slate-600 mt-1">No special activities {weekday(today) === 0 ? 'that' : 'this'} week.</p>}

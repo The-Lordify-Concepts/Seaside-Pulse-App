@@ -13,7 +13,7 @@ export const EmptyState: React.FC<{
     <h3 className="text-sm font-bold text-slate-900">{title}</h3>
     {description && <p className="mt-1 text-xs text-slate-500 leading-relaxed">{description}</p>}
     {action && (
-      <button onClick={action.onClick} className="mt-4 px-4 py-2 rounded-lg bg-[#0040A0] text-white text-xs font-semibold hover:bg-[#003080]">
+      <button onClick={action.onClick} className="inline-flex items-center justify-center mt-4 px-5 min-h-[44px] rounded-full bg-[#0040A0] text-white text-xs font-bold hover:bg-[#003080]">
         {action.label}
       </button>
     )}
@@ -38,7 +38,7 @@ export const ErrorScreen: React.FC<{ message?: string | null; onRetry?: () => vo
       <p className="mt-1.5 text-xs text-slate-600 leading-relaxed">{message || 'Something went wrong on our side. Your data is safe. Please try again.'}</p>
       <div className="mt-5 flex flex-col sm:flex-row gap-2 justify-center">
         {onRetry && (
-          <button onClick={onRetry} className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-lg bg-[#0040A0] text-white text-xs font-semibold hover:bg-[#003080]">
+          <button onClick={onRetry} className="inline-flex items-center justify-center gap-1.5 px-5 min-h-[44px] rounded-full bg-[#0040A0] text-white text-xs font-bold hover:bg-[#003080]">
             <RefreshCw className="w-3.5 h-3.5" /> Try again
           </button>
         )}

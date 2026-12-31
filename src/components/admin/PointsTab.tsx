@@ -67,7 +67,7 @@ export const PointsTab: React.FC<{ focusId?: string | null }> = ({ focusId }) =>
       <Card title="All point entries" subtitle="Every change you make needs a written reason, and the original value is kept in the entry's history.">
         <div className="flex flex-col sm:flex-row gap-2 mb-3">
           <div className="relative flex-1">
-            <Search className="absolute left-3 top-3 w-4 h-4 text-slate-400" />
+            <Search className="absolute left-3 top-3 w-4 h-4 text-slate-500" />
             <input aria-label="Search entries" value={q} onChange={(e) => { setQ(e.target.value); setLimit(40); }} placeholder="Search by student, family, teacher or reason" className={`${inputCls} pl-9`} />
           </div>
         </div>
@@ -98,7 +98,7 @@ export const PointsTab: React.FC<{ focusId?: string | null }> = ({ focusId }) =>
                     <td className="py-2 pr-3"><div className="font-medium text-slate-800">{famName.get(a.familyId) || a.familyId}</div><div className="text-slate-500">{a.studentName || 'Parent participation'}</div></td>
                     <td className="py-2 pr-3 text-slate-700">{a.title} {a.flagged && <Pill tone="amber">flagged</Pill>} {a.status === 'voided' && <Pill tone="slate">removed</Pill>} {!!a.overrideHistory?.length && <Pill tone="blue">changed</Pill>}</td>
                     <td className="py-2 pr-3 text-slate-600">{a.recordedByTeacher}</td>
-                    <td className="py-2 pr-3 text-right font-mono tabular-nums">{effectivePoints(a)}{a.status === 'voided' && <span className="text-slate-400"> ({a.rawPoints})</span>}</td>
+                    <td className="py-2 pr-3 text-right font-mono tabular-nums">{effectivePoints(a)}{a.status === 'voided' && <span className="text-slate-500"> ({a.rawPoints})</span>}</td>
                     <td className="py-2 text-right">{(!rejectOnly || a.status !== 'voided') && <Btn tone={rejectOnly ? 'danger' : 'quiet'} className="min-h-[34px]" onClick={() => openOverride(a)}>{rejectOnly ? 'Reject' : 'Change'}</Btn>}</td>
                   </tr>
                 ))}
@@ -110,7 +110,7 @@ export const PointsTab: React.FC<{ focusId?: string | null }> = ({ focusId }) =>
       </Card>
 
       {target && (
-        <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Change point entry">
+        <div className="fixed inset-0 z-50 bg-slate-950/55 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Change point entry">
           <div className="bg-white rounded-t-2xl sm:rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div>
               <h3 className="text-base font-bold text-slate-900">{rejectOnly ? 'Reject this award' : 'Change this entry'}</h3>

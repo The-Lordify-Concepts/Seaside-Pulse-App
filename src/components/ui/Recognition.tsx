@@ -185,7 +185,7 @@ export const AchievementBadge: React.FC<{
         )}
       </svg>
       {showLabel && (
-        <span className={`text-[11px] font-semibold text-center leading-tight max-w-[88px] ${tier ? 'text-slate-900' : 'text-slate-600'}`}>{meta.label}</span>
+        <span className={`text-xs font-semibold text-center leading-tight max-w-[88px] ${tier ? 'text-slate-900' : 'text-slate-600'}`}>{meta.label}</span>
       )}
     </div>
   );
@@ -208,11 +208,11 @@ export const BadgeWall: React.FC<{ badges: BadgeState[]; title?: string; detaile
         {ordered.map((b) => (
           <li key={b.kind} className="flex flex-col items-center text-center">
             <AchievementBadge kind={b.kind} tier={b.tier} progress={firstLevelProgress(b)} size={detailed ? 'lg' : 'md'} />
-            {b.tier > 0 && <span className="mt-0.5 text-[11px] font-semibold text-[#0040A0]">{TIER_NAME[b.tier]}</span>}
-            <span className="mt-0.5 text-[11px] leading-snug text-slate-600">{badgeProgress(b)}</span>
-            {detailed && <span className="mt-1 text-[11px] leading-snug text-slate-500 max-w-[170px]">{BADGE_META[b.kind].about}</span>}
+            {b.tier > 0 && <span className="mt-0.5 text-xs font-semibold text-[#0040A0]">{TIER_NAME[b.tier]}</span>}
+            <span className="mt-0.5 text-xs leading-snug text-slate-600">{badgeProgress(b)}</span>
+            {detailed && <span className="mt-1 text-xs leading-snug text-slate-500 max-w-[170px]">{BADGE_META[b.kind].about}</span>}
             {detailed && b.earnedAt && (
-              <span className="mt-1 text-[11px] text-slate-500">Reached {new Date(b.earnedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</span>
+              <span className="mt-1 text-xs text-slate-500">Reached {new Date(b.earnedAt).toLocaleDateString(undefined, { day: 'numeric', month: 'long', year: 'numeric' })}</span>
             )}
           </li>
         ))}

@@ -189,8 +189,8 @@ export const CalendarView: React.FC = () => {
                         {e.note && <p className="mt-1 leading-relaxed break-words">{e.note}</p>}
                         <div className="mt-1.5 flex flex-wrap gap-1.5">
                           <SectionTag e={e} />
-                          {e.noSchool && <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-amber-50 text-amber-800">No school</span>}
-                          {thisWeek && <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-800">{today < week.from ? 'Next week' : 'This week'}</span>}
+                          {e.noSchool && <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-amber-50 text-amber-800">No school</span>}
+                          {thisWeek && <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-50 text-emerald-800">{today < week.from ? 'Next week' : 'This week'}</span>}
                         </div>
                       </div>
                       {canEdit(e) && (

@@ -21,7 +21,7 @@ export const CorrectionsQueue: React.FC = () => {
   // Student Access Denied Guard
   if (role === 'student') {
     return (
-      <div className="bg-white rounded-xl border border-slate-200 p-8 shadow-xs text-center max-w-lg mx-auto my-12 space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center max-w-lg mx-auto my-12 space-y-4">
         <div className="w-12 h-12 rounded-full bg-amber-50 text-amber-600 flex items-center justify-center mx-auto">
           <ShieldAlert className="w-6 h-6" />
         </div>
@@ -69,14 +69,9 @@ export const CorrectionsQueue: React.FC = () => {
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* Header */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 md:p-8 shadow-xs">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 md:p-8">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
           <div>
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-indigo-600">
-              <span>Fairness & Accountability</span>
-              <span aria-hidden="true">·</span>
-              <span>Right of Correction</span>
-            </div>
             <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-slate-900 mt-1">
               {role === 'parent' ? 'My Family Correction Inquiries' : 'Parent Correction Requests'}
             </h1>
@@ -101,7 +96,7 @@ export const CorrectionsQueue: React.FC = () => {
           <h2 className="text-xs sm:text-sm font-bold text-slate-900">
             {role === 'parent' ? 'Your Pending Requests' : `Pending Inquiries (${pendingList.length})`}
           </h2>
-          <span className="text-[11px] sm:text-xs text-slate-500">
+          <span className="text-xs text-slate-500">
             {role === 'parent' ? 'Awaiting school staff review' : role === 'teacher' ? `Assigned to ${assignedClasses.join(', ')}` : role === 'section_admin' ? 'Your section' : 'School-wide action queue'}
           </span>
         </div>
@@ -127,7 +122,7 @@ export const CorrectionsQueue: React.FC = () => {
               return (
                 <div key={req.id} className="p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
                   <div className="space-y-2 flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-slate-500">
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-slate-500">
                       <span className="font-semibold text-slate-900">{req.parentName}</span>
                       <span aria-hidden="true">·</span>
                       <span>Student: <strong className="text-slate-800">{req.studentName}</strong></span>
@@ -160,13 +155,13 @@ export const CorrectionsQueue: React.FC = () => {
                           setPointsDelta(5);
                           setResolutionNote('Attendance register verified with class teacher.');
                         }}
-                        className="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-xs text-center"
+                        className="inline-flex items-center justify-center w-full sm:w-auto px-5 min-h-[44px] text-xs font-bold text-white bg-indigo-600 rounded-full hover:bg-indigo-700 transition-colors  text-center"
                       >
                         Review & Resolve Request
                       </button>
                     ) : role === 'teacher' ? (
                       <div className="flex items-center gap-1.5 text-xs text-slate-500 bg-slate-50 px-3 py-2 rounded-lg border border-slate-200">
-                        <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                        <Lock className="w-3.5 h-3.5 text-slate-500 shrink-0" />
                         <span>Awarded by {activity?.recordedByTeacher || 'another staff member'}. (Awarding teacher or Admin review required)</span>
                       </div>
                     ) : (
@@ -195,7 +190,7 @@ export const CorrectionsQueue: React.FC = () => {
           <div className="divide-y divide-slate-100">
             {resolvedList.map((res) => (
               <div key={res.id} className="p-4 sm:p-6 space-y-2">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-[11px] sm:text-xs text-slate-500">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1 text-xs text-slate-500">
                   <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
                     <span className="font-semibold text-slate-800">{res.parentName}</span>
                     <span aria-hidden="true">·</span>
@@ -205,7 +200,7 @@ export const CorrectionsQueue: React.FC = () => {
                   </div>
 
                   <span
-                    className={`inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded text-[11px] self-start sm:self-auto ${
+                    className={`inline-flex items-center gap-1 font-semibold px-2 py-0.5 rounded text-xs self-start sm:self-auto ${
                       res.status === 'resolved'
                         ? 'text-emerald-700 bg-emerald-50 border border-emerald-200'
                         : 'text-slate-700 bg-slate-100 border border-slate-200'
@@ -240,15 +235,15 @@ export const CorrectionsQueue: React.FC = () => {
 
       {/* Review & Resolve Modal (Staff Only) */}
       {selectedCorrection && role !== 'parent' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl max-w-lg w-full p-4 sm:p-6 shadow-xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/55 ">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm sm:text-base font-bold text-slate-900">
                 Resolve Inquiry: {selectedCorrection.activityTitle}
               </h3>
               <button
                 onClick={() => setSelectedCorrection(null)}
-                className="text-slate-400 hover:text-slate-600 p-1 text-lg"
+                className="text-slate-500 hover:text-slate-600 p-1 text-lg"
               >
                 ✕
               </button>
@@ -306,7 +301,7 @@ export const CorrectionsQueue: React.FC = () => {
                     onChange={(e) => setPointsDelta(Number(e.target.value))}
                     className="w-full p-2 border border-slate-200 rounded-lg font-mono font-bold"
                   />
-                  <span className="text-[11px] text-slate-500">
+                  <span className="text-xs text-slate-500">
                     This delta will be applied directly to the family's Impact Score.
                   </span>
                 </div>
@@ -336,7 +331,7 @@ export const CorrectionsQueue: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-1.5 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700"
+                  className="inline-flex items-center justify-center px-5 min-h-[44px] bg-indigo-600 text-white font-bold rounded-full hover:bg-indigo-700"
                 >
                   Save Resolution
                 </button>

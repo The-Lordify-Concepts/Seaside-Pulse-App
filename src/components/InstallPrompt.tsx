@@ -70,12 +70,12 @@ export const InstallPrompt: React.FC = () => {
           <p className="text-xs text-slate-600 mt-0.5 leading-relaxed">Open it like any app, straight from your home screen.</p>
         )}
         {deferred && (
-          <button onClick={install} className="mt-2 px-4 py-2 rounded-lg bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
+          <button onClick={install} className="inline-flex items-center justify-center mt-2 px-5 min-h-[44px] rounded-full bg-indigo-700 hover:bg-indigo-800 text-white text-xs font-bold focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-500">
             Add to home screen
           </button>
         )}
       </div>
-      <button onClick={dismiss} aria-label="Dismiss" className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100">
+      <button onClick={dismiss} aria-label="Dismiss" className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100">
         <X className="w-4 h-4" />
       </button>
     </div>

@@ -2,7 +2,6 @@ import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import {
-  Sparkles,
   Star,
   CheckCircle2,
   Award,
@@ -10,7 +9,9 @@ import {
   MessageSquare,
   ArrowRight
 } from 'lucide-react';
-import { BadgeWall, ConfettiDots } from './ui/Visuals';
+import { BadgeWall } from './ui/Visuals';
+import { Chip, CountUp, NewPoints, QuickActions, StatTile, ToneCard, WeekBars } from './ui/Kit';
+import { Heart, Scale, ScrollText, TrendingUp } from 'lucide-react';
 import { AchievementBadge, BADGE_META, badgeProgress, firstLevelProgress } from './ui/Recognition';
 import { awardsInTerm, badgesFor, STUDENT_BADGES } from '../../shared/badges';
 import { effectivePoints } from '../../shared/points';
@@ -21,12 +22,16 @@ interface StudentDashboardProps {
   onNavigateToPoints: () => void;
   onNavigateToMessages: () => void;
   onNavigateToProfile: () => void;
+  onGo: (tab: string) => void;
+  extras?: React.ReactNode;
 }
 
 export const StudentDashboard: React.FC<StudentDashboardProps> = ({
   onNavigateToPoints,
   onNavigateToMessages,
-  onNavigateToProfile
+  onNavigateToProfile,
+  onGo,
+  extras
 }) => {
   const { currentUser } = useAuth();
   const { 
@@ -82,98 +87,40 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      {/* 1. Student Hero Welcome Banner */}
-      <div className="bg-gradient-to-br from-[#0040A0] via-[#003080] to-slate-900 text-white rounded-2xl p-5 sm:p-7 md:p-8 shadow-lg border border-blue-900 relative overflow-hidden">
-        {/* Subtle decorative background shimmer */}
-        <div className="absolute -right-16 -top-16 w-64 h-64 bg-blue-400/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute right-32 -bottom-20 w-64 h-64 bg-amber-400/15 rounded-full blur-3xl pointer-events-none" />
-        <div className="absolute top-0 left-0 right-0 h-1.5 bg-gradient-to-r from-[#0040A0] to-[#D02010]" />
-        <ConfettiDots />
-
-        <div className="relative z-10 flex flex-col lg:flex-row lg:items-center justify-between gap-6">
-          <div className="flex items-start gap-4 sm:gap-5">
-            {/* Student photo or placeholder */}
-            <EditableAvatar
-              name={studentName}
-              avatarKey={avatarKeyForUser(currentUser as never)}
-              size="xl"
-              role="student"
-              rounded="2xl"
-              editable={currentUser?.role === 'student'}
-              className="border-2 border-white/30"
-            />
-
-            <div className="space-y-1.5">
-              <div className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-white/15 text-blue-50 border border-white/15">
-                <Sparkles className="w-3.5 h-3.5 text-amber-300" />
-                <span>My Learner Progress{classLabel ? ` · ${classLabel}` : ''}</span>
-              </div>
-              <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">
-                Welcome back, {studentName}!
-              </h1>
-              <p className="text-xs sm:text-sm text-blue-100 max-w-xl leading-relaxed">
-                Every positive habit you build at school—from early arrival to helping peers—earns points towards your family's Impact Score!
-              </p>
-            </div>
+      <ToneCard tone="ink" pulse label="My points" className="p-5 sm:p-7">
+        <div className="flex items-start justify-between gap-4">
+          <div className="min-w-0">
+            <h1 className="text-base font-semibold text-blue-50">My points this term</h1>
+            <p className="mt-2 text-7xl font-extrabold tracking-tighter tabular-nums"><CountUp to={studentTotalPoints} /></p>
           </div>
-
-          {/* Quick Action Navigation Buttons for Student */}
-          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2.5 shrink-0">
-            <button
-              onClick={onNavigateToProfile}
-              className="px-3.5 py-2 text-xs font-semibold text-white bg-white/15 hover:bg-white/25 border border-white/20 rounded-xl transition-colors backdrop-blur-xs flex items-center gap-1.5"
-            >
-              <Award className="w-4 h-4 text-amber-300" />
-              <span>My Badges & Passport</span>
-            </button>
-            <button
-              onClick={onNavigateToPoints}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-900 bg-amber-400 hover:bg-amber-300 rounded-xl transition-colors shadow-xs flex items-center gap-1.5"
-            >
-              <span>View All My Points →</span>
-            </button>
-          </div>
+          <EditableAvatar name={studentName} avatarKey={avatarKeyForUser(currentUser as never)} size="xl" role="student" rounded="full" editable={currentUser?.role === 'student'} />
         </div>
+        <NewPoints userId={currentUser?.id || ''} activities={studentActivities} />
+        <div className="mt-4 flex flex-wrap gap-2">
+          <Chip icon={<TrendingUp className="w-4 h-4" aria-hidden="true" />}>+{weeklyPoints} in 7 days</Chip>
+          {classLabel && <Chip>{classLabel}</Chip>}
+          {streakWeeks > 1 && <Chip icon={<Flame className="w-4 h-4 text-amber-300" aria-hidden="true" />}>{streakWeeks} weeks in a row</Chip>}
+        </div>
+      </ToneCard>
 
-        {/* Hero KPI Stat Strip */}
-        <div className="mt-6 pt-6 border-t border-white/15 grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4">
-          <div className="p-3 sm:p-3.5 bg-white/10 rounded-xl backdrop-blur-xs border border-white/10">
-            <div className="text-[11px] font-medium text-blue-100">Personal Points This Term</div>
-            <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-white mt-0.5">
-              {studentTotalPoints} <span className="text-xs font-sans font-normal text-blue-100">pts</span>
-            </div>
-            <div className="text-[11px] text-emerald-300 font-medium">+{weeklyPoints} pts this week</div>
-          </div>
+      <QuickActions
+        items={[
+          { label: 'My badges', icon: <Award />, onClick: onNavigateToProfile, main: true },
+          { label: 'Certificates', icon: <ScrollText />, onClick: () => onGo('certificates') },
+          { label: 'How points work', icon: <Scale />, onClick: () => onGo('fair-formula') }
+        ]}
+      />
 
-          <div className="p-3 sm:p-3.5 bg-white/10 rounded-xl backdrop-blur-xs border border-white/10">
-            <div className="text-[11px] font-medium text-blue-100">Family Impact Contribution</div>
-            <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-amber-300 mt-0.5">
-              {contributionPercentage}% <span className="text-xs font-sans font-normal text-blue-100">of total</span>
-            </div>
-            <div className="text-[11px] text-blue-100 truncate">
-              {Math.round(myImpact)} of {familyTotalScore} family score
-            </div>
-          </div>
-
-          <div className="p-3 sm:p-3.5 bg-white/10 rounded-xl backdrop-blur-xs border border-white/10">
-            <div className="text-[11px] font-medium text-blue-100">Best Run of Weeks</div>
-            <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-emerald-300 mt-0.5 flex items-center gap-1">
-              <span>{streakWeeks}</span>
-              <span className="text-base font-sans font-normal text-blue-100">{streakWeeks === 1 ? 'week' : 'weeks'}</span>
-              {streakWeeks > 1 && <Flame className="w-5 h-5 text-amber-400 fill-amber-400 inline" />}
-            </div>
-            <div className="text-[11px] text-emerald-200">Weeks in a row with an award</div>
-          </div>
-
-          <div className="p-3 sm:p-3.5 bg-white/10 rounded-xl backdrop-blur-xs border border-white/10">
-            <div className="text-[11px] font-medium text-blue-100">Badges Earned</div>
-            <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums text-white mt-0.5">
-              {badgesEarned} <span className="text-xs font-sans font-normal text-blue-100">of {badges.length}</span>
-            </div>
-            <div className="text-[11px] text-blue-100">This term</div>
-          </div>
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[3fr_2fr]">
+        <WeekBars activities={studentActivities} title="My points by week" />
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <StatTile label="Badges earned" value={`${badgesEarned}/${badges.length}`} hint="This term" icon={<Award />} tone="gold" />
+          <StatTile label="Best run" value={streakWeeks} hint={`${streakWeeks === 1 ? 'week' : 'weeks'} in a row`} icon={<Flame />} tone="red" />
+          <div className="col-span-2"><StatTile label="My part of the family score" value={`${contributionPercentage}%`} hint={`${Math.round(myImpact)} of ${familyTotalScore} points`} icon={<Heart />} /></div>
         </div>
       </div>
+
+      {extras}
 
       {/* Badge Wall */}
       <BadgeWall
@@ -193,7 +140,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 </span>
                 <div>
                   <h3 className="text-sm font-bold text-slate-900">Personal Milestone</h3>
-                  <div className="text-[11px] text-slate-500">Century Club (100 Points)</div>
+                  <div className="text-xs text-slate-500">Century Club (100 Points)</div>
                 </div>
               </div>
               <span className="font-mono text-xs font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200">
@@ -217,7 +164,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                   style={{ width: `${personalGoalPct}%` }}
                 />
               </div>
-              <div className="text-[11px] text-slate-500 text-right">
+              <div className="text-xs text-slate-500 text-right">
                 {studentTotalPoints >= personalGoalTarget ? 'You reached 100 points!' : `${personalGoalTarget - studentTotalPoints} more points to reach 100`}
               </div>
             </div>
@@ -250,7 +197,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
       <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 md:p-8 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
           <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-emerald-600">
+            <div className="flex items-center gap-2 text-xs font-bold  text-emerald-600">
               <CheckCircle2 className="w-4 h-4 text-emerald-600" />
               <span>Verified Habit Records</span>
             </div>
@@ -283,7 +230,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 className="py-3.5 sm:py-4 flex flex-col md:flex-row md:items-center justify-between gap-3 hover:bg-slate-50/60 p-2 rounded-xl transition-colors"
               >
                 <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-2 text-[11px] sm:text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                     <span className="font-semibold text-indigo-700 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
                       {act.categoryName}
                     </span>
@@ -312,7 +259,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
       <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 md:p-8 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
           <div>
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#0040A0]">
+            <div className="flex items-center gap-2 text-xs font-bold  text-[#0040A0]">
               <MessageSquare className="w-4 h-4 text-[#0040A0]" />
               <span>School Communications</span>
             </div>
@@ -340,7 +287,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
               className="p-4 rounded-xl border border-slate-200 bg-slate-50/50 hover:bg-slate-50 transition-colors space-y-2 flex flex-col justify-between"
             >
               <div>
-                <div className="flex items-center justify-between text-[11px] text-slate-500 mb-1">
+                <div className="flex items-center justify-between text-xs text-slate-500 mb-1">
                   <span className="font-bold text-indigo-900 bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
                     {msg.sender}
                   </span>
@@ -350,7 +297,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                 <p className="text-xs text-slate-600 leading-relaxed mt-1">{msg.body}</p>
               </div>
 
-              <div className="pt-2 border-t border-slate-200 text-[11px] text-slate-500 flex items-center justify-between">
+              <div className="pt-2 border-t border-slate-200 text-xs text-slate-500 flex items-center justify-between">
                 <span className="capitalize">{msg.priority} Notice</span>
                 <button
                   onClick={onNavigateToMessages}

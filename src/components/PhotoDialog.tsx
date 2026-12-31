@@ -77,7 +77,7 @@ export const PhotoDialog: React.FC<{ avatarKey: string; name: string; role?: Rol
         {error && <p role="alert" className="text-xs text-rose-700 bg-rose-50 border border-rose-200 rounded-lg px-3 py-2 mb-3">{error}</p>}
         <input ref={input} type="file" accept="image/*" onChange={onFile} className="sr-only" aria-label="Choose a photo" />
         <div className="grid gap-2">
-          <button disabled={busy} onClick={() => input.current?.click()} className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-700 hover:bg-indigo-800 disabled:opacity-60 text-white font-bold text-sm px-4 py-3">
+          <button disabled={busy} onClick={() => input.current?.click()} className="inline-flex items-center justify-center gap-2 rounded-full bg-indigo-700 hover:bg-indigo-800 disabled:opacity-60 text-white font-bold text-sm px-5 min-h-[44px]">
             <Camera className="w-4 h-4" /> {busy ? 'Working…' : has ? 'Take or choose a new photo' : 'Take or choose a photo'}
           </button>
           {has && (

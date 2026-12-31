@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { PencilLine, Zap } from 'lucide-react';
+import { StatTile, ToneCard } from './ui/Kit';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import { 
@@ -23,12 +25,14 @@ import { CategoryId } from '../types/pulse';
 import { awardsInTerm } from '../../shared/badges';
 
 interface TeacherClassViewProps {
+  extras?: React.ReactNode;
   onOpenRecordModal: (preselectedStudentId?: string) => void;
   onNavigateToCorrections: () => void;
   onNavigateToMessages: () => void;
 }
 
 export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
+  extras,
   onOpenRecordModal,
   onNavigateToCorrections,
   onNavigateToMessages
@@ -117,79 +121,23 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      {/* Teacher Workspace Header */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 md:p-8 shadow-xs">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
-          <div className="space-y-1.5">
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-emerald-700">
-              <GraduationCap className="w-4 h-4" />
-              <span>Teacher Operational Roster</span>
-              <span aria-hidden="true">·</span>
-              <span>The Seaside Schools</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-slate-900">
-              My Classes & Students
-            </h1>
-            <p className="text-xs sm:text-sm text-slate-600 max-w-2xl leading-relaxed">
-              Managing <strong>{assignedClasses.join(' & ')}</strong>. Record student positive habits, issue class-wide commendations, and verify assignment contributions directly into parent Impact Scores.
-            </p>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-            <button
-              onClick={() => setBatchModalOpen(true)}
-              className="px-3.5 py-2 text-xs font-semibold text-slate-700 bg-slate-50 border border-slate-200 rounded-lg hover:bg-slate-100 transition-colors whitespace-nowrap"
-            >
-              Batch Award Class
-            </button>
-            <button
-              onClick={() => onOpenRecordModal()}
-              className="flex items-center gap-1.5 px-3.5 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-xs whitespace-nowrap"
-            >
-              <PlusCircle className="w-4 h-4" />
-              <span>+ Record Positive Habit</span>
-            </button>
-          </div>
+      <ToneCard tone="blue" pulse label="My classes" className="p-5 sm:p-7">
+        <h1 className="text-3xl sm:text-4xl font-extrabold">My classes</h1>
+        <p className="mt-1.5 text-sm font-medium text-blue-50">{assignedClasses.join(', ') || 'No class yet'} · {assignedStudents.length} {assignedStudents.length === 1 ? 'student' : 'students'}{activeTerm ? ` · ${activeTerm.name}` : ''}</p>
+        <div className="mt-6 flex flex-wrap gap-2.5">
+          <button onClick={() => onOpenRecordModal()} className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-slate-950 hover:bg-blue-50"><PlusCircle className="w-4 h-4" /> Award a student</button>
+          <button onClick={() => setBatchModalOpen(true)} className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800"><Users className="w-4 h-4" /> Award a whole class</button>
         </div>
+      </ToneCard>
 
-        {/* Quick Teacher Metrics */}
-        <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-slate-100 grid grid-cols-2 md:grid-cols-4 gap-3 sm:gap-4 text-xs">
-          <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
-            <div className="text-slate-500 font-medium">Assigned Classes</div>
-            <div className="text-lg font-bold text-slate-900 mt-0.5">{assignedClasses.join(', ')}</div>
-            <div className="text-[11px] text-slate-500">{assignedStudents.length} enrolled students</div>
-          </div>
-
-          <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
-            <div className="text-slate-500 font-medium">Class Habit Entries</div>
-            <div className="text-lg font-bold text-emerald-700 font-mono tabular-nums mt-0.5">
-              {assignedStudents.reduce((acc, s) => acc + s.habitCount, 0)}
-            </div>
-            <div className="text-[11px] text-emerald-600 font-medium">Verified by staff</div>
-          </div>
-
-          <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
-            <div className="text-slate-500 font-medium">Points Logged{activeTerm ? ` (${activeTerm.name})` : ''}</div>
-            <div className="text-lg font-bold text-indigo-700 font-mono tabular-nums mt-0.5">
-              {assignedStudents.reduce((acc, s) => acc + s.totalPoints, 0)} pts
-            </div>
-            <div className="text-[11px] text-indigo-600 font-medium">Counted through the Fair Formula</div>
-          </div>
-
-          <div className="p-3 bg-slate-50 rounded-lg border border-slate-200">
-            <div className="text-slate-500 font-medium">Pending Inquiries</div>
-            <div className="text-lg font-bold text-amber-700 font-mono tabular-nums mt-0.5">
-              {pendingClassCorrections.length}
-            </div>
-            <button
-              onClick={onNavigateToCorrections}
-              className="text-[11px] text-amber-800 font-semibold hover:underline block truncate"
-            >
-              Review queue →
-            </button>
-          </div>
-        </div>
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
+        <StatTile label="Points given this term" value={assignedStudents.reduce((acc, s) => acc + s.totalPoints, 0)} icon={<TrendingUp />} />
+        <StatTile label="Points given this week" value={assignedStudents.reduce((acc, s) => acc + s.weeklyPoints, 0)} icon={<Zap />} tone="gold" />
+        <StatTile label="Good habits recorded" value={assignedStudents.reduce((acc, s) => acc + s.habitCount, 0)} icon={<CheckCircle2 />} tone="ink" />
+        <StatTile label="Corrections waiting" value={pendingClassCorrections.length} hint="Tap to open" icon={<PencilLine />} tone="red" onClick={onNavigateToCorrections} />
       </div>
+
+      {extras}
 
       {/* Class Selector & Roster Toolbar */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 sm:p-6 space-y-4">
@@ -226,7 +174,7 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
 
           {/* Student Search */}
           <div className="relative w-full md:max-w-xs">
-            <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-500" />
             <input
               type="text"
               placeholder="Search student or family..."
@@ -251,14 +199,14 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
             filteredStudents.map((student) => (
               <div
                 key={student.id}
-                className="bg-white rounded-xl border border-slate-200 p-4 shadow-xs hover:border-indigo-300 transition-colors flex flex-col justify-between space-y-3"
+                className="rounded-xl border border-slate-200 bg-slate-50 p-4 hover:border-indigo-300 transition-colors flex flex-col justify-between space-y-3"
               >
                 <div>
                   <div className="flex items-start justify-between gap-2">
                     <div className="flex items-start gap-2.5 min-w-0">
-                      <EditableAvatar name={student.name} avatarKey={`student:${student.id}`} size="md" role="student" rounded="xl" editable />
+                      <EditableAvatar name={student.name} avatarKey={`student:${student.id}`} size="md" role="student" rounded="full" editable />
                       <div className="min-w-0">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
+                      <span className="text-[11px] font-semibold  text-slate-500 bg-slate-100 px-2 py-0.5 rounded">
                         {student.className} · {student.yearGroup}
                       </span>
                       <h3 className="text-sm font-bold text-slate-900 mt-1 truncate">
@@ -271,9 +219,9 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
                     </div>
                     <div className="text-right">
                       <div className="font-mono text-base font-bold text-indigo-700 tabular-nums">
-                        {student.totalPoints} <span className="text-[10px] font-normal text-slate-400">pts</span>
+                        {student.totalPoints} <span className="text-[11px] font-normal text-slate-500">pts</span>
                       </div>
-                      <div className="text-[10px] text-emerald-600 font-semibold font-mono">
+                      <div className="text-[11px] text-emerald-600 font-semibold font-mono">
                         +{student.weeklyPoints} this week
                       </div>
                     </div>
@@ -295,27 +243,27 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
 
                 {/* Quick Points Award Actions */}
                 <div className="pt-2 border-t border-slate-100">
-                  <div className="text-[10px] font-semibold text-slate-400 uppercase tracking-wider mb-1.5">
+                  <div className="text-[11px] font-semibold text-slate-600 mb-1.5">
                     Quick Award
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5 text-[11px]">
+                  <div className="grid grid-cols-3 gap-1.5 text-[12px]">
                     <button
                       onClick={() => handleQuickAward(student, 'attendance_punctuality', 'Early Morning Arrival Check-in', 5)}
-                      className="p-1.5 rounded-md bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-medium transition-colors text-center border border-emerald-200"
+                      className="min-h-[44px] rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold transition-colors text-center"
                       title="Award +5 for Early Arrival"
                     >
                       +5 Arrival
                     </button>
                     <button
                       onClick={() => handleQuickAward(student, 'assignments', 'On-Time Homework Submission', 10)}
-                      className="p-1.5 rounded-md bg-blue-50 hover:bg-blue-100 text-blue-800 font-medium transition-colors text-center border border-blue-200"
+                      className="min-h-[44px] rounded-full bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold transition-colors text-center"
                       title="Award +10 for Homework"
                     >
                       +10 Work
                     </button>
                     <button
                       onClick={() => handleQuickAward(student, 'behaviour_character', 'Exemplary Peer Support & Values', 10)}
-                      className="p-1.5 rounded-md bg-rose-50 hover:bg-rose-100 text-rose-800 font-medium transition-colors text-center border border-rose-200"
+                      className="min-h-[44px] rounded-full bg-rose-100 hover:bg-rose-200 text-rose-800 font-bold transition-colors text-center"
                       title="Award +10 for Character"
                     >
                       +10 Character
@@ -330,8 +278,8 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
 
       {/* Batch Award Modal for Class Teachers */}
       {batchModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-          <div className="bg-white rounded-xl max-w-lg w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55 ">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-5 sm:p-6 shadow-xl border border-slate-200 space-y-4">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <div className="flex items-center gap-2">
                 <Users className="w-5 h-5 text-indigo-600" />
@@ -341,7 +289,7 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
               </div>
               <button
                 onClick={() => setBatchModalOpen(false)}
-                className="text-slate-400 hover:text-slate-600 text-lg"
+                className="text-slate-500 hover:text-slate-600 text-lg"
               >
                 ✕
               </button>
@@ -414,7 +362,7 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 bg-indigo-600 text-white font-semibold rounded-lg hover:bg-indigo-700"
+                  className="inline-flex items-center justify-center px-5 min-h-[44px] bg-indigo-600 text-white font-bold rounded-full hover:bg-indigo-700"
                 >
                   Award Points to Class
                 </button>

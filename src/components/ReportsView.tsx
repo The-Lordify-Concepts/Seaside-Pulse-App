@@ -37,9 +37,9 @@ export const ReportsView: React.FC = () => {
 
   return (
     <div className="space-y-6 print:space-y-3">
-      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
-          <div className="text-[11px] font-semibold uppercase tracking-wider text-indigo-600">Reports</div>
+          <div className="text-xs font-semibold  text-indigo-600">Reports</div>
           <h1 className="text-xl sm:text-2xl font-bold text-slate-900">{role === 'section_admin' ? `${currentUser?.linkedEntities.section || 'Section'} report` : isAdmin ? 'Term summary' : 'My class report'}</h1>
           <p className="text-xs sm:text-sm text-slate-600 mt-1">
             {termName} · generated {new Date(summary.generatedAt).toLocaleDateString()}
@@ -53,7 +53,7 @@ export const ReportsView: React.FC = () => {
           <button onClick={() => downloadCsv(safeFileName(`pulse-summary-${termName}-${stamp}`), termSummaryRows(summary))} className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-700 hover:bg-slate-50">
             <FileSpreadsheet className="w-4 h-4" /> Summary (CSV)
           </button>
-          <button onClick={exportActivity} className="inline-flex items-center gap-1.5 px-3.5 py-2.5 rounded-lg bg-[#0040A0] text-white text-xs font-semibold hover:bg-[#003080]">
+          <button onClick={exportActivity} className="inline-flex items-center gap-1.5 px-5 min-h-[44px] rounded-full bg-[#0040A0] text-white text-xs font-bold hover:bg-[#003080]">
             <Download className="w-4 h-4" /> {isAdmin ? 'Full activity (CSV)' : 'My activity (CSV)'}
           </button>
         </div>
@@ -67,7 +67,7 @@ export const ReportsView: React.FC = () => {
           ['Top score', summary.topFamilies[0]?.score ?? 0]
         ].map(([label, value]) => (
           <div key={label as string} className="bg-white rounded-xl border border-slate-200 p-4">
-            <div className="text-[11px] text-slate-500">{label}</div>
+            <div className="text-xs text-slate-500">{label}</div>
             <div className="text-2xl font-bold text-slate-900 tabular-nums">{value}</div>
           </div>
         ))}

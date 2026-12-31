@@ -24,7 +24,7 @@ export const RulesAndWeightsModal: React.FC = () => {
   // Strict Admin Guard
   if (!canEditRulesAndWeights(currentUser)) {
     return (
-      <div className="bg-white rounded-xl border border-slate-200 p-8 shadow-xs text-center max-w-lg mx-auto my-12 space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center max-w-lg mx-auto my-12 space-y-4">
         <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center mx-auto">
           <ShieldAlert className="w-6 h-6" />
         </div>
@@ -69,14 +69,9 @@ export const RulesAndWeightsModal: React.FC = () => {
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* Header */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 md:p-8 shadow-xs">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 md:p-8">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
           <div>
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-indigo-600">
-              <span>School Programme Governance</span>
-              <span aria-hidden="true">·</span>
-              <span>Constitutional point weights</span>
-            </div>
             <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-slate-900 mt-1">
               PULSE Point Rules & Weighting
             </h1>
@@ -159,7 +154,7 @@ export const RulesAndWeightsModal: React.FC = () => {
       {/* Categories Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
         {/* Student Categories (80%) */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
               <h2 className="text-sm sm:text-base font-bold text-slate-900">
@@ -198,7 +193,7 @@ export const RulesAndWeightsModal: React.FC = () => {
                   )}
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">{cat.description}</p>
-                <div className="text-[11px] sm:text-xs text-slate-500">
+                <div className="text-xs text-slate-500">
                   <span className="font-semibold text-slate-700">Approved triggers: </span>
                   {(cat.examples ?? []).join(', ')}
                 </div>
@@ -208,7 +203,7 @@ export const RulesAndWeightsModal: React.FC = () => {
         </div>
 
         {/* Parent Participation (20%) */}
-        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <div>
               <h2 className="text-sm sm:text-base font-bold text-slate-900">
@@ -247,7 +242,7 @@ export const RulesAndWeightsModal: React.FC = () => {
                   )}
                 </div>
                 <p className="text-xs text-slate-600 leading-relaxed">{cat.description}</p>
-                <div className="text-[11px] sm:text-xs text-slate-500">
+                <div className="text-xs text-slate-500">
                   <span className="font-semibold text-slate-700">Approved triggers: </span>
                   {(cat.examples ?? []).join(', ')}
                 </div>
@@ -258,7 +253,7 @@ export const RulesAndWeightsModal: React.FC = () => {
       </div>
 
       {/* The 6 Core Rules of PULSE */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 md:p-8 shadow-xs space-y-5 sm:space-y-6">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6">
         <div className="flex items-center gap-3">
           <div className="w-9 h-9 sm:w-10 sm:h-10 rounded-lg bg-indigo-50 text-indigo-700 flex items-center justify-center border border-indigo-100 shrink-0">
             <ShieldCheck className="w-5 h-5 sm:w-6 sm:h-6" />

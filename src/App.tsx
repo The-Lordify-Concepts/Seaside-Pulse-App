@@ -107,8 +107,18 @@ const AuthenticatedApp: React.FC = () => {
     return <LoginPage />;
   }
 
+  /** What follows the main card on the home page of students, teachers and leaders */
+  const homeExtras = currentTab === getDefaultTab() && role !== 'parent' ? (
+    <>
+      <PushInvite />
+      {role === 'teacher' && <AwardReminder onAward={() => { setSelectedStudentForModal(undefined); setIsRecordModalOpen(true); }} />}
+      <WeekCard onOpen={() => setCurrentTab('calendar')} />
+      <QuoteCard />
+    </>
+  ) : null;
+
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans">
+    <div className="app-sky min-h-screen flex flex-col font-sans">
       {/* Top Bar with user session profile and role navigation */}
       <Navbar
         currentTab={currentTab}
@@ -126,7 +136,7 @@ const AuthenticatedApp: React.FC = () => {
       )}
 
       {/* Main View Container with role-protected view rendering */}
-      <main id="main" className="flex-1 max-w-7xl w-full mx-auto px-3 sm:px-6 lg:px-8 py-5 sm:py-8 pb-24 xl:pb-8 space-y-6 sm:space-y-8">
+      <main id="main" className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-5 sm:py-8 space-y-5 sm:space-y-7">
         {loadState === 'loading' ? (
           <LoadingScreen />
         ) : loadState === 'error' ? (
@@ -154,17 +164,13 @@ const AuthenticatedApp: React.FC = () => {
           <>
             {currentTab === getDefaultTab() && <WelcomeLine />}
             <OnboardingBanner onGo={setCurrentTab} />
-            {currentTab === getDefaultTab() && <QuoteCard />}
-            {(currentTab === 'student-portal' || currentTab === 'my-classes' || (currentTab === getDefaultTab() && isLeader(currentUser))) && <PushInvite />}
-            {currentTab === 'my-classes' && role === 'teacher' && (
-              <AwardReminder onAward={() => { setSelectedStudentForModal(undefined); setIsRecordModalOpen(true); }} />
-            )}
-            {(currentTab === 'my-classes' || currentTab === 'student-portal' || (currentTab === getDefaultTab() && isLeader(currentUser))) && <WeekCard onOpen={() => setCurrentTab('calendar')} />}
             {currentTab === 'student-portal' && (
-              <StudentDashboard 
+              <StudentDashboard
+                extras={homeExtras}
                 onNavigateToPoints={() => setCurrentTab('point-records')}
                 onNavigateToMessages={() => setCurrentTab('communications')}
                 onNavigateToProfile={() => setCurrentTab('student-profile')}
+                onGo={setCurrentTab}
               />
             )}
             {currentTab === 'student-profile' && (
@@ -175,6 +181,7 @@ const AuthenticatedApp: React.FC = () => {
             )}
             {currentTab === 'my-classes' && (
               <TeacherClassView
+                extras={homeExtras}
                 onOpenRecordModal={(stuId) => {
                   setSelectedStudentForModal(stuId);
                   setIsRecordModalOpen(true);
@@ -184,10 +191,10 @@ const AuthenticatedApp: React.FC = () => {
               />
             )}
             {currentTab === 'leaderboard' && (
-              <LeaderboardView onNavigateToParentPortal={() => setCurrentTab('parent-portal')} />
+              <LeaderboardView extras={homeExtras} onNavigateToParentPortal={() => setCurrentTab('parent-portal')} />
             )}
             {currentTab === 'parent-portal' && (
-              <ParentPortal onNavigateToCommunications={() => setCurrentTab('communications')} onOpenCalendar={() => setCurrentTab('calendar')} onOpenVoice={() => setCurrentTab('voice')} />
+              <ParentPortal onGo={setCurrentTab} onNavigateToCommunications={() => setCurrentTab('communications')} onOpenCalendar={() => setCurrentTab('calendar')} onOpenVoice={() => setCurrentTab('voice')} />
             )}
             {currentTab === 'communications' && <CommunicationCenter />}
             {currentTab === 'point-records' && (
@@ -201,7 +208,7 @@ const AuthenticatedApp: React.FC = () => {
             {currentTab === 'corrections' && <CorrectionsQueue />}
             {currentTab === 'rules' && <RulesAndWeightsModal />}
             {currentTab === 'audit-logs' && <AuditLogModal />}
-            {currentTab === 'admin' && <AdminHub key={hubSection || 'hub'} initial={hubSection} />}
+            {currentTab === 'admin' && <AdminHub extras={homeExtras} key={hubSection || 'hub'} initial={hubSection} />}
             {currentTab === 'reports' && <ReportsView />}
             {currentTab === 'fair-formula' && <FairFormula />}
             {currentTab === 'calendar' && <CalendarView />}
@@ -232,7 +239,7 @@ const AuthenticatedApp: React.FC = () => {
       />
 
       {/* Toast Notification Stack */}
-      <div className="print:hidden fixed bottom-20 xl:bottom-6 right-3 sm:right-6 left-3 sm:left-auto z-50 space-y-2 sm:space-y-3 sm:max-w-sm pointer-events-none">
+      <div className="print:hidden fixed bottom-28 xl:bottom-6 right-3 sm:right-6 left-3 sm:left-auto z-50 space-y-2 sm:space-y-3 sm:max-w-sm pointer-events-none">
         {toasts.map((toast) => (
           <div
             key={toast.id}
@@ -250,7 +257,7 @@ const AuthenticatedApp: React.FC = () => {
 
             <div className="flex-1 space-y-0.5 min-w-0">
               <div className="font-semibold text-white truncate">{toast.title}</div>
-              <div className="text-slate-300 leading-relaxed text-[11px] sm:text-xs">{toast.description}</div>
+              <div className="text-slate-300 leading-relaxed text-xs">{toast.description}</div>
             </div>
 
             <button
@@ -264,22 +271,8 @@ const AuthenticatedApp: React.FC = () => {
         ))}
       </div>
 
-      {/* Clean Educational Footer */}
-      <footer className="print:hidden mt-auto bg-white border-t border-slate-200 py-6 sm:py-8 text-xs text-slate-500">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-left">
-          <div className="flex flex-col sm:flex-row items-center gap-2 sm:gap-3">
-            <span className="font-bold text-slate-900 text-sm tracking-tight">PULSE</span>
-            <span className="hidden sm:inline text-slate-300">|</span>
-            <span>The Seaside Schools · Parents Leaderboard Programme & School Communication</span>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-center gap-3 sm:gap-6 text-[11px] sm:text-xs">
-            <span>Private Family Ranks</span>
-            <span>Fair, Open Points</span>
-            <span>Zero Public Shaming</span>
-            <span>Role-Based Access Control</span>
-          </div>
-        </div>
+      <footer className="print:hidden mt-auto px-4 pt-6 pb-32 xl:pb-8 text-center text-xs text-slate-600">
+        <span className="font-bold text-slate-900">PULSE</span> · The Seaside Schools · Family ranks are private to each family and the school
       </footer>
     </div>
   );

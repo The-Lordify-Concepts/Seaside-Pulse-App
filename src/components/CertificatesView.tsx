@@ -89,7 +89,7 @@ export const CertificatesView: React.FC = () => {
               return (
                 <li key={p.id} className="py-3 flex flex-col sm:flex-row sm:items-center gap-3">
                   <div className="flex items-start gap-3 flex-1 min-w-0">
-                    <Award className={`w-8 h-8 shrink-0 ${c ? 'text-amber-600' : 'text-slate-400'}`} aria-hidden="true" />
+                    <Award className={`w-8 h-8 shrink-0 ${c ? 'text-amber-600' : 'text-slate-500'}`} aria-hidden="true" />
                     <div className="min-w-0 text-xs text-slate-600">
                       <div className="font-semibold text-sm text-slate-900 break-words">{p.name}</div>
                       <div>{c ? `${LEVEL_TITLE[c.level]} · ${certificateWords(c).area}` : p.about}</div>

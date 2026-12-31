@@ -1,7 +1,7 @@
 import React from 'react';
 import { CalendarDays, ChevronRight } from 'lucide-react';
 import { usePulse } from '../context/PulseContext';
-import { addDays, eventsBetween, eventWhen, schoolWeek, shortDate, weekday } from '../../shared/calendar';
+import { addDays, eventsBetween, eventTime, eventWhen, schoolWeek, shortDate, weekday } from '../../shared/calendar';
 import { schoolDay } from '../../shared/oversight';
 import type { SchoolEvent } from '../types/pulse';
 
@@ -35,7 +35,7 @@ export const WeekCard: React.FC<{ onOpen?: () => void }> = ({ onOpen }) => {
       <div className="min-w-0 text-xs">
         <div className="font-semibold text-slate-900 text-sm break-words">{e.title}</div>
         <div className="text-slate-600">
-          {e.startsOn < today ? `Until ${shortDate(e.endsOn || e.startsOn)}` : `${eventWhen(e, today)[0].toUpperCase()}${eventWhen(e, today).slice(1)}`}{e.time ? `, ${e.time}` : ''}{e.noSchool ? ' · No school' : ''}{e.section ? ` · ${e.section}` : ''}
+          {e.startsOn < today ? `Until ${shortDate(e.endsOn || e.startsOn)}` : `${eventWhen(e, today)[0].toUpperCase()}${eventWhen(e, today).slice(1)}`}{e.time ? `, ${eventTime(e)}` : ''}{e.noSchool ? ' · No school' : ''}{e.section ? ` · ${e.section}` : ''}
         </div>
       </div>
     </li>

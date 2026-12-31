@@ -1,7 +1,7 @@
 // What a phone notification says. The same news is worded differently for a parent, a pupil, a
 // teacher and the school's leaders. Nothing private goes in: it can be read on a locked phone.
 import type { Message, SchoolEvent, UserRole } from '../src/types/pulse';
-import { eventWhen, shortDate } from './calendar';
+import { eventTime, eventWhen, shortDate } from './calendar';
 
 export interface PushText { title: string; body: string }
 const pts = (n: number) => `${n} ${Math.abs(n) === 1 ? 'point' : 'points'}`;
@@ -13,7 +13,7 @@ export const eventsTitle = (events: SchoolEvent[], today: string): string =>
   events.length === 1 ? `${events[0].title} ${eventWhen(events[0], today)}` : `Coming up: ${list(events.map((e) => e.title))}`;
 
 const eventLines = (events: SchoolEvent[], today: string) =>
-  events.slice(0, 4).map((e) => `${e.title} ${eventWhen(e, today)}${e.time ? ` at ${e.time}` : ''}${e.endsOn && e.endsOn !== e.startsOn && e.startsOn >= today ? ` until ${shortDate(e.endsOn)}` : ''}${e.noSchool ? ' (no school)' : ''}`).join('; ');
+  events.slice(0, 4).map((e) => `${e.title} ${eventWhen(e, today)}${e.time ? ` at ${eventTime(e)}` : ''}${e.endsOn && e.endsOn !== e.startsOn && e.startsOn >= today ? ` until ${shortDate(e.endsOn)}` : ''}${e.noSchool ? ' (no school)' : ''}`).join('; ');
 
 type Kind = 'closed' | 'test' | 'back' | 'together' | 'other';
 const kindOf = (e: SchoolEvent): Kind =>

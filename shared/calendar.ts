@@ -42,8 +42,14 @@ export const localNow = (now: number | Date = Date.now(), timeZone?: string): { 
 /** 17:04 as 5:04 pm */
 export const timeWords = (time: string) => { const [h, m] = time.split(':'); return `${+h % 12 || 12}:${m} ${+h < 12 ? 'am' : 'pm'}`; };
 export const shortDate = (day: string) => fmt(day, { weekday: 'short', day: 'numeric', month: 'short' });
+/** The activity's time as people read it. Clock times say they are Nigerian, for families abroad; words such as "After school" stay as they are. */
+export const eventTime = (e: Pick<SchoolEvent, 'time'>): string => {
+  const t = (e.time || '').trim();
+  const clock = /\d\s*[ap]\.?\s?m\b|\d[:.]\d\d|\bnoon\b|\d\s*o.?clock|^\d{1,2}(\s*(-|–|to)\s*\d{1,2})?$/i.test(t);
+  return clock && !/nigeria|\bwat\b|\bgmt\b|\butc\b/i.test(t) ? `${t} Nigerian time` : t;
+};
 export const eventDates = (e: SchoolEvent) =>
-  `${shortDate(e.startsOn)}${e.endsOn && e.endsOn !== e.startsOn ? ` to ${shortDate(e.endsOn)}` : ''}${e.time ? `, ${e.time}` : ''}`;
+  `${shortDate(e.startsOn)}${e.endsOn && e.endsOn !== e.startsOn ? ` to ${shortDate(e.endsOn)}` : ''}${e.time ? `, ${eventTime(e)}` : ''}`;
 /** "today", "tomorrow", "on Fri 9 Jan", or "until Sun 10 Jan" once it has begun */
 export const eventWhen = (e: SchoolEvent, today: string) => {
   const n = daysBetween(today, e.startsOn);

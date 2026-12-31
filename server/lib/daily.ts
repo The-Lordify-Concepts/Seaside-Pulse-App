@@ -14,7 +14,7 @@ import { addDays, daysBetween, eventDates, eventsBetween, eventsForSections, isQ
 import { dailyClasses, schoolDay, teachersWithoutAwards } from '../../shared/oversight.js';
 import { withSectionClasses } from '../../shared/privacy.js';
 import { SECTIONS, sectionOfClass } from '../../shared/school.js';
-import { familyDay, summaryDayOf, summaryPush, summaryText, type FamilyDay } from '../../shared/summary.js';
+import { familyDay, onDay, summaryPush, summaryText, type FamilyDay } from '../../shared/summary.js';
 import { eventPush, eventsTitle, quietTeachersPush, teacherReminder, weekPush } from '../../shared/wording.js';
 import { commitDb, readDb, type DbShape } from '../db.js';
 import { queueMessages, queueSummary } from './notify.js';
@@ -100,7 +100,7 @@ const inTerm = (db: DbShape) => db.terms.some((t) => t.status === 'active');
 
 function remindTeachers(db: DbShape, now: number, today: string) {
   if (!db.settings.teacherReminders || !inTerm(db) || schoolTime(now) >= db.settings.dayEndTime) return;
-  const quiet = new Map(teachersWithoutAwards(db.teachers, db.activities, today, db.calendar, db.classes).map((t) => [t.id, t]));
+  const quiet = new Map(teachersWithoutAwards(db.teachers, db.activities, today, db.calendar, db.classes, db.homework).map((t) => [t.id, t]));
   queuePush(db, connected(db).flatMap((u) => {
     const t = quiet.get(u.linkedEntities?.teacherId || '');
     return t ? [{ userId: u.id, open: 'my-classes', hours: 3, ...teacherReminder(dailyClasses(t)) }] : [];
@@ -109,7 +109,7 @@ function remindTeachers(db: DbShape, now: number, today: string) {
 
 function endOfDay(db: DbShape, now: number, day: string) {
   const end = db.settings.dayEndTime;
-  const awards = db.activities.filter((a) => summaryDayOf(a.timestamp, end) === day);
+  const awards = db.activities.filter((a) => onDay(a, day, end));
   const byFamily = new Map<string, typeof awards>();
   awards.forEach((a) => byFamily.set(a.familyId, [...(byFamily.get(a.familyId) || []), a]));
   const inactive = new Set(db.students.filter((s) => s.isActive === false).map((s) => s.id));
@@ -125,7 +125,7 @@ function endOfDay(db: DbShape, now: number, day: string) {
   if (db.settings.whatsappSummary) queueSummary(db, (u) => { const s = parentOf(u); return s && { day: weekdayName(day), text: summaryText(s) }; });
 
   if (!db.settings.quietTeacherAlerts || !inTerm(db)) return;
-  const quiet = teachersWithoutAwards(db.teachers, db.activities, day, db.calendar, db.classes);
+  const quiet = teachersWithoutAwards(db.teachers, db.activities, day, db.calendar, db.classes, db.homework);
   if (!quiet.length) return;
   const sectionOf = (name: string) => sectionOfClass(db.classes.find((c) => c.name === name) || { name });
   for (const section of SECTIONS) {

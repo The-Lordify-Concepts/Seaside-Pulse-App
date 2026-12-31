@@ -26,8 +26,8 @@ describe('the fair formula', () => {
   it('more children give no advantage: 100 each scores the same as 100 for an only child', () => {
     const db = fresh();
     const single = db.families.find((f) => f.children.length === 1)!.id;
-    kids(db, 'fam-bennett').forEach((k) => { for (let i = 0; i < 5; i++) give(db, 'fam-bennett', k, 'assignments', 20); });
-    for (let i = 0; i < 5; i++) give(db, single, kids(db, single)[0], 'assignments', 20);
+    kids(db, 'fam-bennett').forEach((k) => { for (let i = 0; i < 5; i++) give(db, 'fam-bennett', k, 'attendance_punctuality', 20); });
+    for (let i = 0; i < 5; i++) give(db, single, kids(db, single)[0], 'attendance_punctuality', 20);
     expect(fam(db, 'fam-bennett').termlyScore).toBe(80); // (100 + 100) / 2 x 0.8
     expect(fam(db, single).termlyScore).toBe(80);
   });
@@ -41,9 +41,9 @@ describe('the fair formula', () => {
   it('changing the weights changes the scores at once', () => {
     const db = fresh();
     const [a] = kids(db, 'fam-bennett');
-    for (let i = 0; i < 5; i++) give(db, 'fam-bennett', a, 'assignments', 20);
+    for (let i = 0; i < 5; i++) give(db, 'fam-bennett', a, 'attendance_punctuality', 20);
     expect(fam(db, 'fam-bennett').termlyScore).toBe(40); // 100 / 2 x 0.8
-    run(db, 'updateWeights', { weights: { assignments: 10, volunteering: 13 } });
+    run(db, 'updateWeights', { weights: { attendance_punctuality: 10, volunteering: 13 } });
     expect(fam(db, 'fam-bennett').termlyScore).toBe(20); // half the weight, half the score
     run(db, 'updateWeights', { reset: true });
     expect(fam(db, 'fam-bennett').termlyScore).toBe(40);
@@ -52,7 +52,7 @@ describe('the fair formula', () => {
   it('a child who left without points no longer divides the score; one with points still does', () => {
     const db = fresh();
     const [a, b] = kids(db, 'fam-bennett');
-    for (let i = 0; i < 5; i++) give(db, 'fam-bennett', a, 'assignments', 20);
+    for (let i = 0; i < 5; i++) give(db, 'fam-bennett', a, 'attendance_punctuality', 20);
     run(db, 'setStudentActive', { id: b, active: false });
     expect(fam(db, 'fam-bennett').termlyScore).toBe(80);
     run(db, 'setStudentActive', { id: b, active: true });
@@ -64,7 +64,7 @@ describe('the fair formula', () => {
     const db = fresh();
     const [a, b] = kids(db, 'fam-bennett');
     give(db, 'fam-bennett', a, 'projects', 25);
-    give(db, 'fam-bennett', b, 'assignments', 20);
+    give(db, 'fam-bennett', b, 'attendance_punctuality', 20);
     give(db, 'fam-bennett', undefined, 'pta_meetings', 10);
     const f = fam(db, 'fam-bennett');
     expect(f.children.map((c) => c.impact)).toEqual([10, 8]);
@@ -76,7 +76,7 @@ describe('this week and this month', () => {
   it('points leave the week after 7 days and the month after 30, with nothing saved in between', () => {
     const db = fresh();
     const [a] = kids(db, 'fam-bennett');
-    give(db, 'fam-bennett', a, 'assignments', 20);
+    give(db, 'fam-bennett', a, 'attendance_punctuality', 20);
     const at = (days: number) => scoreFamilies(db, Date.now() + days * DAY_MS).find((f) => f.id === 'fam-bennett')!;
     expect([at(0).weeklyScore, at(0).monthlyScore, at(0).termlyScore]).toEqual([8, 8, 8]);
     expect([at(8).weeklyScore, at(8).monthlyScore, at(8).termlyScore]).toEqual([0, 8, 8]);
@@ -97,10 +97,10 @@ describe('terms and older data', () => {
   it('a new term starts from the carried share, and last term’s awards stop counting', () => {
     const db = fresh();
     const [a] = kids(db, 'fam-bennett');
-    for (let i = 0; i < 5; i++) give(db, 'fam-bennett', a, 'assignments', 20);
+    for (let i = 0; i < 5; i++) give(db, 'fam-bennett', a, 'attendance_punctuality', 20);
     run(db, 'startTerm', { name: 'Next Term', carryForwardPercent: 50 });
     expect(fam(db, 'fam-bennett')).toMatchObject({ termlyScore: 20, weeklyScore: 0, previousTermScore: 40 });
-    give(db, 'fam-bennett', a, 'assignments', 20);
+    give(db, 'fam-bennett', a, 'attendance_punctuality', 20);
     expect(fam(db, 'fam-bennett').termlyScore).toBe(28);
   });
 

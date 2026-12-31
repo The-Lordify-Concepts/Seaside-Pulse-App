@@ -85,6 +85,9 @@ export const isMessageVisibleTo = (m: Message, user: Viewer | null | undefined, 
     const classes = (family?.children || []).map((c) => c.className);
     const years = (family?.children || []).map((c) => c.yearGroup);
     if (m.senderId === user.id) return true; // my own replies
+    // homework in an optional subject none of my children in that class take
+    const skipped = m.assignment?.notFor;
+    if (skipped && !(family?.children || []).some((c) => c.className === m.assignment!.className && !skipped.includes(c.id))) return false;
     const sections = m.targetAudience === 'section' ? sectionsOf(classes, ctx) : [];
     return addressedToFamily(m, fid, classes, years, sections, user.id, user.linkedEntities?.parentId);
   }
@@ -117,6 +120,7 @@ export const isMessageVisibleTo = (m: Message, user: Viewer | null | undefined, 
     if (m.senderRole === 'parent') return false;
     if (m.requiresAcknowledgement) return false; // parent actions are not for children
     const sid = user.linkedEntities?.studentId;
+    if (sid && m.assignment?.notFor?.includes(sid)) return false; // a subject I do not take
     if (m.targetAudience === 'all') return true;
     if (m.targetAudience === 'section') return sectionsOf([user.linkedEntities?.className || ''], ctx).includes(m.targetFilter);
     if (m.recipientStudentId && m.recipientStudentId === sid) return true;
@@ -169,6 +173,7 @@ export const redactMessage = (m: Message, user: Viewer | null | undefined): Mess
   const fid = viewerFamilyId(user);
   const copy: Message = { ...m };
   copy.readBy = m.readBy?.[user.id] ? { [user.id]: m.readBy[user.id] } : undefined;
+  if (copy.assignment?.notFor) copy.assignment = { ...copy.assignment, notFor: undefined }; // about other children
   if (user.role === 'parent') copy.acknowledgements = (m.acknowledgements || []).filter((a) => a.familyId === fid);
   else if (isClassStaff(user)) {
     // teachers see who confirmed only on messages they sent themselves

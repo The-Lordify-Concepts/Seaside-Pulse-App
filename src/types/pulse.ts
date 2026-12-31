@@ -96,6 +96,10 @@ export interface UserAccount {
 // ------------------------------------------------------------
 // Domain entities
 // ------------------------------------------------------------
+export type Department = 'Science' | 'Arts' | 'Commercial';
+/** Who takes a subject: the senior students of these departments, or only students chosen one by one. No rule means everyone. */
+export type SubjectRule = Department[] | 'chosen';
+
 export interface Student {
   id: string;
   name: string;
@@ -104,6 +108,11 @@ export interface Student {
   className: string;
   yearGroup: string;
   isActive?: boolean;
+  /** Senior secondary only */
+  department?: Department;
+  /** Exceptions to the subject's rule: does not take it, or takes it all the same */
+  notTaking?: string[];
+  alsoTaking?: string[];
   /** Optional profile photo URL; UI shows placeholder when missing */
   photoUrl?: string | null;
 }
@@ -177,6 +186,36 @@ export interface Family {
   reviewed?: boolean;
 }
 
+/** One piece of homework, looked at for a whole class. Everyone is in exactly one of the three lists. */
+export interface HomeworkCheck {
+  id: string;
+  /** The assignment message it belongs to, when it was sent through PULSE */
+  assignmentId?: string;
+  className: string;
+  subject: string;
+  title: string;
+  /** The Monday of the week it counts in */
+  week: string;
+  termId: string;
+  at: string;
+  byId: string;
+  byName: string;
+  done: string[];
+  missed: string[];
+  /** Absent or let off: it does not count */
+  excused: string[];
+}
+
+export interface HomeworkItem { subject: string; title: string; at: string; result: 'done' | 'missed' | 'excused' }
+export interface HomeworkWeek {
+  week: string;
+  set: number;
+  done: number;
+  /** The points the share gives, before any correction */
+  base: number;
+  items: HomeworkItem[];
+}
+
 export interface PointEntry {
   id: string;
   familyId: string;
@@ -191,6 +230,8 @@ export interface PointEntry {
   title: string;
   /** The subject it was earned in, when a subject teacher gave it */
   subject?: string;
+  /** Set on the one entry a child has for each week's homework */
+  homework?: HomeworkWeek;
   description: string;
   rawPoints: number;
   timestamp: string;
@@ -269,7 +310,7 @@ export interface Message {
   actionCompleted?: boolean;
   automatedType?: string;
   /** Set when a teacher sends homework: shown to the class and forwarded to the parents */
-  assignment?: { subject: string; className: string; dueOn?: string };
+  assignment?: { subject: string; className: string; dueOn?: string; /** Students who do not take the subject */ notFor?: string[] };
 }
 
 export interface MessageAcknowledgement {
@@ -375,6 +416,8 @@ export interface AppSettings {
   certificatesOpen: boolean;
   /** The subjects taught at the school */
   subjects: string[];
+  /** Subjects that not everyone takes */
+  subjectRules: Record<string, SubjectRule>;
 }
 
 export interface PollQuestion {

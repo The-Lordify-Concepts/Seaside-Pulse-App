@@ -3,8 +3,11 @@ import { PencilLine, Zap } from 'lucide-react';
 import { StatTile, ToneCard } from './ui/Kit';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
+import { DepartmentsCard } from './DepartmentsCard';
+import { HomeworkPanel } from './HomeworkPanel';
+import { isMyStudent } from '../../shared/homework';
 import { Btn, Field, inputCls } from './admin/ui';
-import { CategoryPicker, FormDialog, PointsPicker } from './ui/Form';
+import { CategoryPicker, FormDialog, FormNote, PointsPicker } from './ui/Form';
 import { 
   GraduationCap, 
   Users, 
@@ -22,7 +25,7 @@ import {
   TrendingUp
 } from 'lucide-react';
 import { myClassNames } from '../utils/permissions';
-import { isSubjectOnly, jobLines, jobsOf, subjectsIn } from '../../shared/teaching';
+import { classTeacherClasses, isSubjectOnly, jobLines, jobsOf, subjectsIn } from '../../shared/teaching';
 import { EmptyStateCard } from './ui/Visuals';
 import { EditableAvatar } from './PhotoDialog';
 import { CategoryId } from '../types/pulse';
@@ -42,7 +45,7 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
   onNavigateToMessages
 }) => {
   const { currentUser } = useAuth();
-  const { families, activities, awardPoints, batchAwardPoints, corrections, logRecordView, terms, categoryRules } = usePulse();
+  const { families, activities, awardPoints, batchAwardPoints, corrections, logRecordView, terms, categoryRules, students, settings } = usePulse();
   const activeTerm = terms.find((t) => t.status === 'active');
 
   const assignedClasses = myClassNames(currentUser);
@@ -56,10 +59,11 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
   const [batchPoints, setBatchPoints] = useState<number>(10);
   const [selectedBatchClass, setSelectedBatchClass] = useState<string>(assignedClasses[0] || '');
 
-  // Collect all students from assigned classes
+  // Collect all students from assigned classes; in a subject, only those who take it
+  const others = new Set(students.filter((s) => !isMyStudent(currentUser, s, settings.subjectRules)).map((s) => s.id));
   const assignedStudents = families.flatMap((fam) =>
     fam.children
-      .filter((child) => assignedClasses.includes(child.className))
+      .filter((child) => assignedClasses.includes(child.className) && !others.has(child.id))
       .map((child) => {
         const studentActivities = awardsInTerm(activities.filter((a) => a.studentId === child.id && a.status !== 'voided'), activeTerm?.id);
         const totalPoints = studentActivities.reduce((acc, a) => acc + a.rawPoints, 0);
@@ -84,11 +88,11 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
     pickBatchClass(cls);
     setBatchModalOpen(true);
   };
-  /** The register is the class teacher's; elsewhere the usual whole-class award is for homework. */
+  /** The register is the class teacher's; elsewhere the usual whole-class award is for taking part. */
   const pickBatchClass = (cls: string) => {
     setSelectedBatchClass(cls);
     const only = isSubjectOnly(jobs, cls);
-    if (only && batchCategoryId === 'attendance_punctuality') { setBatchCategoryId('assignments'); setBatchTitle('Homework done on time'); }
+    if (only && batchCategoryId === 'attendance_punctuality') { setBatchCategoryId('participation'); setBatchTitle('Everyone took part well'); }
   };
 
   const batchCount = assignedStudents.filter((s) => s.className === selectedBatchClass).length;
@@ -159,6 +163,8 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
       </div>
 
       {extras}
+
+      <HomeworkPanel className={selectedClass === 'all' ? undefined : selectedClass} />
 
       {/* Class Selector & Roster Toolbar */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 sm:p-6 space-y-4">
@@ -276,11 +282,11 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
                       +5 Arrival
                     </button>}
                     <button
-                      onClick={() => handleQuickAward(student, 'assignments', 'On-Time Homework Submission', 10)}
+                      onClick={() => handleQuickAward(student, 'participation', 'Took part well in class', 5)}
                       className="min-h-[44px] rounded-full bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold transition-colors text-center"
-                      title="Award +10 for Homework"
+                      title="Award +5 for taking part"
                     >
-                      +10 Work
+                      +5 Taking part
                     </button>
                     <button
                       onClick={() => handleQuickAward(student, 'behaviour_character', 'Exemplary Peer Support & Values', 10)}
@@ -297,6 +303,8 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
         </div>
       </div>
 
+      <DepartmentsCard classNames={classTeacherClasses(jobs)} />
+
       {/* Batch Award Modal for Class Teachers */}
       {batchModalOpen && (
         <FormDialog
@@ -306,8 +314,9 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
           <Field label="Class"><select value={selectedBatchClass} onChange={(e) => pickBatchClass(e.target.value)} className={inputCls}>{assignedClasses.map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
           <div>
             <h3 className="mb-2 text-sm font-bold text-slate-900">What is it for?</h3>
-            <CategoryPicker rules={categoryRules.filter((r) => r.type === 'student' && !(batchSubjectOnly && r.id === 'attendance_punctuality'))} value={batchCategoryId} onChange={setBatchCategoryId} />
+            <CategoryPicker rules={categoryRules.filter((r) => r.type === 'student' && r.id !== 'assignments' && !(batchSubjectOnly && r.id === 'attendance_punctuality'))} value={batchCategoryId} onChange={setBatchCategoryId} />
           </div>
+          <FormNote icon={BookOpen}>Homework is not awarded here. Tick it under Homework, and the points come by themselves.</FormNote>
           <PointsPicker label="Points for each student" value={batchPoints} onChange={setBatchPoints} />
           <Field label="What did they do?"><input required maxLength={120} value={batchTitle} onChange={(e) => setBatchTitle(e.target.value)} className={inputCls} /></Field>
         </FormDialog>

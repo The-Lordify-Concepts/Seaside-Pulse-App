@@ -1,4 +1,4 @@
-import type { PointEntry, SchoolClass, SchoolEvent, Student, Teacher } from '../src/types/pulse';
+import type { HomeworkCheck, PointEntry, SchoolClass, SchoolEvent, Student, Teacher } from '../src/types/pulse';
 import { SECTIONS, sectionOfClass } from './school';
 import { classTeacherClasses, unsortedClasses } from './teaching';
 
@@ -22,20 +22,21 @@ export interface SectionOverview {
 export const dailyClasses = (t: Teacher): string[] => [...classTeacherClasses(t), ...unsortedClasses(t)];
 
 /** Teachers who look after at least one class but gave no award on that day. */
-export const teachersWithoutAwards = (teachers: Teacher[], activities: PointEntry[], day: string, calendar: SchoolEvent[] = [], classes: SchoolClass[] = []): Teacher[] => {
+export const teachersWithoutAwards = (teachers: Teacher[], activities: PointEntry[], day: string, calendar: SchoolEvent[] = [], classes: SchoolClass[] = [], homework: HomeworkCheck[] = []): Teacher[] => {
   if (isWeekend(day)) return [];
   const gave = new Set(activities.filter((a) => a.status !== 'voided' && schoolDay(a.timestamp) === day).map((a) => a.awardedByTeacherId));
+  homework.forEach((h) => { if (schoolDay(h.at) === day) gave.add(h.byId); }); // ticking homework is recognition too
   const closed = calendar.filter((e) => e.noSchool && e.startsOn <= day && (e.endsOn || e.startsOn) >= day);
   const atSchool = (name: string) => !closed.some((e) => !e.section || e.section === sectionOfClass(classes.find((c) => c.name === name) || { name }));
   return teachers.filter((t) => dailyClasses(t).some(atSchool) && !gave.has(t.id));
 };
 
 export const sectionOverview = (
-  data: { classes: SchoolClass[]; students: Student[]; teachers: Teacher[]; activities: PointEntry[]; calendar?: SchoolEvent[] },
+  data: { classes: SchoolClass[]; students: Student[]; teachers: Teacher[]; activities: PointEntry[]; calendar?: SchoolEvent[]; homework?: HomeworkCheck[] },
   now = Date.now()
 ): SectionOverview[] => {
   const classes = data.classes.filter((c) => !c.isArchived);
-  const quiet = new Set(teachersWithoutAwards(data.teachers, data.activities, schoolDay(now), data.calendar, data.classes).map((t) => t.id));
+  const quiet = new Set(teachersWithoutAwards(data.teachers, data.activities, schoolDay(now), data.calendar, data.classes, data.homework).map((t) => t.id));
   const students = data.students.filter((s) => s.isActive !== false);
   return SECTIONS.map((section) => {
     const names = new Set(classes.filter((c) => sectionOfClass(c) === section).map((c) => c.name));

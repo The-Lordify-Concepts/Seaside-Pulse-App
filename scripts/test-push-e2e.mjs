@@ -51,7 +51,7 @@ const phone = (name) => {
   return { endpoint: `http://localhost:4012/${name}`, keys: { p256dh: pub.toString('base64url'), auth: auth.toString('base64url') } };
 };
 const db = () => JSON.parse(fs.readFileSync(FILE, 'utf8'));
-const award = (tok, title) => act('awardPoints', { familyId: 'fam-bennett', studentId: 'stu-leo', categoryId: 'assignments', title, points: 5 }, tok);
+const award = (tok, title) => act('awardPoints', { familyId: 'fam-bennett', studentId: 'stu-leo', categoryId: 'projects', title, points: 5 }, tok);
 
 try {
   const [admin, teacher, parent, student] = await Promise.all(['user-admin-shaw', 'user-teacher-reed', 'user-parent-bennett', 'user-student-leo'].map(demo));

@@ -2,14 +2,15 @@ import React, { useState } from 'react';
 import { BookOpen, GraduationCap, Plus, Trash2, UserCog, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePulse, type RunResult } from '../../context/PulseContext';
-import type { Teacher, TeachingJob, UserAccount } from '../../types/pulse';
+import type { Department, SubjectRule, Teacher, TeachingJob, UserAccount } from '../../types/pulse';
 import { SECTIONS, sectionOfClass } from '../../../shared/school';
 import { classTeacherClasses, jobLines, shortClasses, unsortedClasses, type Jobs } from '../../../shared/teaching';
+import { DEPARTMENTS } from '../../../shared/homework';
 import { isLeader, roleTitle } from '../../utils/permissions';
 import { useMessagingAvailable } from '../../lib/capabilities';
 import { EmptyState } from '../ui/AppStates';
 import { EditableAvatar } from '../PhotoDialog';
-import { FormCard, FormDialog, FormNote } from '../ui/Form';
+import { FormCard, FormDialog, FormNote, Segmented } from '../ui/Form';
 import { PhoneEditor } from './PhoneEditor';
 import { Btn, Card, Field, inputCls } from './ui';
 
@@ -123,6 +124,24 @@ const JobsDialog: React.FC<{ name: string; ids: { teacherId?: string; userId?: s
   );
 };
 
+/** Who takes the subject. The lists of students under its teachers follow from this. */
+const WhoTakes: React.FC<{ subject: string }> = ({ subject }) => {
+  const { settings, run, busy } = usePulse();
+  const rule = settings.subjectRules[subject];
+  const kind = !rule ? 'everyone' : rule === 'chosen' ? 'chosen' : 'departments';
+  const picked: Department[] = Array.isArray(rule) ? rule : [];
+  const set = (next: 'everyone' | SubjectRule) => run('setSubjectRule', { subject, rule: next });
+  return (
+    <div className="mt-4 space-y-3">
+      <h3 className="text-sm font-bold text-slate-900">Who takes {subject}?</h3>
+      <Segmented label={`Who takes ${subject}?`} value={kind} onChange={(k) => { if (k !== kind) set(k === 'departments' ? [...DEPARTMENTS] : k); }}
+        options={[{ id: 'everyone', label: 'Everyone', disabled: busy }, { id: 'departments', label: 'By department', disabled: busy }, { id: 'chosen', label: 'Chosen students', disabled: busy }]} />
+      {kind === 'departments' && <div className="flex flex-wrap gap-2">{DEPARTMENTS.map((d) => { const on = picked.includes(d); return <button key={d} type="button" aria-pressed={on} disabled={busy || (on && picked.length === 1)} onClick={() => set(on ? picked.filter((x) => x !== d) : [...picked, d])} className={`min-h-[44px] rounded-full px-5 text-sm font-bold ${on ? 'tone-blue text-white' : 'border border-slate-300 bg-white text-slate-800'}`}>{d}</button>; })}</div>}
+      <p className="text-xs text-slate-700">{kind === 'everyone' ? 'Every student in the class appears under the teacher.' : kind === 'chosen' ? 'Nobody appears until the teacher or the office picks the students, under Tick homework. Good for Igbo and Yoruba.' : 'From Year 10, the students of these departments appear under the teacher. In junior classes everyone does.'}</p>
+    </div>
+  );
+};
+
 const SubjectsCard: React.FC = () => {
   const { settings, teachers, run, busy } = usePulse();
   const [next, setNext] = useState('');
@@ -130,7 +149,7 @@ const SubjectsCard: React.FC = () => {
   const [name, setName] = useState('');
   const count = (s: string) => teachers.filter((t) => t.teaching?.some((x) => x.subject === s)).length;
   return (
-    <Card title={`Subjects (${settings.subjects.length})`} subtitle="The subjects teachers can be given. Tap one to correct its name or remove it.">
+    <Card title={`Subjects (${settings.subjects.length})`} subtitle="The subjects teachers can be given. Tap one to say who takes it, correct its name or remove it.">
       <form className="mb-4 flex flex-wrap items-end gap-3" onSubmit={async (e) => { e.preventDefault(); const r = await run('editSubjects', { add: next }); if (r.ok) setNext(''); }}>
         <div className="min-w-0 flex-1 basis-56"><Field label="Add a subject"><input required maxLength={60} value={next} onChange={(e) => setNext(e.target.value)} placeholder="Phonics" className={inputCls} /></Field></div>
         <Btn type="submit" disabled={busy || !next.trim()}><Plus className="h-4 w-4" /> Add</Btn>
@@ -138,6 +157,7 @@ const SubjectsCard: React.FC = () => {
       <div className="flex flex-wrap gap-2">
         {settings.subjects.map((s) => <button key={s} type="button" aria-expanded={open === s} onClick={() => { setOpen(open === s ? '' : s); setName(s); }} className={`min-h-[44px] rounded-full border px-4 text-sm font-semibold ${open === s ? 'border-[#0040A0] text-[#0040A0]' : 'border-slate-200 text-slate-800'}`}>{s}{count(s) > 0 && <span className="ml-1.5 text-xs font-normal text-slate-600">{count(s)} {count(s) === 1 ? 'teacher' : 'teachers'}</span>}</button>)}
       </div>
+      {open && settings.subjects.includes(open) && <WhoTakes key={open} subject={open} />}
       {open && (
         <form className="form-track mt-4 flex flex-wrap items-end gap-2 rounded-xl p-3.5" onSubmit={async (e) => { e.preventDefault(); const r = await run('editSubjects', { rename: { from: open, to: name } }); if (r.ok) setOpen(''); }}>
           <div className="min-w-0 flex-1 basis-56"><Field label={`New name for ${open}`}><input required maxLength={60} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} /></Field></div>

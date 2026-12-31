@@ -14,6 +14,7 @@ import { useMessagingAvailable } from '../../lib/capabilities';
 import { isPlaceholderEmail } from '../../../shared/engine';
 import { Btn, Card, Field, Pill, inputCls } from './ui';
 import { FormCard } from '../ui/Form';
+import { DepartmentsCard } from '../DepartmentsCard';
 
 type Sub = 'families' | 'students' | 'parents' | 'staff' | 'accounts';
 
@@ -103,6 +104,7 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
               <Btn type="submit" disabled={busy || !stuName.trim() || !stuClass || !stuFamily}><Plus className="w-4 h-4" /> Add student</Btn>
             </form>
           </FormCard>}
+          <DepartmentsCard classNames={activeClasses.map((c) => c.name)} />
           <Card title={`Students (${students.length})`}>
             {students.length === 0 ? <EmptyState icon={<Users className="w-6 h-6" />} title="No students yet" description="Add a student above or import a CSV." /> : (
               <div className="relative overflow-x-auto"><table className="w-full text-xs min-w-[560px]"><thead><tr className="text-left text-slate-500 border-b border-slate-100"><th className="py-2 pr-3 font-medium">Student</th><th className="py-2 pr-3 font-medium">Class</th><th className="py-2 pr-3 font-medium">Family</th><th className="py-2 pr-3 font-medium">Status</th><th /></tr></thead>

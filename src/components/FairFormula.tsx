@@ -1,6 +1,7 @@
 import React from 'react';
 import { BadgeCheck, EyeOff, Lock, Scale, ShieldCheck, Users } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import { HOMEWORK_EXTRA_POINTS, HOMEWORK_WEEK_POINTS } from '../../shared/homework';
 import { usePulse } from '../context/PulseContext';
 
 const Step: React.FC<{ n: number; title: string; children: React.ReactNode }> = ({ n, title, children }) => (
@@ -69,8 +70,9 @@ export const FairFormula: React.FC = () => {
           <h2 className="text-base font-bold text-slate-900">Where points come from</h2>
           <ol className="mt-4 space-y-4">
             <Step n={1} title="Student habits">Teachers award points for punctuality, homework, projects, behaviour and class participation.</Step>
-            <Step n={2} title="Parent participation">Families earn points for confirming school messages, attending meetings and events, and volunteering.</Step>
-            <Step n={3} title="Apply the Fair Formula">The children's points are divided by the number of children, then both parts are weighted. Corrected or removed points are taken off again. "This week" means the last 7 days and "this month" the last 30.</Step>
+            <Step n={2} title="Homework counts by the share done">A child who does all of a week's homework gets {HOMEWORK_WEEK_POINTS} points, whether it was 2 pieces or 15. Doing 9 out of 10 gives {Math.round(HOMEWORK_WEEK_POINTS * 0.9)}. So Nursery, Grade School and Secondary can all earn the same. Missed homework gives no points but takes none away, and being absent does not count. Excellent work can add up to {HOMEWORK_EXTRA_POINTS} more in a week.</Step>
+            <Step n={3} title="Parent participation">Families earn points for confirming school messages, attending meetings and events, and volunteering.</Step>
+            <Step n={4} title="Apply the Fair Formula">The children's points are divided by the number of children, then both parts are weighted. Corrected or removed points are taken off again. "This week" means the last 7 days and "this month" the last 30.</Step>
           </ol>
         </section>
 

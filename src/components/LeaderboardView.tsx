@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { shortClasses } from '../../shared/teaching';
 import { Curves, PulseLine } from './ui/Kit';
 import { isLeader } from '../utils/permissions';
 import { designedMix } from '../../shared/scoring';
@@ -333,7 +334,7 @@ export const LeaderboardView: React.FC<{ extras?: React.ReactNode; onNavigateToP
                       teacherFilterCohort ? 'bg-white text-indigo-700 font-semibold shadow-xs' : 'text-slate-600'
                     }`}
                   >
-                    My Classes ({assignedClasses.join(', ')})
+                    My Classes ({shortClasses(assignedClasses)})
                   </button>
                   <button
                     onClick={() => setTeacherFilterCohort(false)}

@@ -19,13 +19,15 @@ import {
   Zap, 
   Filter,
   Lock,
-  ShieldCheck
+  ShieldCheck,
+  BookOpen
 } from 'lucide-react';
 import { MessageInbox } from './MessageInbox';
 import { AssignmentForm } from './AssignmentForm';
 import { Btn, Field, inputCls } from './admin/ui';
 import { FormCard } from './ui/Form';
-import { isLeader } from '../utils/permissions';
+import { isLeader, myClassNames } from '../utils/permissions';
+import { homeworkSubjects, jobsOf } from '../../shared/teaching';
 import { useMessagingAvailable } from '../lib/capabilities';
 
 export const CommunicationCenter: React.FC = () => {
@@ -48,15 +50,18 @@ export const CommunicationCenter: React.FC = () => {
   } = usePulse();
 
   const role = currentUser?.role || 'parent';
-  const assignedClasses = currentUser?.linkedEntities.assignedClasses || [];
 
   const mySection = role === 'section_admin' ? currentUser?.linkedEntities.section : undefined;
   const sections: string[] = mySection ? [mySection] : [...SECTIONS];
   const canCompose = isLeader(currentUser);
-  const myClasses = role === 'teacher' ? assignedClasses : [];
+  const jobs = jobsOf(currentUser);
+  const homeworkClasses = myClassNames(currentUser).filter((c) => homeworkSubjects(jobs, c).length > 0);
+  const teaches = role === 'teacher' || homeworkClasses.length > 0;
 
   const [filterPriority, setFilterPriority] = useState<string>('all');
-  const [showCompose, setShowCompose] = useState<boolean>(false);
+  const [composing, setComposing] = useState<'message' | 'assignment' | null>(null);
+  const showCompose = composing !== null;
+  const setShowCompose = (open: boolean) => setComposing(open ? (canCompose ? 'message' : 'assignment') : null);
 
   // New message form state
   const [newTitle, setNewTitle] = useState('');
@@ -177,7 +182,10 @@ export const CommunicationCenter: React.FC = () => {
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
+            {canCompose && teaches && !showCompose && (
+              <button onClick={() => setComposing('assignment')} className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 min-h-[44px] text-xs font-bold rounded-full border border-slate-200 bg-white text-slate-800 whitespace-nowrap"><BookOpen className="w-3.5 h-3.5" /> Send assignment</button>
+            )}
             {(canCompose || role === 'teacher') && (
               <button
                 onClick={() => setShowCompose(!showCompose)}
@@ -294,8 +302,8 @@ export const CommunicationCenter: React.FC = () => {
       )}
 
       {/* DISPATCH / COMPOSE COMPONENT */}
-      {showCompose && role === 'teacher' && <AssignmentForm classNames={myClasses} onDone={() => setShowCompose(false)} />}
-      {showCompose && canCompose && (
+      {composing === 'assignment' && <AssignmentForm classNames={homeworkClasses} onDone={() => setShowCompose(false)} />}
+      {composing === 'message' && canCompose && (
         <FormCard title="New message" subtitle="Choose who gets it, then write" icon={Send} onClose={() => setShowCompose(false)}>
           <form onSubmit={handleSendMessage} className="space-y-4 sm:space-y-6">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">

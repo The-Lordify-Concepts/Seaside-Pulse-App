@@ -1,5 +1,6 @@
 import type { PointEntry, SchoolClass, SchoolEvent, Student, Teacher } from '../src/types/pulse';
 import { SECTIONS, sectionOfClass } from './school';
+import { classTeacherClasses, unsortedClasses } from './teaching';
 
 /** The school's calendar day (Lagos), as YYYY-MM-DD. */
 export const schoolDay = (at: string | number | Date = Date.now()): string => new Date(new Date(at).getTime() + 3600000).toISOString().slice(0, 10); // UTC+1 all year
@@ -16,13 +17,17 @@ export interface SectionOverview {
   quietToday: Teacher[];
 }
 
+/** The classes a teacher is expected to award every school day: their own. A subject teacher may not
+ *  meet a class every day, so nobody is reminded about those. */
+export const dailyClasses = (t: Teacher): string[] => [...classTeacherClasses(t), ...unsortedClasses(t)];
+
 /** Teachers who look after at least one class but gave no award on that day. */
 export const teachersWithoutAwards = (teachers: Teacher[], activities: PointEntry[], day: string, calendar: SchoolEvent[] = [], classes: SchoolClass[] = []): Teacher[] => {
   if (isWeekend(day)) return [];
   const gave = new Set(activities.filter((a) => a.status !== 'voided' && schoolDay(a.timestamp) === day).map((a) => a.awardedByTeacherId));
   const closed = calendar.filter((e) => e.noSchool && e.startsOn <= day && (e.endsOn || e.startsOn) >= day);
   const atSchool = (name: string) => !closed.some((e) => !e.section || e.section === sectionOfClass(classes.find((c) => c.name === name) || { name }));
-  return teachers.filter((t) => t.assignedClasses.some(atSchool) && !gave.has(t.id));
+  return teachers.filter((t) => dailyClasses(t).some(atSchool) && !gave.has(t.id));
 };
 
 export const sectionOverview = (

@@ -67,16 +67,18 @@ const KINDS: Record<Kind, {
   teachers: {
     tab: 'Teachers', noun: 'teacher', action: 'importTeachers',
     title: 'Import teachers from a file',
-    subtitle: 'Each teacher is given their classes, and can award points only to students in those classes. Separate several classes with a semicolon, for example “Year 7 Alpha; Year 8 Beta; Grade 3”. “Year 8” on its own means both Alpha and Beta. Classes that do not exist yet are created.',
+    subtitle: 'Give each subject its own row: the teacher, the subject and the classes, for example “Physics” and “Year 7 to 12”. The same teacher can have many rows. Put the class they look after under Class teacher of. “Year 8” on its own means both Alpha and Beta. A school leader who also teaches keeps their login: write their name exactly as it is in PULSE.',
     fields: [
       { key: 'name', label: 'Name', aliases: ['name', 'teacher', 'teacher name', 'full name'], required: true },
       { key: 'email', label: 'Email', aliases: ['email', 'email address', 'e-mail'] },
-      { key: 'classes', label: 'Classes', aliases: ['classes', 'class', 'assigned classes', 'class names'] }
+      { key: 'classTeacher', label: 'Class teacher of', aliases: ['class teacher of', 'class teacher', 'form teacher', 'form teacher of', 'form class'] },
+      { key: 'subject', label: 'Subject', aliases: ['subject', 'subjects', 'subject taught', 'subjects taught'] },
+      { key: 'classes', label: 'Classes', aliases: ['classes', 'class', 'assigned classes', 'class names', 'classes taught'] }
     ],
     valid: (r) => !!r.name,
-    need: 'Name (Email and Classes are optional)',
-    template: [['Name', 'Email', 'Classes'], ['Marcus Reed', 'marcus.reed@example.com', 'Year 7 Alpha; Year 7 Beta'], ['Funke Adeyemi', '', 'Grade 3; Grade 4'], ['Bayo Lawal', 'bayo.lawal@example.com', 'Year 9']],
-    sample: 'Name,Email,Classes\nMarcus Reed,marcus.reed@example.com,Year 7 Alpha; Year 7 Beta'
+    need: 'Name (Email, Class teacher of, Subject and Classes are optional)',
+    template: [['Name', 'Email', 'Class teacher of', 'Subject', 'Classes'], ['Marcus Reed', 'marcus.reed@example.com', 'Year 12 Alpha', 'Physics', 'Year 7 to 12'], ['Marcus Reed', '', '', 'Mathematics', 'Year 9 Alpha; Year 10'], ['Funke Adeyemi', '', 'Nursery 2', '', ''], ['Bayo Lawal', 'bayo.lawal@example.com', '', 'French', 'Grade 1 to 5']],
+    sample: 'Name,Email,Class teacher of,Subject,Classes\nMarcus Reed,marcus.reed@example.com,Year 12 Alpha,Physics,Year 7 to 12'
   }
 };
 
@@ -86,7 +88,7 @@ export const ImportTab: React.FC<{ onCredentials?: (r: RunResult) => void }> = (
   const [text, setText] = useState('');
   const [accounts, setAccounts] = useState(true);
   const [progress, setProgress] = useState<string | null>(null);
-  const [result, setResult] = useState<{ added: number; errors: string[]; logins: number } | null>(null);
+  const [result, setResult] = useState<{ added: number; updated?: number; errors: string[]; logins: number } | null>(null);
   const cfg = KINDS[kind];
 
   const parsed = useMemo(() => {
@@ -140,20 +142,22 @@ export const ImportTab: React.FC<{ onCredentials?: (r: RunResult) => void }> = (
     const creds: TempCredential[] = [];
     const errors: string[] = [];
     let added = 0;
+    let updated = 0;
     setResult(null);
     for (let i = 0; i < total; i += IMPORT_BATCH) {
       setProgress(`Importing ${Math.min(i + IMPORT_BATCH, total)} of ${total}…`);
       const args = { rows: parsed.rows.slice(i, i + IMPORT_BATCH), offset: i, ...(kind === 'students' ? { createAccounts: accounts } : {}) };
       const r = await run(cfg.action, args, { quiet: true });
-      const d = (r.data || { added: 0, errors: [] }) as { added: number; errors: string[] };
+      const d = (r.data || { added: 0, errors: [] }) as { added: number; updated?: number; errors: string[] };
       if (!r.ok && !d.errors?.length) { errors.push(r.message || 'Something went wrong. Please try again.'); break; }
       added += d.added || 0;
+      updated += d.updated || 0;
       errors.push(...(d.errors || []));
       if (r.credentials?.length) creds.push(...r.credentials);
     }
     setProgress(null);
-    setResult({ added, errors, logins: creds.length });
-    if (added > 0 && errors.length === 0) setText('');
+    setResult({ added, updated, errors, logins: creds.length });
+    if (added + updated > 0 && errors.length === 0) setText('');
     if (creds.length && onCredentials) onCredentials({ ok: true, message: '', credentials: creds } as RunResult);
   };
 
@@ -211,7 +215,7 @@ export const ImportTab: React.FC<{ onCredentials?: (r: RunResult) => void }> = (
 
         {result && (
           <div className={`mt-4 p-3 rounded-lg text-xs border ${result.errors.length ? 'bg-amber-50 border-amber-200 text-amber-900' : 'bg-emerald-50 border-emerald-200 text-emerald-800'}`} role="status">
-            <div className="font-semibold">{result.added} {cfg.noun}{result.added === 1 ? '' : 's'} added{result.logins ? `, ${result.logins} sign-in${result.logins === 1 ? '' : 's'} created` : ''}.</div>
+            <div className="font-semibold">{result.added} {cfg.noun}{result.added === 1 ? '' : 's'} added{result.updated ? `, more subjects or classes given to teachers already here` : ''}{result.logins ? `, ${result.logins} sign-in${result.logins === 1 ? '' : 's'} created` : ''}.</div>
             {result.errors.length > 0 && <ul className="mt-1 list-disc pl-4">{result.errors.slice(0, 12).map((e) => <li key={e}>{e}</li>)}{result.errors.length > 12 && <li>and {result.errors.length - 12} more</li>}</ul>}
           </div>
         )}

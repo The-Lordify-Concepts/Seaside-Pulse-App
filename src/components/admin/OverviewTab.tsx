@@ -2,7 +2,7 @@ import React, { useMemo } from 'react';
 import { Award, TrendingUp } from 'lucide-react';
 import { StatTile } from '../ui/Kit';
 import { usePulse } from '../../context/PulseContext';
-import { sectionOverview } from '../../../shared/oversight';
+import { dailyClasses, sectionOverview } from '../../../shared/oversight';
 import { Card, Pill } from './ui';
 
 /** What each part of the school is doing. Section admins see their own section only. */
@@ -25,7 +25,7 @@ export const OverviewTab: React.FC<{ section?: string }> = ({ section }) => {
               {r.quietToday.length > 0 && (
                 <div className="mt-3 text-xs">
                   <div className="font-semibold text-slate-700 mb-1.5">No points given yet today</div>
-                  <div className="flex flex-wrap gap-1.5">{r.quietToday.map((t) => <Pill key={t.id} tone="amber">{t.name} ({t.assignedClasses.join(', ')})</Pill>)}</div>
+                  <div className="flex flex-wrap gap-1.5">{r.quietToday.map((t) => <Pill key={t.id} tone="amber">{t.name} ({dailyClasses(t).join(', ')})</Pill>)}</div>
                 </div>
               )}
             </>

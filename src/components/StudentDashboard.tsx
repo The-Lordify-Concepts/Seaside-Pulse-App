@@ -237,7 +237,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
                     <span aria-hidden="true">·</span>
                     <span>{new Date(act.timestamp).toLocaleDateString()}</span>
                     <span aria-hidden="true">·</span>
-                    <span>Recorded by: <strong className="text-slate-700">{act.recordedByTeacher}</strong></span>
+                    <span>Recorded by: <strong className="text-slate-700">{act.recordedByTeacher}</strong>{act.subject ? ` (${act.subject})` : ''}</span>
                   </div>
 
                   <h3 className="text-sm font-bold text-slate-900">{act.title}</h3>

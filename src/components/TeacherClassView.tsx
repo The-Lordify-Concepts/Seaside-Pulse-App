@@ -21,6 +21,8 @@ import {
   ChevronRight,
   TrendingUp
 } from 'lucide-react';
+import { myClassNames } from '../utils/permissions';
+import { isSubjectOnly, jobLines, jobsOf, subjectsIn } from '../../shared/teaching';
 import { EmptyStateCard } from './ui/Visuals';
 import { EditableAvatar } from './PhotoDialog';
 import { CategoryId } from '../types/pulse';
@@ -43,7 +45,9 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
   const { families, activities, awardPoints, batchAwardPoints, corrections, logRecordView, terms, categoryRules } = usePulse();
   const activeTerm = terms.find((t) => t.status === 'active');
 
-  const assignedClasses = currentUser?.linkedEntities.assignedClasses || [];
+  const assignedClasses = myClassNames(currentUser);
+  const jobs = jobsOf(currentUser);
+  const lines = jobLines(jobs);
   const [selectedClass, setSelectedClass] = useState<string>('all');
   const [searchQuery, setSearchQuery] = useState('');
   const [batchModalOpen, setBatchModalOpen] = useState(false);
@@ -73,6 +77,19 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
         };
       })
   );
+
+  const batchSubjectOnly = isSubjectOnly(jobs, selectedBatchClass);
+  const openBatch = () => {
+    const cls = assignedClasses.includes(selectedClass) ? selectedClass : assignedClasses.includes(selectedBatchClass) ? selectedBatchClass : assignedClasses[0] || '';
+    pickBatchClass(cls);
+    setBatchModalOpen(true);
+  };
+  /** The register is the class teacher's; elsewhere the usual whole-class award is for homework. */
+  const pickBatchClass = (cls: string) => {
+    setSelectedBatchClass(cls);
+    const only = isSubjectOnly(jobs, cls);
+    if (only && batchCategoryId === 'attendance_punctuality') { setBatchCategoryId('assignments'); setBatchTitle('Homework done on time'); }
+  };
 
   const batchCount = assignedStudents.filter((s) => s.className === selectedBatchClass).length;
 
@@ -127,16 +144,16 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
     <div className="space-y-6 sm:space-y-8">
       <ToneCard tone="blue" pulse label="My classes" className="p-5 sm:p-7">
         <h1 className="text-3xl sm:text-4xl font-extrabold">My classes</h1>
-        <p className="mt-1.5 text-sm font-medium text-blue-50">{assignedClasses.join(', ') || 'No class yet'} · {assignedStudents.length} {assignedStudents.length === 1 ? 'student' : 'students'}{activeTerm ? ` · ${activeTerm.name}` : ''}</p>
+        <p className="mt-1.5 text-sm font-medium text-blue-50">{lines.length ? lines.map((l) => <span key={l} className="block">{l}</span>) : <span className="block">No class yet</span>}{assignedStudents.length} {assignedStudents.length === 1 ? 'student' : 'students'}{activeTerm ? ` · ${activeTerm.name}` : ''}</p>
         <div className="mt-6 flex flex-wrap gap-2.5">
           <button onClick={() => onOpenRecordModal()} className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-slate-950 hover:bg-blue-50"><PlusCircle className="w-4 h-4" /> Award a student</button>
-          <button onClick={() => setBatchModalOpen(true)} className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800"><Users className="w-4 h-4" /> Award a whole class</button>
+          <button onClick={openBatch} className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800"><Users className="w-4 h-4" /> Award a whole class</button>
         </div>
       </ToneCard>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-        <StatTile label="Points given this term" value={assignedStudents.reduce((acc, s) => acc + s.totalPoints, 0)} icon={<TrendingUp />} />
-        <StatTile label="Points given this week" value={assignedStudents.reduce((acc, s) => acc + s.weeklyPoints, 0)} icon={<Zap />} tone="gold" />
+        <StatTile label="Points earned this term" value={assignedStudents.reduce((acc, s) => acc + s.totalPoints, 0)} icon={<TrendingUp />} />
+        <StatTile label="Points earned this week" value={assignedStudents.reduce((acc, s) => acc + s.weeklyPoints, 0)} icon={<Zap />} tone="gold" />
         <StatTile label="Good habits recorded" value={assignedStudents.reduce((acc, s) => acc + s.habitCount, 0)} icon={<CheckCircle2 />} tone="ink" />
         <StatTile label="Corrections waiting" value={pendingClassCorrections.length} hint="Tap to open" icon={<PencilLine />} tone="red" onClick={onNavigateToCorrections} />
       </div>
@@ -156,7 +173,7 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
                   : 'text-slate-600 hover:text-slate-900'
               }`}
             >
-              All Assigned Classes ({assignedStudents.length})
+              All my classes ({assignedStudents.length})
             </button>
             {assignedClasses.map((cls) => {
               const count = assignedStudents.filter((s) => s.className === cls).length;
@@ -170,7 +187,7 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
                       : 'text-slate-600 hover:text-slate-900'
                   }`}
                 >
-                  {cls} ({count})
+                  {cls}{subjectsIn(jobs, cls).length ? ` · ${subjectsIn(jobs, cls).join(', ')}` : ''} ({count})
                 </button>
               );
             })}
@@ -250,14 +267,14 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
                   <div className="text-[11px] font-semibold text-slate-600 mb-1.5">
                     Quick Award
                   </div>
-                  <div className="grid grid-cols-3 gap-1.5 text-[12px]">
-                    <button
+                  <div className={`grid ${isSubjectOnly(jobs, student.className) ? 'grid-cols-2' : 'grid-cols-3'} gap-1.5 text-[12px]`}>
+                    {!isSubjectOnly(jobs, student.className) && <button
                       onClick={() => handleQuickAward(student, 'attendance_punctuality', 'Early Morning Arrival Check-in', 5)}
                       className="min-h-[44px] rounded-full bg-emerald-100 hover:bg-emerald-200 text-emerald-800 font-bold transition-colors text-center"
                       title="Award +5 for Early Arrival"
                     >
                       +5 Arrival
-                    </button>
+                    </button>}
                     <button
                       onClick={() => handleQuickAward(student, 'assignments', 'On-Time Homework Submission', 10)}
                       className="min-h-[44px] rounded-full bg-blue-100 hover:bg-blue-200 text-blue-800 font-bold transition-colors text-center"
@@ -286,10 +303,10 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
           title="Award a whole class" subtitle="Everyone in the class gets the points" icon={Users} size="lg" onClose={() => setBatchModalOpen(false)} onSubmit={handleExecuteBatchAward}
           footer={<><p className="min-w-0 flex-1 basis-40 text-xs text-slate-700" aria-live="polite">{batchCount ? `${batchCount} ${batchCount === 1 ? 'student' : 'students'} in ${selectedBatchClass}. Their parents are told.` : 'This class has no students yet.'}</p><Btn type="submit" disabled={!batchCount} className="min-h-[54px] px-7 text-base">Give {batchPoints || 0} each</Btn></>}
         >
-          <Field label="Class"><select value={selectedBatchClass} onChange={(e) => setSelectedBatchClass(e.target.value)} className={inputCls}>{assignedClasses.map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
+          <Field label="Class"><select value={selectedBatchClass} onChange={(e) => pickBatchClass(e.target.value)} className={inputCls}>{assignedClasses.map((c) => <option key={c} value={c}>{c}</option>)}</select></Field>
           <div>
             <h3 className="mb-2 text-sm font-bold text-slate-900">What is it for?</h3>
-            <CategoryPicker rules={categoryRules.filter((r) => r.type === 'student')} value={batchCategoryId} onChange={setBatchCategoryId} />
+            <CategoryPicker rules={categoryRules.filter((r) => r.type === 'student' && !(batchSubjectOnly && r.id === 'attendance_punctuality'))} value={batchCategoryId} onChange={setBatchCategoryId} />
           </div>
           <PointsPicker label="Points for each student" value={batchPoints} onChange={setBatchPoints} />
           <Field label="What did they do?"><input required maxLength={120} value={batchTitle} onChange={(e) => setBatchTitle(e.target.value)} className={inputCls} /></Field>

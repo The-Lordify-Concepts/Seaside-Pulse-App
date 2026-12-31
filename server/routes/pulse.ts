@@ -1,5 +1,6 @@
 import crypto from 'crypto';
 import { Router } from 'express';
+import { jobLines, jobsOf } from '../../shared/teaching.js';
 import { buildClientState, isActionName, isEverydayAction, runAction, type Actor } from '../../shared/engine.js';
 import { everydayCopy, readDb, withDb } from '../db.js';
 import { hashPassword } from '../lib/password.js';
@@ -64,7 +65,7 @@ router.post('/action', requireAuth, (req: AuthedRequest, res) => {
         const pw = tempPassword();
         u.passwordHash = hashPassword(pw);
         u.mustChangePassword = true;
-        const detail = u.role === 'student' ? `${u.linkedEntities?.className || ''}` : u.role === 'teacher' ? (u.linkedEntities?.assignedClasses || []).join(' ') : u.role === 'parent' ? (db.families.find((f) => f.id === u.linkedEntities?.familyId)?.displayTitle || '') : u.role === 'section_admin' ? u.linkedEntities?.section || '' : u.title || '';
+        const detail = u.role === 'student' ? `${u.linkedEntities?.className || ''}` : u.role === 'teacher' ? jobLines(jobsOf(u)).join('; ') : u.role === 'parent' ? (db.families.find((f) => f.id === u.linkedEntities?.familyId)?.displayTitle || '') : u.role === 'section_admin' ? u.linkedEntities?.section || '' : u.title || '';
         credentials.push({ name: u.name, role: u.role, username: u.username || '', email: u.email.endsWith('@pulse.invalid') ? '' : u.email, detail, tempPassword: pw });
         if (wasReset) { // sign them out everywhere
           db.sessions = db.sessions.filter((x) => x.userId !== u.id);

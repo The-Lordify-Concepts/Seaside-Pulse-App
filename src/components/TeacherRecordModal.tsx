@@ -3,7 +3,9 @@ import { Award, Check, PartyPopper, Search, ShieldCheck, User, Users, UsersRound
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import type { CategoryId, Student } from '../types/pulse';
-import { getPermittedStudentsForAwarding } from '../utils/permissions';
+import { alsoTeaches, getPermittedStudentsForAwarding, isAdmin, myClassNames } from '../utils/permissions';
+import { isSubjectOnly, jobsOf, subjectsIn } from '../../shared/teaching';
+import { sectionOfClass } from '../../shared/school';
 import { Btn, Field, inputCls } from './admin/ui';
 import { CategoryPicker, FormDialog, FormNote, PointsPicker, Segmented } from './ui/Form';
 import { Confetti } from './ui/Kit';
@@ -71,18 +73,27 @@ const AwardForm: React.FC<Omit<TeacherRecordModalProps, 'isOpen'>> = ({ onClose,
   const [categoryId, setCategoryId] = useState<CategoryId>('attendance_punctuality');
   const [allKinds, setAllKinds] = useState(false);
   const [title, setTitle] = useState('');
+  const [pickedSubject, setPickedSubject] = useState('');
   const [note, setNote] = useState('');
   const [points, setPoints] = useState(10);
   const [sent, setSent] = useState<{ points: number; to: string } | null>(null);
   useEffect(() => { if (preselectedStudentId) { setWho('student'); setStudentId(preselectedStudentId); } }, [preselectedStudentId]);
 
   const permitted = getPermittedStudentsForAwarding(currentUser, students).filter((s) => s.isActive !== false);
-  const classNames = (currentUser?.role === 'teacher' ? currentUser.linkedEntities.assignedClasses || [] : classes.filter((c) => !c.isArchived).map((c) => c.name)).filter((c) => permitted.some((s) => s.className === c));
+  const classNames = (currentUser?.role === 'teacher' || (currentUser?.role === 'executive' && alsoTeaches(currentUser)) ? myClassNames(currentUser) : classes.filter((c) => !c.isArchived).map((c) => c.name)).filter((c) => permitted.some((s) => s.className === c));
   const student = permitted.find((s) => s.id === studentId);
   const family = families.find((f) => f.id === familyId);
   const wanted = who === 'parent' ? 'parent' : 'student';
-  const rules = categoryRules.filter((r) => allKinds || r.type === wanted);
-  const rule = categoryRules.find((r) => r.id === categoryId) || categoryRules[0];
+  // the classes this award is for, and what I teach there
+  const jobs = jobsOf(currentUser);
+  const chosenClasses = who === 'student' ? (student ? [student.className] : []) : who === 'class' ? [...new Set(permitted.filter((s) => group.includes(s.id)).map((s) => s.className))] : [];
+  const runs = (c: string) => isAdmin(currentUser) || (currentUser?.role === 'section_admin' && sectionOfClass(classes.find((k) => k.name === c) || { name: c }) === currentUser.linkedEntities.section);
+  // the class teacher keeps the register, so a subject teacher does not see it
+  const noRegister = chosenClasses.length ? chosenClasses.some((c) => !runs(c) && isSubjectOnly(jobs, c)) : who !== 'parent' && classNames.length > 0 && classNames.every((c) => !runs(c) && isSubjectOnly(jobs, c));
+  const rules = categoryRules.filter((r) => (allKinds || r.type === wanted) && !(noRegister && r.id === 'attendance_punctuality'));
+  const rule = rules.find((r) => r.id === categoryId) || (noRegister ? rules.find((r) => r.id === 'assignments') : undefined) || rules[0];
+  const mySubjects = rule?.id === 'attendance_punctuality' || !chosenClasses.length ? [] : subjectsIn(jobs, chosenClasses[0]).filter((s) => chosenClasses.every((c) => subjectsIn(jobs, c).includes(s)));
+  const subject = mySubjects.includes(pickedSubject) ? pickedSubject : mySubjects.length === 1 && chosenClasses.every((c) => isSubjectOnly(jobs, c)) ? mySubjects[0] : undefined;
 
   const change = (next: Who) => {
     setWho(next);
@@ -108,7 +119,7 @@ const AwardForm: React.FC<Omit<TeacherRecordModalProps, 'isOpen'>> = ({ onClose,
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (missing || !rule || !to) return;
-    const award = { categoryId: rule.id, title: title.trim(), points, description: note.trim() || (who === 'class' ? 'Classroom group recognition.' : 'Verified school-approved activity.') };
+    const award = { subject, categoryId: rule.id, title: title.trim(), points, description: note.trim() || (who === 'class' ? 'Classroom group recognition.' : 'Verified school-approved activity.') };
     const r = who === 'class'
       ? await batchAwardPoints({ ...award, studentIds: group })
       : await awardPoints({ ...award, familyId: who === 'student' ? student!.familyId : familyId, studentId: who === 'student' ? studentId : undefined, timeframe: 'weekly' });
@@ -164,16 +175,25 @@ const AwardForm: React.FC<Omit<TeacherRecordModalProps, 'isOpen'>> = ({ onClose,
 
       <div>
         <h3 className="mb-2 text-sm font-bold text-slate-900">What is it for?</h3>
-        <CategoryPicker rules={rules} value={categoryId} onChange={setCategoryId} />
+        <CategoryPicker rules={rules} value={rule?.id || categoryId} onChange={setCategoryId} />
         {!allKinds && <button type="button" onClick={() => setAllKinds(true)} className="mt-1 min-h-[44px] text-sm font-bold text-[#0040A0]">{wanted === 'parent' ? 'Show student activities too' : 'Show parent activities too'}</button>}
       </div>
+
+      {mySubjects.length > 0 && (
+        <Field label={`Subject${mySubjects.some((_, i) => i > 0) || !subject ? ' (optional)' : ''}`} hint="The family sees which subject it was for.">
+          <select value={subject || ''} onChange={(e) => setPickedSubject(e.target.value)} className={inputCls}>
+            {!(mySubjects.length === 1 && subject && !pickedSubject) && <option value="">Not for a subject</option>}
+            {mySubjects.map((s) => <option key={s}>{s}</option>)}
+          </select>
+        </Field>
+      )}
 
       <PointsPicker label={who === 'class' ? 'Points for each student' : 'Points'} value={points} onChange={setPoints} hint={cap ? (points > cap ? `This is more than the usual ${cap} for ${rule?.name}. An administrator may look at it.` : `Up to ${cap} is usual for ${rule?.name}.`) : undefined} />
 
       <div>
         <Field label="What did they do?"><input required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Early all week" className={inputCls} /></Field>
         <div className="mt-2.5 flex flex-wrap gap-2">
-          {(rule?.examples?.length ? rule.examples : IDEAS[categoryId] || []).map((idea) => <button key={idea} type="button" onClick={() => fill(idea)} className="min-h-[42px] rounded-full border border-slate-200 bg-white px-4 text-left text-xs font-bold text-slate-800">{idea}</button>)}
+          {(rule?.examples?.length ? rule.examples : IDEAS[rule?.id || categoryId] || []).map((idea) => <button key={idea} type="button" onClick={() => fill(idea)} className="min-h-[42px] rounded-full border border-slate-200 bg-white px-4 text-left text-xs font-bold text-slate-800">{idea}</button>)}
         </div>
       </div>
       <Field label="Note for the family (optional)"><textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="She was ready before 8:35 every morning." className={inputCls} /></Field>

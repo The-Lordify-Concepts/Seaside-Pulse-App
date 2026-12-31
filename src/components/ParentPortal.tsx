@@ -341,7 +341,7 @@ export const ParentPortal: React.FC<{ onGo: (tab: string) => void; onNavigateToC
                       </>
                     )}
                     <span aria-hidden="true">·</span>
-                    <span>By {act.recordedByTeacher}</span>
+                    <span>{act.subject ? `${act.subject}, ` : ''}by {act.recordedByTeacher}</span>
                   </div>
 
                   <h4 className="text-xs sm:text-sm font-semibold text-slate-900">{act.title}</h4>

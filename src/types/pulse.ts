@@ -38,6 +38,8 @@ export type CorrectionStatus = 'pending' | 'resolved' | 'declined';
 // ------------------------------------------------------------
 // Linked entities on a UserAccount (role-dependent)
 // ------------------------------------------------------------
+export interface TeachingJob { subject: string; className: string }
+
 export interface LinkedEntities {
   // Parent
   parentId?: string;
@@ -54,6 +56,12 @@ export interface LinkedEntities {
   // Teacher
   teacherId?: string;
   assignedClasses?: string[]; // e.g. ['5A', '5B']
+  /** The classes this person is the class teacher of. Missing for teachers from before this was recorded. */
+  classTeacherOf?: string[];
+  /** The subjects this person teaches, class by class */
+  teaching?: TeachingJob[];
+  /** School leaders who also teach: the classes they teach (their other rights do not depend on it) */
+  taughtClasses?: string[];
 
   // Section admin: the one section they run (their classes are worked out from it)
   section?: string;
@@ -114,10 +122,13 @@ export interface Teacher {
   id: string;
   name: string;
   assignedClasses: string[];
+  classTeacherOf?: string[];
+  teaching?: TeachingJob[];
+  /** Set when this is a school leader who also teaches: their account */
+  leaderUserId?: string;
   email?: string;
   /** Optional profile photo URL; UI shows placeholder when missing */
   photoUrl?: string | null;
-  subject?: string;
   isActive?: boolean;
 }
 
@@ -178,6 +189,8 @@ export interface PointEntry {
   categoryName: string;
   categoryType: 'student' | 'parent';
   title: string;
+  /** The subject it was earned in, when a subject teacher gave it */
+  subject?: string;
   description: string;
   rawPoints: number;
   timestamp: string;
@@ -360,6 +373,8 @@ export interface AppSettings {
   pollsOpen: boolean;
   /** Certificates can already be requested for the running term */
   certificatesOpen: boolean;
+  /** The subjects taught at the school */
+  subjects: string[];
 }
 
 export interface PollQuestion {

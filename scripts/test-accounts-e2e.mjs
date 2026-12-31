@@ -52,6 +52,19 @@ try {
   t('teachers imported; unknown class reported', te.b.data.added === 2 && te.b.data.errors.length === 1, JSON.stringify(te.b.data));
   const tc = te.b.credentials || [];
 
+  // one login, several jobs
+  const tj = await act(ta, 'importTeachers', { rows: [
+    { name: 'Phil Fizz', email: 'phil@example.com', classTeacher: 'Year 12 Alpha', subject: 'Physics', classes: 'Year 7 to 12' },
+    { name: 'Phil Fizz', subject: 'Maths', classes: 'Year 9 Alpha' }
+  ] });
+  const phil = (tj.b.credentials || [])[0];
+  t('two rows of one teacher make one login', tj.b.data.added === 1 && tj.b.data.updated === 1 && tj.b.credentials.length === 1, JSON.stringify(tj.b.data));
+  const li = await post('/api/auth/login', { email: phil?.username, password: phil?.tempPassword });
+  const le = li.b.user?.linkedEntities || {};
+  t('the teacher signs in with both subjects and their class', le.classTeacherOf?.[0] === 'Year 12 Alpha' && le.teaching?.length === 13, JSON.stringify(le).slice(0, 200));
+  const boss = (await act(ta, 'setTeaching', { userId: 'user-admin-shaw', classTeacherOf: ['Year 11 Alpha'], teaching: [{ subject: 'Physics', className: 'Year 7 Alpha' }] })).b;
+  t('the super admin also teaches, on the same login', boss.ok === true && boss.state.user.role === 'admin' && boss.state.user.linkedEntities.taughtClasses.length === 2, JSON.stringify(boss.state?.user?.linkedEntities || boss));
+
   // limits and permissions
   t('more than 100 rows at once is refused', (await act(ta, 'importStudents', { rows: new Array(101).fill({ name: 'X', className: '5A', family: 'F' }) })).b.ok === false);
   const tReed = (await post('/api/auth/demo', { userId: 'user-teacher-reed' })).b.token;

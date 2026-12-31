@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { isAwarder, isLeader, roleTitle } from '../utils/permissions';
+import { alsoTeaches, isAwarder, isLeader, roleTitle } from '../utils/permissions';
+import { jobLines, jobsOf } from '../../shared/teaching';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
 import { 
@@ -160,6 +161,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
       case 'executive':
         return [
           { id: 'leaderboard', label: 'Leaderboard' },
+          ...(alsoTeaches(currentUser) ? [{ id: 'my-classes', label: 'My Classes' }] : []),
           { id: 'admin', label: role === 'executive' ? 'Oversight' : role === 'section_admin' ? 'My Section' : 'Admin' },
           { id: 'parent-portal', label: 'Families' },
           { 
@@ -290,9 +292,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                     )}
                     {role === 'teacher' && (
                       <div>
-                        Classes: {currentUser?.linkedEntities.assignedClasses?.join(', ')}
+                        {jobLines(jobsOf(currentUser)).map((l) => <div key={l}>{l}</div>)}
                       </div>
                     )}
+                    {alsoTeaches(currentUser) && <div>{jobLines(jobsOf(currentUser)).map((l) => <div key={l}>{l}</div>)}</div>}
                     {role === 'admin' && (
                       <div>Authority: School-wide administrative access</div>
                     )}

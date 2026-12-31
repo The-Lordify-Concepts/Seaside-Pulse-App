@@ -139,7 +139,7 @@ export const HomeworkPanel: React.FC<{ className?: string }> = ({ className: sho
         <Btn onClick={() => setTarget({ blank: true })} className="min-h-[48px]"><ListChecks className="h-4 w-4" /> Tick homework</Btn>
       </div>
       {waiting.length > 0 && (
-        <ul className="mt-4 grid gap-2.5 md:grid-cols-2">
+        <ul className="mt-4 grid grid-cols-1 gap-2.5 md:grid-cols-2">
           {waiting.map((m) => <li key={m.id}><button type="button" onClick={() => setTarget({ sent: m })} className={row}>
             <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-950">{m.title}</span><span className="block text-xs text-slate-700">{[m.assignment!.className, due(m.assignment!.dueOn) || `Sent ${dayName(m.sentAt)}`].join(' · ')}</span></span>
             <span className="shrink-0 rounded-full bg-[#0040A0] px-4 py-2 text-xs font-bold text-white">Tick</span>
@@ -149,7 +149,7 @@ export const HomeworkPanel: React.FC<{ className?: string }> = ({ className: sho
       {done.length > 0 && (
         <>
           <h3 className="mb-2 mt-5 text-sm font-bold text-slate-950">Ticked</h3>
-          <ul className="grid gap-2.5 md:grid-cols-2">
+          <ul className="grid grid-cols-1 gap-2.5 md:grid-cols-2">
             {done.slice(0, all ? undefined : 4).map((h) => <li key={h.id}><button type="button" onClick={() => setTarget({ check: h })} className={row}>
               <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-950">{h.subject}: {h.title}</span><span className="block text-xs text-slate-700">{h.className} · {dayName(h.at)}</span></span>
               <span className="shrink-0 text-sm font-bold tabular-nums text-slate-950">{h.done.length} of {h.done.length + h.missed.length}</span><ChevronRight className="h-4 w-4 shrink-0 text-slate-600" aria-hidden="true" />

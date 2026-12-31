@@ -41,6 +41,7 @@ import type {
 } from '../src/types/pulse';
 import { DEFAULT_SETTINGS, canSeeFamilyDetail, canSeeStudentDetail, designation, emptyCategoryScores, publicFamilyView, scopeActivities, scopeAuditLogs, scopeCorrections, scopeFamilies, scopeParents, scopeStudents, isClassStaff, seesWholeSchool, taughtClassNames, teacherInScope, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, withSectionClasses, type Viewer } from './privacy';
 import { DEPARTMENTS, HOMEWORK_EXTRA_POINTS, isSenior, ruleSays, extraHomeworkLeft, homeworkClass, homeworkWeek, mayCheckHomework, takesSubject, weekOf } from './homework';
+import { classTeam, type TeamMember } from './classbook';
 import { classTeacherClasses, findSubject, homeworkSubjects, isSubjectOnly, jobLines, jobsOf, splitClasses, subjectFromText, subjectsIn, unsortedClasses, withAllClasses, type Jobs } from './teaching';
 import { eventsForSections, isDay, viewerSections, type CalendarRow } from './calendar';
 import { isMessageVisibleTo, notificationCounts, redactMessage, visibleMessagesFor } from './messages';
@@ -2211,6 +2212,8 @@ export interface ClientState {
   certificates: Certificate[];
   /** Homework ticked in the last weeks, for the staff of those classes */
   homework: HomeworkCheck[];
+  /** Who teaches the classes this person sees: names and subjects only */
+  classTeam: TeamMember[];
   /** The term certificates can be requested for now */
   certificateTerm?: { id: string; name: string; running: boolean };
   leaderboards: Record<string, LeaderboardResult>;
@@ -2306,6 +2309,7 @@ export const buildClientState = (stored: DbState, account: Actor & Partial<UserA
     calendar: eventsForSections(db.calendar || [], viewerSections(user, db)).map(({ reminded: _r, ...e }) => e),
     ...voiceState(db, user),
     homework: isClassStaff(user) || seesWholeSchool(user) ? recentHomework(db).filter((h) => seesWholeSchool(user) || [...viewerClassNames(user), ...taughtClassNames(user)].includes(h.className)) : [],
+    classTeam: classTeam(db.teachers, classes.map((c) => c.name)),
     leaderboards,
     notifications: notificationCounts(db.messages, user, ctx)
   };

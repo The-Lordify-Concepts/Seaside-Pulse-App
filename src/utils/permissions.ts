@@ -13,6 +13,7 @@ import {
   AuditLogEntry
 } from '../types/pulse';
 import { designation } from '../../shared/privacy';
+import { classTeacherClasses, jobsOf } from '../../shared/teaching';
 
 /** Safe role getter */
 const roleOf = (user: UserAccount | null | undefined): UserRole | null =>
@@ -43,6 +44,9 @@ export const alsoTeaches = (user: UserAccount | null | undefined): boolean =>
 /** The classes someone teaches or looks after. For leaders, only those they teach themselves. */
 export const myClassNames = (user: UserAccount | null | undefined): string[] =>
   !user ? [] : isTeacher(user) ? user.linkedEntities.assignedClasses || [] : isLeader(user) ? user.linkedEntities.taughtClasses || [] : [];
+
+/** Has a class of their own to look after, so they get its class record. */
+export const isClassTeacher = (user: UserAccount | null | undefined): boolean => classTeacherClasses(jobsOf(user)).length > 0;
 
 /** Anyone who may give points: teachers, section admins, the super admin, and leaders who also teach. */
 export const isAwarder = (user: UserAccount | null | undefined): boolean =>

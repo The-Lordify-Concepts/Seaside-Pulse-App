@@ -50,7 +50,7 @@ export const SettingsTab: React.FC = () => {
         </div>
         <div className="divide-y divide-slate-100 mt-2">
           <Toggle label="Remind teachers to award points" hint="A phone notification at the time above." checked={draft.teacherReminders} onChange={(v) => set('teacherReminders', v)} />
-          <Toggle label="Tell administrators about teachers who gave no points" hint="Section admins hear about their own section, you about the whole school." checked={draft.quietTeacherAlerts} onChange={(v) => set('quietTeacherAlerts', v)} />
+          <Toggle label="Tell administrators about teachers who gave no points" hint="Section heads hear about their own section, you about the whole school." checked={draft.quietTeacherAlerts} onChange={(v) => set('quietTeacherAlerts', v)} />
           {messagingOn && <Toggle label="Send the daily summary by WhatsApp too" hint="To parents who agreed to WhatsApp alerts. WhatsApp charges the school for each message. The summary in the app is always there." checked={draft.whatsappSummary} onChange={(v) => set('whatsappSummary', v)} />}
         </div>
       </Card>

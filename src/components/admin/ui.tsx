@@ -1,3 +1,4 @@
+import { sectionHead } from '../../../shared/privacy';
 import React, { useState } from 'react';
 import { Download, KeyRound } from 'lucide-react';
 import { downloadCsv } from '../../utils/download';
@@ -50,9 +51,9 @@ export const Pill: React.FC<{ tone?: 'green' | 'amber' | 'rose' | 'slate' | 'blu
 export const CredentialsDialog: React.FC<{ credentials: TempCredential[]; onClose: () => void }> = ({ credentials, onClose }) => {
   const [copied, setCopied] = useState(false);
   const many = credentials.length > 1;
-  const roleName = (r?: string) => (r === 'parent' ? 'Parent' : r === 'student' ? 'Student' : r === 'teacher' ? 'Teacher' : r === 'admin' ? 'Super Admin' : r === 'section_admin' ? 'Section Admin' : r === 'executive' ? 'School Leader' : '');
+  const roleName = (r?: string, section?: string) => (r === 'parent' ? 'Parent' : r === 'student' ? 'Student' : r === 'teacher' ? 'Teacher' : r === 'admin' ? 'Super Admin' : r === 'section_admin' ? sectionHead(section) : r === 'executive' ? 'School Leader' : '');
   const text = credentials
-    .map((c) => `${c.name}${c.role ? ` (${roleName(c.role)}${c.detail ? `, ${c.detail}` : ''})` : ''}\n  Username: ${c.username || c.email}\n  Temporary password: ${c.tempPassword}`)
+    .map((c) => `${c.name}${c.role ? ` (${roleName(c.role, c.detail)}${c.detail && c.role !== 'section_admin' ? `, ${c.detail}` : ''})` : ''}\n  Username: ${c.username || c.email}\n  Temporary password: ${c.tempPassword}`)
     .join('\n\n');
   return (
     <FormDialog
@@ -61,7 +62,7 @@ export const CredentialsDialog: React.FC<{ credentials: TempCredential[]; onClos
       footer={<>
           <Btn
             tone="quiet"
-            onClick={() => downloadCsv('pulse-sign-in-details.csv', [['Name', 'Role', 'Class or family', 'Username', 'Temporary password'], ...credentials.map((c) => [c.name, roleName(c.role), c.detail || '', c.username || c.email, c.tempPassword])])}
+            onClick={() => downloadCsv('pulse-sign-in-details.csv', [['Name', 'Role', 'Class or family', 'Username', 'Temporary password'], ...credentials.map((c) => [c.name, roleName(c.role, c.detail), c.detail || '', c.username || c.email, c.tempPassword])])}
           >
             <Download className="w-4 h-4" /> Download CSV
           </Btn>

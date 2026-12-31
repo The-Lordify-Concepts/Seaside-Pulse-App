@@ -57,11 +57,14 @@ export const DEFAULT_SETTINGS: AppSettings = {
   certificatesOpen: false
 };
 
-/** What a person is called everywhere in the app: Super Admin, Head of Schools, Secondary School Admin … */
+/** Who runs a section: "Nursery Section" gives Head of Nursery, "Grade School" gives Head of Grade School. */
+export const sectionHead = (section?: string): string => `Head of ${section ? section.replace(/ Section$/, '') : 'Section'}`;
+
+/** What a person is called everywhere in the app: Super Admin, Head of Schools, Head of Secondary School … */
 export const designation = (u: { role: string; title?: string; linkedEntities?: { section?: string } } | null | undefined): string => {
   switch (u?.role) {
     case 'admin': return 'Super Admin';
-    case 'section_admin': return `${u.linkedEntities?.section || 'Section'} Admin`;
+    case 'section_admin': return sectionHead(u.linkedEntities?.section);
     case 'executive': return u.title === 'Human Resource Manager' ? 'HR Manager' : u.title || 'School Leader';
     case 'teacher': return 'Teacher';
     case 'student': return 'Student';

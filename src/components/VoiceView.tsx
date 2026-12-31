@@ -51,7 +51,7 @@ const WriteForm: React.FC = () => {
       <Field label="What is it about?"><select value={child} onChange={(e) => setChild(e.target.value)} className={inputCls}><option value="">The school</option>{kids.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
       <Field label="Your message"><textarea required minLength={10} maxLength={3000} rows={5} value={text} onChange={(e) => setText(e.target.value)} className={inputCls} /></Field>
       <p className="text-xs text-slate-600 leading-relaxed">
-        Your name is shown with your message. It is read by the school’s leaders{child ? ' and the admin of your child’s section' : ''}, not by teachers or other parents. If a child is in danger, please call the school at once.
+        Your name is shown with your message. It is read by the school’s leaders{child ? ' and the head of your child’s section' : ''}, not by teachers or other parents. If a child is in danger, please call the school at once.
       </p>
       <div className="flex justify-end"><Btn type="submit" disabled={busy}><Send className="w-4 h-4" /> Send to the school</Btn></div>
     </form>

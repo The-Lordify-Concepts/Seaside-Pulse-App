@@ -127,7 +127,8 @@ describe('each section uploads its own calendar', () => {
 it('everyone is called by their position', () => {
   const say = (role: string, more = {}) => designation({ role, ...more });
   expect(say('admin', { title: 'Headteacher' })).toBe('Super Admin');
-  expect(say('section_admin', { linkedEntities: { section: 'Nursery Section' } })).toBe('Nursery Section Admin');
+  expect(['Nursery Section', 'Grade School', 'Secondary School'].map((section) => say('section_admin', { linkedEntities: { section } }))).toEqual(['Head of Nursery', 'Head of Grade School', 'Head of Secondary School']);
+  expect(say('section_admin')).toBe('Head of Section');
   expect(say('executive', { title: 'Head of Schools' })).toBe('Head of Schools');
   expect(say('executive', { title: 'Human Resource Manager' })).toBe('HR Manager');
   expect(['teacher', 'student', 'parent'].map((r) => say(r))).toEqual(['Teacher', 'Student', 'Parent']);

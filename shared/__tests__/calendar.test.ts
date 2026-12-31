@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildClientState, runAction, type DbState } from '../engine';
-import { eventsBetween, localNow, longDate, noSchoolOn, readCalendarRows, readDate, schoolTime, schoolWeek, timeWords } from '../calendar';
+import { eventDates, eventsBetween, eventTime, localNow, longDate, noSchoolOn, readCalendarRows, readDate, schoolTime, schoolWeek, timeWords } from '../calendar';
 import { schoolDay, teachersWithoutAwards } from '../oversight';
 import { familyDay, summaryDayOf, summaryPush, summaryText } from '../summary';
 import { awardPush, eventPush, weekPush } from '../wording';
@@ -192,6 +192,13 @@ describe('the date and clock at the top of the page', () => {
   it('writes the date and the time in words, also around midnight and noon', () => {
     expect(longDate('2026-12-31')).toBe('Thursday 31 December 2026');
     expect(['00:05', '09:30', '12:00', '17:04'].map(timeWords)).toEqual(['12:05 am', '9:30 am', '12:00 pm', '5:04 pm']);
+  });
+  it('says that the clock time of an activity is Nigerian', () => {
+    expect(['10 am', '9:30am - 12 noon', '2 p.m.', '14:00', '9-11'].map((time) => eventTime({ time }))).toEqual(['10 am Nigerian time', '9:30am - 12 noon Nigerian time', '2 p.m. Nigerian time', '14:00 Nigerian time', '9-11 Nigerian time']);
+    expect(['After school', 'Period 3', '10 am WAT', '10 am Nigerian time', undefined].map((time) => eventTime({ time }))).toEqual(['After school', 'Period 3', '10 am WAT', '10 am Nigerian time', '']);
+    const openDay = { id: 'e', title: 'Open Day', startsOn: '2027-01-25', time: '10 am' } as Parameters<typeof eventDates>[0];
+    expect(eventDates(openDay)).toMatch(/, 10 am Nigerian time$/);
+    expect(eventPush('parent', [openDay], '2027-01-24').body).toContain('Open Day tomorrow at 10 am Nigerian time');
   });
   it('follows the place the reader is in, with its own date and summer time', () => {
     const at = Date.parse('2026-12-31T23:30:00Z');

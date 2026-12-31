@@ -34,7 +34,7 @@ const EventForm: React.FC<{ start?: SchoolEvent; mySection?: string; onDone: () 
       <div className="sm:col-span-2"><Field label="Activity"><input required maxLength={100} value={e.title} onChange={(x) => set({ title: x.target.value })} placeholder="Open Day" className={inputCls} /></Field></div>
       <Field label="Date"><input required type="date" value={e.startsOn} onChange={(x) => set({ startsOn: x.target.value })} className={inputCls} /></Field>
       <Field label="Last day (if longer than one day)"><input type="date" min={e.startsOn} value={e.endsOn} onChange={(x) => set({ endsOn: x.target.value })} className={inputCls} /></Field>
-      <Field label="Time (optional)"><input maxLength={30} value={e.time} onChange={(x) => set({ time: x.target.value })} placeholder="10 am" className={inputCls} /></Field>
+      <Field label="Time in Nigeria (optional)"><input maxLength={30} value={e.time} onChange={(x) => set({ time: x.target.value })} placeholder="10 am" className={inputCls} /></Field>
       {mySection ? <Field label="For"><input readOnly value={mySection} className={`${inputCls} bg-slate-50`} /></Field> : (
         <Field label="For"><select value={e.section} onChange={(x) => set({ section: x.target.value })} className={inputCls}><option value="">The whole school</option>{SECTIONS.map((s) => <option key={s}>{s}</option>)}</select></Field>
       )}

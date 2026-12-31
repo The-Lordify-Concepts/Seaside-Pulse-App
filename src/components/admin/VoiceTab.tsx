@@ -36,9 +36,9 @@ const PollEditor: React.FC<{ start?: Poll; locked: boolean; mySection?: string; 
       {locked ? <p className="rounded-lg bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">Parents have already answered, so the questions and points stay as they are.</p> : (
         <div className="space-y-3">
           {qs.map((q, i) => (
-            <fieldset key={i} className="min-w-0 rounded-xl border border-slate-200 p-3 sm:p-4 space-y-3">
-              <legend className="px-1 text-xs font-bold text-slate-900">Question {i + 1}</legend>
-              <div className="grid sm:grid-cols-[1fr_200px] gap-3">
+            <fieldset key={i} className="form-track min-w-0 rounded-xl p-4 space-y-4">
+              <legend className="tone-ink float-left mb-3 rounded-full px-4 py-1.5 text-xs font-bold text-white">Question {i + 1}</legend>
+              <div className="clear-both grid sm:grid-cols-[1fr_200px] gap-3">
                 <Field label="Question"><input required maxLength={300} value={q.text} onChange={(e) => change(i, { text: e.target.value })} className={inputCls} /></Field>
                 <Field label="How parents answer"><select value={q.kind} onChange={(e) => change(i, { kind: e.target.value as Draft['kind'] })} className={inputCls}>{QUESTION_KINDS.map((k) => <option key={k.id} value={k.id}>{k.label}</option>)}</select></Field>
               </div>

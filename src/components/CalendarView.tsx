@@ -13,6 +13,7 @@ import { downloadCsv } from '../utils/download';
 import { EmptyState } from './ui/AppStates';
 import { DateTile, SectionTag } from './WeekCard';
 import { Btn, Card, Field, inputCls } from './admin/ui';
+import { FormCard } from './ui/Form';
 
 const TEMPLATE = [
   ['Date', 'End date', 'Activity', 'Time', 'Section', 'No school', 'Note'],
@@ -27,7 +28,7 @@ const EventForm: React.FC<{ start?: SchoolEvent; mySection?: string; onDone: () 
   const set = (patch: Partial<typeof e>) => setE((x) => ({ ...x, ...patch }));
   return (
     <form
-      className="grid sm:grid-cols-2 gap-3"
+      className="grid sm:grid-cols-2 gap-4"
       onSubmit={async (ev) => { ev.preventDefault(); const r = await run('saveEvent', { ...e, id: start?.id, endsOn: e.endsOn || undefined, section: e.section || undefined }); if (r.ok) onDone(); }}
     >
       <div className="sm:col-span-2"><Field label="Activity"><input required maxLength={100} value={e.title} onChange={(x) => set({ title: x.target.value })} placeholder="Open Day" className={inputCls} /></Field></div>
@@ -38,12 +39,12 @@ const EventForm: React.FC<{ start?: SchoolEvent; mySection?: string; onDone: () 
         <Field label="For"><select value={e.section} onChange={(x) => set({ section: x.target.value })} className={inputCls}><option value="">The whole school</option>{SECTIONS.map((s) => <option key={s}>{s}</option>)}</select></Field>
       )}
       <div className="sm:col-span-2"><Field label="Note for families (optional)"><input maxLength={400} value={e.note} onChange={(x) => set({ note: x.target.value })} className={inputCls} /></Field></div>
-      <label className="sm:col-span-2 flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer">
-        <input type="checkbox" checked={e.noSchool} onChange={(x) => set({ noSchool: x.target.checked })} className="mt-0.5 h-4 w-4 accent-[#0040A0]" />
+      <label className="pick sm:col-span-2 flex items-start gap-3 rounded-lg p-3.5 text-xs text-slate-700">
+        <input type="checkbox" role="switch" checked={e.noSchool} onChange={(x) => set({ noSchool: x.target.checked })} className="mt-0.5 h-4 w-4 accent-[#0040A0]" />
         <span><span className="font-semibold text-slate-800">There is no school</span><br />For holidays and breaks. Daily summaries and reminders to teachers pause on these days.</span>
       </label>
-      <label className="sm:col-span-2 flex items-start gap-2.5 text-xs text-slate-600 cursor-pointer">
-        <input type="checkbox" checked={!(e.quiet ?? isRoutine(e.title))} onChange={(x) => set({ quiet: !x.target.checked })} className="mt-0.5 h-4 w-4 accent-[#0040A0]" />
+      <label className="pick sm:col-span-2 flex items-start gap-3 rounded-lg p-3.5 text-xs text-slate-700">
+        <input type="checkbox" role="switch" checked={!(e.quiet ?? isRoutine(e.title))} onChange={(x) => set({ quiet: !x.target.checked })} className="mt-0.5 h-4 w-4 accent-[#0040A0]" />
         <span><span className="font-semibold text-slate-800">Send a reminder the day before</span><br />Untick for things that come round every week. They are still in Monday’s message.</span>
       </label>
       <div className="sm:col-span-2 flex justify-end gap-2"><Btn type="button" tone="quiet" onClick={onDone}>Cancel</Btn><Btn type="submit" disabled={busy}>{start ? 'Save changes' : 'Add to calendar'}</Btn></div>
@@ -98,7 +99,7 @@ const ImportForm: React.FC<{ mySection?: string; onDone: () => void }> = ({ mySe
         <p><strong className="text-slate-900">Excel or Google Sheets:</strong> fill in the sample file and save it as CSV. Dates are read day first.</p>
       </div>
       <div className="flex flex-wrap gap-2">
-        <label className={`inline-flex items-center gap-1.5 px-3.5 min-h-[40px] rounded-lg bg-[#0040A0] text-white font-semibold focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-[#0040A0] ${target && !working ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}><FileUp className="w-4 h-4" /> {working ? 'Reading…' : read ? 'Choose another file' : 'Choose file'}<input type="file" disabled={!target || working} accept=".docx,.csv,text/csv" className="sr-only" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ''; }} /></label>
+        <label className={`inline-flex items-center gap-1.5 px-5 min-h-[48px] raised rounded-full tone-blue text-white text-sm font-bold focus-within:ring-2 focus-within:ring-offset-2 focus-within:ring-[#0040A0] ${target && !working ? 'cursor-pointer' : 'opacity-50 cursor-not-allowed'}`}><FileUp className="w-4 h-4" /> {working ? 'Reading…' : read ? 'Choose another file' : 'Choose file'}<input type="file" disabled={!target || working} accept=".docx,.csv,text/csv" className="sr-only" onChange={(e) => { void take(e.target.files?.[0]); e.target.value = ''; }} /></label>
         <Btn tone="quiet" onClick={() => downloadCsv('school-calendar-sample.csv', TEMPLATE)}><Download className="w-4 h-4" /> Sample for Excel</Btn>
       </div>
       {read && (
@@ -165,8 +166,8 @@ export const CalendarView: React.FC = () => {
         {canAdd && !form && <div className="flex flex-wrap gap-2"><Btn onClick={() => setForm('add')}><CalendarPlus className="w-4 h-4" /> Add activity</Btn><Btn tone="quiet" onClick={() => setForm('import')}><FileUp className="w-4 h-4" /> {mySection ? `Upload the ${mySection} calendar` : 'Upload a calendar'}</Btn></div>}
       </header>
 
-      {form === 'add' && <Card title="Add an activity"><EventForm mySection={mySection} onDone={() => setForm(null)} /></Card>}
-      {form === 'import' && <Card title={mySection ? `Upload the ${mySection} calendar` : 'Upload a calendar'} right={<Btn tone="quiet" onClick={() => setForm(null)}>Close</Btn>}><ImportForm mySection={mySection} onDone={() => setForm(null)} /></Card>}
+      {form === 'add' && <FormCard title="Add an activity" subtitle="Everyone it concerns sees it in PULSE" icon={CalendarPlus} onClose={() => setForm(null)}><EventForm mySection={mySection} onDone={() => setForm(null)} /></FormCard>}
+      {form === 'import' && <FormCard title={mySection ? `Upload the ${mySection} calendar` : 'Upload a calendar'} subtitle="From Word, Excel or Google Sheets" icon={FileUp} tone="gold" onClose={() => setForm(null)}><ImportForm mySection={mySection} onDone={() => setForm(null)} /></FormCard>}
 
       {before > 0 && <button onClick={() => setPast(!past)} className="text-xs font-semibold text-[#0040A0] min-h-[36px]">{past ? 'Hide earlier activities' : `Show ${before} earlier ${before === 1 ? 'activity' : 'activities'}`}</button>}
 

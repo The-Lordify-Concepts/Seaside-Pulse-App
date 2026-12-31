@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
+import { Btn, Field, inputCls } from './admin/ui';
+import { FormDialog, PointsPicker } from './ui/Form';
 import { CheckCircle2, XCircle, Clock, AlertCircle, ShieldAlert, Lock, UserCheck } from 'lucide-react';
 import { EmptyStateCard } from './ui/Visuals';
 import { CorrectionRequest } from '../types/pulse';
@@ -235,110 +237,26 @@ export const CorrectionsQueue: React.FC = () => {
 
       {/* Review & Resolve Modal (Staff Only) */}
       {selectedCorrection && role !== 'parent' && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/55 ">
-          <div className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-xl border border-slate-200 space-y-4">
-            <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-              <h3 className="text-sm sm:text-base font-bold text-slate-900">
-                Resolve Inquiry: {selectedCorrection.activityTitle}
-              </h3>
-              <button
-                onClick={() => setSelectedCorrection(null)}
-                className="text-slate-500 hover:text-slate-600 p-1 text-lg"
-              >
-                ✕
-              </button>
-            </div>
-
-            <div className="p-3 bg-slate-50 rounded-lg border border-slate-200 text-xs space-y-1">
-              <div>
-                <strong>Parent:</strong> {selectedCorrection.parentName}
-              </div>
-              <div>
-                <strong>Student:</strong> {selectedCorrection.studentName}
-              </div>
-              <div>
-                <strong>Stated Reason:</strong> "{selectedCorrection.reason}"
-              </div>
-            </div>
-
-            <form onSubmit={handleResolveSubmit} className="space-y-4 text-xs">
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1.5">Decision</label>
-                <div className="grid grid-cols-2 gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setDecision('resolved')}
-                    className={`py-2 px-3 rounded-lg border text-center font-medium transition-colors ${
-                      decision === 'resolved'
-                        ? 'bg-emerald-50 border-emerald-300 text-emerald-800 font-semibold'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    Approve & Adjust Record
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setDecision('declined')}
-                    className={`py-2 px-3 rounded-lg border text-center font-medium transition-colors ${
-                      decision === 'declined'
-                        ? 'bg-rose-50 border-rose-300 text-rose-800 font-semibold'
-                        : 'border-slate-200 hover:bg-slate-50 text-slate-700'
-                    }`}
-                  >
-                    Decline (Maintain Record)
-                  </button>
-                </div>
-              </div>
-
-              {decision === 'resolved' && (
-                <div>
-                  <label className="block font-semibold text-slate-700 mb-1">
-                    Points Delta (+ or -)
-                  </label>
-                  <input
-                    type="number"
-                    value={pointsDelta}
-                    onChange={(e) => setPointsDelta(Number(e.target.value))}
-                    className="w-full p-2 border border-slate-200 rounded-lg font-mono font-bold"
-                  />
-                  <span className="text-xs text-slate-500">
-                    This delta will be applied directly to the family's Impact Score.
-                  </span>
-                </div>
-              )}
-
-              <div>
-                <label className="block font-semibold text-slate-700 mb-1">
-                  Staff Explanation Note (Visible to Parent)
-                </label>
-                <textarea
-                  rows={3}
-                  required
-                  value={resolutionNote}
-                  onChange={(e) => setResolutionNote(e.target.value)}
-                  placeholder="Explain why the record was modified or upheld..."
-                  className="w-full p-2 border border-slate-200 rounded-lg"
-                />
-              </div>
-
-              <div className="flex justify-end gap-2 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setSelectedCorrection(null)}
-                  className="px-3 py-1.5 text-slate-600 hover:bg-slate-100 rounded-lg"
-                >
-                  Cancel
-                </button>
-                <button
-                  type="submit"
-                  className="inline-flex items-center justify-center px-5 min-h-[44px] bg-indigo-600 text-white font-bold rounded-full hover:bg-indigo-700"
-                >
-                  Save Resolution
-                </button>
-              </div>
-            </form>
+        <FormDialog
+          title="Answer this request" subtitle={selectedCorrection.activityTitle} icon={UserCheck} onClose={() => setSelectedCorrection(null)} onSubmit={handleResolveSubmit}
+          footer={<><Btn type="button" tone="quiet" onClick={() => setSelectedCorrection(null)}>Cancel</Btn><Btn type="submit">Save answer</Btn></>}
+        >
+          <div className="form-track rounded-xl p-4 text-xs text-slate-700">
+            <div className="text-sm font-bold text-slate-950">{selectedCorrection.parentName}</div>
+            <div>About {selectedCorrection.studentName}</div>
+            <p className="mt-2 break-words text-sm text-slate-900">“{selectedCorrection.reason}”</p>
           </div>
-        </div>
+          <div role="group" aria-label="Your decision" className="grid grid-cols-2 gap-3">
+            {([['resolved', 'Approve', 'Change the record', CheckCircle2], ['declined', 'Decline', 'Keep it as it is', XCircle]] as const).map(([id, label, hint, Icon]) => (
+              <button key={id} type="button" aria-pressed={decision === id} onClick={() => setDecision(id)} className={`pick rounded-xl p-4 text-left ${decision === id ? 'pick-on' : ''}`}>
+                <Icon className={`h-7 w-7 ${id === 'resolved' ? 'text-emerald-700' : 'text-rose-700'}`} aria-hidden="true" />
+                <span className="mt-2 block text-sm font-bold text-slate-950">{label}</span><span className="block text-xs text-slate-600">{hint}</span>
+              </button>
+            ))}
+          </div>
+          {decision === 'resolved' && <PointsPicker label="Points to add or take away" value={pointsDelta} onChange={setPointsDelta} min={-500} max={500} usual={[-10, -5, 0, 5, 10]} hint="Use minus to take points away. This changes the family’s score." />}
+          <Field label="Your explanation" hint="The parent reads this."><textarea rows={3} required value={resolutionNote} onChange={(e) => setResolutionNote(e.target.value)} className={inputCls} /></Field>
+        </FormDialog>
       )}
     </div>
   );

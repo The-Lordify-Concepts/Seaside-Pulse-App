@@ -5,6 +5,7 @@ import { usePulse } from '../context/PulseContext';
 import { pushState, turnPushOff, turnPushOn, type PushState } from '../lib/push';
 import { useMessagingAvailable } from '../lib/capabilities';
 import { Btn } from './admin/ui';
+import { FormDialog } from './ui/Form';
 
 const clock = (t: string) => { const [h, m] = t.split(':').map(Number); return `${h % 12 || 12}${m ? `:${String(m).padStart(2, '0')}` : ''} ${h < 12 ? 'am' : 'pm'}`; };
 
@@ -68,16 +69,10 @@ export const NotificationSettings: React.FC<{ onClose: () => void }> = ({ onClos
   const messagingOn = useMessagingAvailable();
   const role = currentUser?.role;
   const timing = me?.awardAlerts || 'now';
-  useEffect(() => { const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [onClose]);
   return (
-    <div className="fixed inset-0 z-[60] bg-slate-950/55 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Notifications">
-      <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl max-h-[92vh] overflow-y-auto text-xs text-slate-600 leading-relaxed">
-        <div className="flex items-start justify-between gap-3">
-          <h2 className="flex items-center gap-2 text-base font-bold text-slate-900"><BellRing className="w-5 h-5 text-[#0040A0]" /> Notifications</h2>
-          <button onClick={onClose} aria-label="Close" className="p-1 text-slate-500 hover:text-slate-700"><X className="w-4 h-4" /></button>
-        </div>
-
-        <div className="mt-4 rounded-xl border border-slate-200 p-3.5">
+    <FormDialog title="Notifications" subtitle="Choose what reaches you, and when" icon={BellRing} onClose={onClose} footer={<Btn onClick={onClose}>Done</Btn>}>
+      <div className="space-y-4 text-xs leading-relaxed text-slate-700">
+        <div className="form-track rounded-xl p-4">
           <div className="font-semibold text-slate-900 text-sm">On this phone or computer</div>
           <p className="mt-0.5">
             {state === 'loading' ? 'Checking…'
@@ -92,11 +87,11 @@ export const NotificationSettings: React.FC<{ onClose: () => void }> = ({ onClos
         </div>
 
         {role === 'parent' && (
-          <fieldset className="mt-3 rounded-xl border border-slate-200 p-3.5" disabled={busy}>
-            <legend className="px-1 font-semibold text-slate-900 text-sm">When your child earns points</legend>
+          <fieldset className="space-y-2.5" disabled={busy}>
+            <legend className="mb-2 font-bold text-slate-900 text-sm">When your child earns points</legend>
             {([['now', 'Tell me straight away', 'One notification for each award.'], ['day_end', 'At the end of the school day', `Everything together, at about ${clock(settings.dayEndTime)}.`]] as const).map(([v, label, hint]) => (
-              <label key={v} className="flex items-start gap-2.5 py-1.5 cursor-pointer">
-                <input type="radio" name="award-alerts" className="mt-0.5 h-4 w-4 accent-[#0040A0]" checked={timing === v} onChange={() => void run('setNotificationPrefs', { awardAlerts: v })} />
+              <label key={v} className="pick flex items-start gap-3 rounded-lg p-3.5">
+                <input type="radio" name="award-alerts" checked={timing === v} onChange={() => void run('setNotificationPrefs', { awardAlerts: v })} />
                 <span><span className="block font-semibold text-slate-800">{label}</span>{hint}</span>
               </label>
             ))}
@@ -105,12 +100,12 @@ export const NotificationSettings: React.FC<{ onClose: () => void }> = ({ onClos
         )}
 
         {messagingOn && me?.phone && role === 'parent' && (
-          <label className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-slate-200 p-3.5 cursor-pointer">
+          <label className="pick flex items-center justify-between gap-3 rounded-lg p-3.5">
             <span><span className="block font-semibold text-slate-900 text-sm">WhatsApp</span>Messages, assignments and awards to {me.phone}</span>
             <input type="checkbox" role="switch" className="h-5 w-5 shrink-0 accent-[#0040A0]" checked={me.whatsappOptIn === true} disabled={busy} onChange={(e) => void run('setNotificationPrefs', { whatsapp: e.target.checked })} />
           </label>
         )}
       </div>
-    </div>
+    </FormDialog>
   );
 };

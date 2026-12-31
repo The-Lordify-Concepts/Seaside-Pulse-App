@@ -52,6 +52,14 @@ export const CountUp: React.FC<{ to: number }> = ({ to }) => {
 
 const CONFETTI = ['#ffd768', '#ffffff', '#ff8a7a', '#7fb2ff', '#7ee2b0'];
 
+export const Confetti: React.FC = () => calm() ? null : (
+  <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
+    {Array.from({ length: 22 }, (_, i) => (
+      <span key={i} className={`pulse-confetti absolute top-0 ${i % 2 ? 'rounded-full' : 'rounded-sm'}`} style={{ left: `${(i * 37) % 100}%`, width: 7 + (i % 3) * 2, height: 7 + (i % 4) * 2, background: CONFETTI[i % 5], animationDelay: `${0.4 + (i % 8) * 0.1}s`, animationDuration: `${2 + (i % 4) * 0.4}s`, animationFillMode: 'both' }} />
+    ))}
+  </span>
+);
+
 /** Celebrates points that came in since this person last opened PULSE on this device. */
 export const NewPoints: React.FC<{ userId: string; activities: PointActivity[] }> = ({ userId, activities }) => {
   const key = `pulse_seen_points_${userId}`;
@@ -61,13 +69,7 @@ export const NewPoints: React.FC<{ userId: string; activities: PointActivity[] }
   if (fresh <= 0) return null;
   return (
     <>
-      {!calm() && (
-        <span aria-hidden="true" className="pointer-events-none absolute inset-0 overflow-hidden">
-          {Array.from({ length: 22 }, (_, i) => (
-            <span key={i} className={`pulse-confetti absolute top-0 ${i % 2 ? 'rounded-full' : 'rounded-sm'}`} style={{ left: `${(i * 37) % 100}%`, width: 7 + (i % 3) * 2, height: 7 + (i % 4) * 2, background: CONFETTI[i % 5], animationDelay: `${0.4 + (i % 8) * 0.1}s`, animationDuration: `${2 + (i % 4) * 0.4}s`, animationFillMode: 'both' }} />
-          ))}
-        </span>
-      )}
+      <Confetti />
       <p role="status" className="pop-in tone-gold mt-4 flex w-fit items-center gap-2 rounded-full px-4 py-2 text-sm font-bold text-slate-950">
         <PartyPopper className="h-4 w-4" aria-hidden="true" /> +{fresh} new {fresh === 1 ? 'point' : 'points'} since your last visit
       </p>

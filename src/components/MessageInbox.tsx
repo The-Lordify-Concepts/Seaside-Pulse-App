@@ -2,11 +2,11 @@ import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Bell, CheckCircle2, Info, Inbox, MailOpen, MessageSquareReply, Send, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
+import { Btn, inputCls } from './admin/ui';
 import { KIND_LABEL, hasFamilyAcknowledged, isReadBy, messageKind, needsConfirmationFrom, normalizePriority } from '../../shared/messages';
 import { isLeader } from '../utils/permissions';
 import type { Message } from '../types/pulse';
 import { EmptyState } from './ui/AppStates';
-import { Btn } from './admin/ui';
 
 const PAGE = 30;
 
@@ -196,13 +196,11 @@ export const MessageInbox: React.FC<{ priorityFilter: string }> = ({ priorityFil
                         value={replyText}
                         onChange={(e) => setReplyText(e.target.value)}
                         placeholder="Write a short reply to the school…"
-                        className="w-full text-sm p-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0040A0]"
+                        className={inputCls}
                       />
                       <div className="flex justify-end gap-2">
-                        <button type="button" onClick={() => setReplyFor(null)} className="px-3 py-2 text-xs text-slate-600 hover:bg-slate-100 rounded-lg">Cancel</button>
-                        <button type="submit" disabled={busy || !replyText.trim()} className="px-4 py-2 text-xs font-semibold text-white bg-[#0040A0] rounded-lg disabled:opacity-50 flex items-center gap-1.5">
-                          <Send className="w-3.5 h-3.5" /> Send reply
-                        </button>
+                        <Btn type="button" tone="quiet" onClick={() => setReplyFor(null)}>Cancel</Btn>
+                        <Btn type="submit" disabled={busy || !replyText.trim()}><Send className="h-4 w-4" /> Send reply</Btn>
                       </div>
                     </form>
                   ) : (

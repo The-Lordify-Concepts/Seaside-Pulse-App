@@ -6,8 +6,8 @@ import { Btn, Card, Field, inputCls } from './ui';
 
 const Toggle: React.FC<{ label: string; hint: string; checked: boolean; onChange: (v: boolean) => void }> = ({ label, hint, checked, onChange }) => (
   <label className="flex items-start justify-between gap-4 py-3 cursor-pointer">
-    <span className="text-xs"><span className="block font-semibold text-slate-900">{label}</span><span className="block text-slate-500 mt-0.5 leading-relaxed">{hint}</span></span>
-    <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} className="mt-1 h-5 w-5 shrink-0 accent-[#0040A0]" />
+    <span className="text-xs"><span className="block text-sm font-bold text-slate-900">{label}</span><span className="block text-slate-500 mt-0.5 leading-relaxed">{hint}</span></span>
+    <input type="checkbox" role="switch" checked={checked} onChange={(e) => onChange(e.target.checked)} />
   </label>
 );
 
@@ -63,10 +63,10 @@ export const SettingsTab: React.FC = () => {
         </div>
       </Card>
 
-      <div className="flex justify-end gap-2 sticky bottom-16 xl:bottom-4">
-        <Btn tone="quiet" disabled={!dirty} onClick={() => setDraft(settings)}>Undo changes</Btn>
-        <Btn disabled={!dirty || busy} onClick={() => run('updateSettings', { patch: draft })}>Save settings</Btn>
-      </div>
+      {dirty && <div className="form-panel sheet-up sticky bottom-28 z-10 flex justify-end gap-2 rounded-full bg-white p-2 xl:bottom-4">
+        <Btn tone="quiet" className="bg-white" onClick={() => setDraft(settings)}>Undo changes</Btn>
+        <Btn disabled={busy} onClick={() => run('updateSettings', { patch: draft })}>Save settings</Btn>
+      </div>}
     </div>
   );
 };

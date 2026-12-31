@@ -23,7 +23,8 @@ import {
 } from 'lucide-react';
 import { MessageInbox } from './MessageInbox';
 import { AssignmentForm } from './AssignmentForm';
-import { Field, inputCls } from './admin/ui';
+import { Btn, Field, inputCls } from './admin/ui';
+import { FormCard } from './ui/Form';
 import { isLeader } from '../utils/permissions';
 import { useMessagingAvailable } from '../lib/capabilities';
 
@@ -295,27 +296,11 @@ export const CommunicationCenter: React.FC = () => {
       {/* DISPATCH / COMPOSE COMPONENT */}
       {showCompose && role === 'teacher' && <AssignmentForm classNames={myClasses} onDone={() => setShowCompose(false)} />}
       {showCompose && canCompose && (
-        <div className="bg-white rounded-xl border border-indigo-200 p-4 sm:p-6 md:p-8 shadow-md">
-          <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-slate-100 mb-5 sm:mb-6">
-            <h2 className="text-base sm:text-lg font-bold text-slate-900 flex items-center gap-2">
-              <Send className="w-4 h-4 text-indigo-600" />
-              <span>New message</span>
-            </h2>
-            <button
-              onClick={() => setShowCompose(false)}
-              className="text-slate-500 hover:text-slate-600 text-sm p-1"
-            >
-              ✕ Cancel
-            </button>
-          </div>
-
+        <FormCard title="New message" subtitle="Choose who gets it, then write" icon={Send} onClose={() => setShowCompose(false)}>
           <form onSubmit={handleSendMessage} className="space-y-4 sm:space-y-6">
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4 sm:gap-6">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 sm:gap-6">
               {/* Audience */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Target Audience
-                </label>
+              <Field label="Who gets it?">
                 <select
                   value={newAudience}
                   onChange={(e) => {
@@ -326,9 +311,9 @@ export const CommunicationCenter: React.FC = () => {
                     if (next === 'class') setTargetFilter(classes[0]?.name || '');
                     if (next === 'section') setTargetFilter(sections[0]);
                   }}
-                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
+                  className={inputCls}
                 >
-                  {!mySection && <option value="all">Whole School (All Families & Students)</option>}
+                  {!mySection && <option value="all">The whole school</option>}
                   <option value="section">{mySection ? 'All parents in my section' : 'Parents in one section'}</option>
                   <option value="staff">Teachers</option>
                   <option value="year">Specific Year Group</option>
@@ -337,7 +322,7 @@ export const CommunicationCenter: React.FC = () => {
                   <option value="individual">Specific Parent</option>
                   <option value="student">Specific Student</option>
                 </select>
-              </div>
+              </Field>
 
               {newAudience === 'section' && !mySection && (
                 <Field label="Select Section">
@@ -356,30 +341,24 @@ export const CommunicationCenter: React.FC = () => {
 
               {/* Conditional Target Filter for Year or Class */}
               {newAudience === 'year' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Select Year Group
-                  </label>
+                <Field label="Year group">
                   <select
                     value={targetFilter}
                     onChange={(e) => setTargetFilter(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
+                    className={inputCls}
                   >
                     {yearGroups.length === 0 && <option value="">No students yet</option>}
                     {yearGroups.map((y) => <option key={y} value={y}>{y}</option>)}
                   </select>
-                </div>
+                </Field>
               )}
 
               {newAudience === 'class' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Select Class
-                  </label>
+                <Field label="Class">
                   <select
                     value={targetFilter}
                     onChange={(e) => setTargetFilter(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
+                    className={inputCls}
                   >
                     {classes.map((c) => (
                       <option key={c.id} value={c.name}>
@@ -387,18 +366,15 @@ export const CommunicationCenter: React.FC = () => {
                       </option>
                     ))}
                   </select>
-                </div>
+                </Field>
               )}
 
               {newAudience === 'family' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Select Target Family
-                  </label>
+                <Field label="Family">
                   <select
                     value={selectedFamilyId}
                     onChange={(e) => setSelectedFamilyId(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
+                    className={inputCls}
                   >
                     {families.map((f) => (
                       <option key={f.id} value={f.id}>
@@ -406,18 +382,15 @@ export const CommunicationCenter: React.FC = () => {
                       </option>
                     ))}
                   </select>
-                </div>
+                </Field>
               )}
 
               {newAudience === 'individual' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Select Target Parent
-                  </label>
+                <Field label="Parent">
                   <select
                     value={selectedParentId}
                     onChange={(e) => setSelectedParentId(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
+                    className={inputCls}
                   >
                     {parents.map((p) => {
                       const fam = families.find((f) => f.id === p.familyId);
@@ -428,18 +401,15 @@ export const CommunicationCenter: React.FC = () => {
                       );
                     })}
                   </select>
-                </div>
+                </Field>
               )}
 
               {newAudience === 'student' && (
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Select Target Student
-                  </label>
+                <Field label="Student">
                   <select
                     value={selectedStudentId}
                     onChange={(e) => setSelectedStudentId(e.target.value)}
-                    className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
+                    className={inputCls}
                   >
                     {students.map((s) => (
                       <option key={s.id} value={s.id}>
@@ -447,45 +417,42 @@ export const CommunicationCenter: React.FC = () => {
                       </option>
                     ))}
                   </select>
-                </div>
+                </Field>
               )}
 
               {/* Priority */}
-              <div>
-                <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                  Priority Level
-                </label>
+              <Field label="How important is it?">
                 <select
                   value={newPriority}
                   onChange={(e) => setNewPriority(e.target.value as MessagePriority)}
-                  className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
+                  className={inputCls}
                 >
-                  <option value="general">General (Routine news & updates)</option>
-                  <option value="important">Important (Deadlines, exams, Open Day)</option>
-                  <option value="critical">Critical (Emergency & security)</option>
-                  <option value="personal">Personal (Child-specific)</option>
+                  <option value="general">General news</option>
+                  <option value="important">Important (exams, deadlines)</option>
+                  <option value="critical">Critical (emergencies)</option>
+                  <option value="personal">Personal (one child)</option>
                 </select>
-              </div>
+              </Field>
             </div>
 
             {/* Channels Multi-Select */}
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-2">
-                Delivery Channels
+              <label className="block text-sm font-bold text-slate-900 mb-2">
+                How it is sent
               </label>
               <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2.5 sm:gap-3 text-xs">
-                <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50 cursor-not-allowed">
+                <label className="pick pick-on flex items-center gap-2.5 rounded-lg p-3.5">
                   <input type="checkbox" checked disabled className="rounded text-indigo-600" />
                   <Bell className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-                  <span className="font-medium text-slate-800">App Notification (Saved in History)</span>
+                  <span className="font-medium text-slate-800">In the app (always)</span>
                 </label>
 
                 {messagingOn && (<label 
                   onClick={() => toggleChannel('whatsapp')}
-                  className={`flex items-center gap-2 p-2.5 rounded-lg border cursor-pointer transition-colors ${
+                  className={`pick flex items-center gap-2.5 rounded-lg p-3.5 ${
                     channels.includes('whatsapp')
-                      ? 'border-indigo-400 bg-indigo-50/60 text-indigo-900 font-semibold'
-                      : 'border-slate-200 text-slate-600 hover:bg-slate-50'
+                      ? 'pick-on font-bold text-slate-950'
+                      : 'text-slate-700'
                   }`}
                 >
                   <input 
@@ -498,7 +465,7 @@ export const CommunicationCenter: React.FC = () => {
                   <span>WhatsApp (people who agreed to alerts)</span>
                 </label>)}
 
-                <label className="flex items-center gap-2 p-2.5 rounded-lg border border-slate-200 bg-slate-50 text-slate-500 cursor-not-allowed">
+                <label className="flex items-center gap-2.5 rounded-lg border-2 border-dashed border-slate-300 p-3.5 text-slate-600">
                   <input type="checkbox" disabled className="rounded" />
                   <Mail className="w-3.5 h-3.5 shrink-0" />
                   <span>Email (coming soon)</span>
@@ -507,37 +474,31 @@ export const CommunicationCenter: React.FC = () => {
             </div>
 
             {/* Message Title & Body */}
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Title
-              </label>
+            <Field label="Title">
               <input
                 type="text"
                 required
-                placeholder="e.g. Science Fair Schedule Confirmation or Emergency Weather Protocol"
+                placeholder="Science Fair on Friday"
                 value={newTitle}
                 onChange={(e) => setNewTitle(e.target.value)}
-                className="w-full text-xs p-2.5 sm:p-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className={inputCls}
               />
-            </div>
+            </Field>
 
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Message Content
-              </label>
+            <Field label="Message">
               <textarea
                 rows={4}
                 required
                 placeholder="Write your message..."
                 value={newBody}
                 onChange={(e) => setNewBody(e.target.value)}
-                className="w-full text-xs p-2.5 sm:p-3 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className={inputCls}
               />
-            </div>
+            </Field>
 
-            {newAudience !== 'staff' && <div className="rounded-lg border border-slate-200 bg-slate-50 p-3 sm:p-4 space-y-2">
+            {newAudience !== 'staff' && <div className="form-track rounded-xl p-4 space-y-3">
               <label className="flex items-start gap-2.5 text-xs text-slate-800 cursor-pointer">
-                <input type="checkbox" checked={needsConfirm} onChange={(e) => setNeedsConfirm(e.target.checked)} className="mt-0.5 rounded text-indigo-600" />
+                <input type="checkbox" role="switch" checked={needsConfirm} onChange={(e) => setNeedsConfirm(e.target.checked)} className="mt-0.5 rounded text-indigo-600" />
                 <span>
                   <span className="font-semibold">Ask parents to confirm</span>
                   <span className="block text-slate-500">Each family sees a Confirm button. Confirming is recorded and earns the family participation points.</span>
@@ -553,31 +514,16 @@ export const CommunicationCenter: React.FC = () => {
                     max={10}
                     value={confirmPoints}
                     onChange={(e) => setConfirmPoints(Math.max(0, Math.min(10, Number(e.target.value) || 0)))}
-                    className="w-16 p-1.5 rounded-md border border-slate-200 text-center"
+                    className="w-20 min-h-[46px] rounded-md text-center"
                   />
                   <span className="text-slate-500">(0 to 10)</span>
                 </div>
               )}
             </div>}
 
-            <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2">
-              <button
-                type="button"
-                onClick={() => setShowCompose(false)}
-                className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg text-center"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={busy}
-                className="inline-flex items-center justify-center disabled:opacity-50 px-5 min-h-[44px] text-xs font-bold text-white bg-indigo-600 rounded-full hover:bg-indigo-700 transition-colors  text-center"
-              >
-                Send message
-              </button>
-            </div>
+            <div className="flex flex-wrap justify-end gap-2.5"><Btn type="button" tone="quiet" onClick={() => setShowCompose(false)}>Cancel</Btn><Btn type="submit" disabled={busy}><Send className="h-4 w-4" /> Send message</Btn></div>
           </form>
-        </div>
+        </FormCard>
       )}
 
       {/* MESSAGES: the server already limits this to what the signed-in person may see */}

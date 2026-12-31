@@ -4,6 +4,8 @@ import { isLeader } from '../utils/permissions';
 import { designedMix } from '../../shared/scoring';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
+import { Btn } from './admin/ui';
+import { FormDialog } from './ui/Form';
 import { Timeframe, LeaderboardCategory } from '../types/pulse';
 import { 
   Trophy, 
@@ -400,31 +402,7 @@ export const LeaderboardView: React.FC<{ extras?: React.ReactNode; onNavigateToP
 
       {/* MULTI-CHILD FAIR FORMULA MODAL */}
       {showFairFormulaModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55  overflow-y-auto">
-          <div className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-6 md:p-8 shadow-xl border border-slate-200 space-y-5 my-8">
-            <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-slate-100">
-              <div className="flex items-center gap-2.5">
-                <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
-                  <HelpCircle className="w-5 h-5" />
-                </div>
-                <div>
-                  <h3 className="text-base sm:text-lg font-bold text-slate-900">
-                    Multi-Child Fair Balancing Policy
-                  </h3>
-                  <p className="text-xs text-slate-500">
-                    PULSE Principle 6: Fair scoring for all family sizes
-                  </p>
-                </div>
-              </div>
-              <button
-                onClick={() => setShowFairFormulaModal(false)}
-                className="text-slate-500 hover:text-slate-600 p-1.5 rounded-md text-lg"
-                aria-label="Close modal"
-              >
-                ✕
-              </button>
-            </div>
-
+        <FormDialog title="Fair for every family" subtitle="How PULSE scores families of any size" icon={HelpCircle} size="lg" onClose={() => setShowFairFormulaModal(false)} footer={<Btn onClick={() => setShowFairFormulaModal(false)}>Understood</Btn>}>
             <div className="space-y-4 text-xs sm:text-sm text-slate-700 leading-relaxed">
               <p>
                 <strong>"Families with more than one child must be scored fairly, so having more children does not automatically give a family an advantage."</strong>
@@ -457,17 +435,7 @@ export const LeaderboardView: React.FC<{ extras?: React.ReactNode; onNavigateToP
                 This guarantees a parent with 3 children doesn't generate 3x more points than a parent with 1 child. Every family is evaluated on quality of habit and dedication.
               </p>
             </div>
-
-            <div className="flex justify-end pt-2">
-              <button
-                onClick={() => setShowFairFormulaModal(false)}
-                className="inline-flex items-center justify-center w-full sm:w-auto px-5 min-h-[44px] text-xs font-bold text-white bg-indigo-600 rounded-full hover:bg-indigo-700 transition-colors"
-              >
-                Understood
-              </button>
-            </div>
-          </div>
-        </div>
+        </FormDialog>
       )}
     </div>
   );

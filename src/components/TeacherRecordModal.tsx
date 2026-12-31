@@ -1,9 +1,13 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Award, Check, PartyPopper, Search, ShieldCheck, User, Users, UsersRound } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
-import { CategoryId, Timeframe } from '../types/pulse';
-import { PlusCircle, Users, CheckCircle2, Award, Zap, UserCheck, ShieldAlert } from 'lucide-react';
-import { canAwardPoints, getPermittedStudentsForAwarding, roleTitle } from '../utils/permissions';
+import type { CategoryId, Student } from '../types/pulse';
+import { getPermittedStudentsForAwarding } from '../utils/permissions';
+import { Btn, Field, inputCls } from './admin/ui';
+import { CategoryPicker, FormDialog, FormNote, PointsPicker, Segmented } from './ui/Form';
+import { Confetti } from './ui/Kit';
+import { PersonAvatar } from './ui/Visuals';
 
 interface TeacherRecordModalProps {
   isOpen: boolean;
@@ -11,377 +15,171 @@ interface TeacherRecordModalProps {
   preselectedStudentId?: string;
 }
 
-export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, onClose, preselectedStudentId }) => {
-  const { currentUser } = useAuth();
-  const { families, students, categoryRules, awardPoints, batchAwardPoints, classes } = usePulse();
+type Who = 'student' | 'class' | 'parent';
 
-  const [mode, setMode] = useState<'individual' | 'batch'>('individual');
-  const [selectedFamilyId, setSelectedFamilyId] = useState(() => {
-    if (preselectedStudentId) {
-      const stu = students.find((s) => s.id === preselectedStudentId);
-      if (stu) return stu.familyId;
-      const fam = families.find((f) => f.children.some((c) => c.id === preselectedStudentId));
-      if (fam) return fam.id;
-    }
-    return families[0]?.id || '';
-  });
-  const [selectedStudentId, setSelectedStudentId] = useState<string>(preselectedStudentId || '');
-  const [selectedCategory, setSelectedCategory] = useState<CategoryId>('attendance_punctuality');
-  const [activityTitle, setActivityTitle] = useState('');
-  const [activityDescription, setActivityDescription] = useState('');
-  const [points, setPoints] = useState<number>(10);
-  const [timeframe, setTimeframe] = useState<Timeframe>('weekly');
+/** Ideas for the title, one tap away. The school's own examples come first when it has some. */
+const IDEAS: Record<CategoryId, string[]> = {
+  attendance_punctuality: ['Early all week', 'Full attendance this week', 'Ready to learn on time'],
+  assignments: ['Homework done on time', 'Excellent homework', 'Great improvement'],
+  projects: ['Excellent project', 'Confident presentation', 'Great teamwork'],
+  behaviour_character: ['Helped a classmate', 'Showed respect', 'Good leadership'],
+  participation: ['Answered well in class', 'Active in a club', 'Joined in with energy'],
+  pta_meetings: ['Attended Open Day'],
+  event_attendance: ['Attended a school event'],
+  communication: ['Replied to the school promptly'],
+  volunteering: ['Helped at a school event', 'Gave time to the school']
+};
 
-  const permittedStudents = getPermittedStudentsForAwarding(currentUser, students);
-  const assignedClassNames = currentUser?.role !== 'teacher'
-    ? classes.map((c) => c.name)
-    : (currentUser?.linkedEntities.assignedClasses || []);
+const SHOWN = 40;
 
-  React.useEffect(() => {
-    if (preselectedStudentId) {
-      setSelectedStudentId(preselectedStudentId);
-      const stu = students.find((s) => s.id === preselectedStudentId);
-      if (stu) {
-        setSelectedFamilyId(stu.familyId);
-      } else {
-        const fam = families.find((f) => f.children.some((c) => c.id === preselectedStudentId));
-        if (fam) setSelectedFamilyId(fam.id);
-      }
-    }
-  }, [preselectedStudentId, families, students]);
-
-  // Batch selection
-  const allStudents = students.length > 0 ? students : families.flatMap((f) => f.children);
-  const [selectedBatchStudentIds, setSelectedBatchStudentIds] = useState<string[]>([]);
-
-  if (!isOpen) return null;
-
-  const currentSelectedFamily = families.find((f) => f.id === selectedFamilyId) || families[0];
-  const currentSelectedStudent = students.find((s) => s.id === selectedStudentId);
-  const rule = categoryRules.find((r) => r.id === selectedCategory) || categoryRules[0];
-
-  const handleTemplateSelect = (exampleText: string) => {
-    // Extract points if template has (+X pts)
-    const match = exampleText.match(/\(\+(\d+)\s*pts\)/);
-    const parsedPoints = match ? parseInt(match[1], 10) : 10;
-    const cleanTitle = exampleText.replace(/\s*\(\+\d+\s*pts\)/, '');
-
-    setActivityTitle(cleanTitle);
-    setActivityDescription(`Approved school activity recognized under ${rule.name}.`);
-    setPoints(parsedPoints);
-  };
-
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-
-    if (mode === 'individual') {
-      awardPoints({
-        familyId: selectedFamilyId,
-        studentId: selectedStudentId ? selectedStudentId : undefined,
-        categoryId: selectedCategory,
-        title: activityTitle.trim() || `${rule.name} Achievement`,
-        description: activityDescription.trim() || 'Verified school-approved activity.',
-        points: Number(points),
-        timeframe
-      });
-    } else {
-      if (selectedBatchStudentIds.length === 0) return;
-      batchAwardPoints({
-        studentIds: selectedBatchStudentIds,
-        categoryId: selectedCategory,
-        title: activityTitle.trim() || `${rule.name} Cohort Recognition`,
-        description: activityDescription.trim() || 'Classroom group recognition.',
-        points: Number(points)
-      });
-    }
-
-    onClose();
-  };
-
-  const toggleBatchStudent = (id: string) => {
-    if (selectedBatchStudentIds.includes(id)) {
-      setSelectedBatchStudentIds(selectedBatchStudentIds.filter((s) => s !== id));
-    } else {
-      setSelectedBatchStudentIds([...selectedBatchStudentIds, id]);
-    }
-  };
-
-  const selectAllClass = (className: string) => {
-    const classStudentIds = allStudents.filter((s) => s.className === className).map((s) => s.id);
-    setSelectedBatchStudentIds(Array.from(new Set([...selectedBatchStudentIds, ...classStudentIds])));
-  };
-
+const StudentList: React.FC<{ students: Student[]; chosen: string[]; many?: boolean; onPick: (id: string) => void }> = ({ students, chosen, many, onPick }) => {
+  const [q, setQ] = useState('');
+  const found = students.filter((s) => `${s.name} ${s.className}`.toLowerCase().includes(q.trim().toLowerCase()));
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-3 sm:p-4 bg-slate-950/55  overflow-y-auto">
-      <div className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-6 md:p-8 shadow-xl border border-slate-200 my-4 sm:my-8 space-y-4 sm:space-y-6 max-h-[92vh] overflow-y-auto">
-        
-        {/* Modal Header */}
-        <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-slate-100">
-          <div>
-            <h2 className="text-lg sm:text-xl font-bold text-slate-900 mt-0.5">
-              Award points
-            </h2>
-          </div>
-          <button
-            onClick={onClose}
-            className="text-slate-500 hover:text-slate-600 p-1.5 rounded-lg text-lg"
-            aria-label="Close award modal"
-          >
-            ✕
-          </button>
+    <div className="form-track rounded-xl p-2.5">
+      {students.length > 6 && (
+        <div className="relative mb-2.5">
+          <Search className="pointer-events-none absolute left-4 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-600" aria-hidden="true" />
+          <input type="search" aria-label="Find a student" value={q} onChange={(e) => setQ(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} placeholder="Find a student" className={`${inputCls} pl-11`} />
         </div>
-
-        {/* Individual vs Batch Toggle */}
-        <div className="flex items-center p-1 bg-slate-100 rounded-lg border border-slate-200">
-          <button
-            type="button"
-            onClick={() => setMode('individual')}
-            className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all text-center ${
-              mode === 'individual'
-                ? 'bg-white text-slate-900 font-semibold shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Individual Student / Family
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('batch')}
-            className={`flex-1 py-1.5 text-xs font-medium rounded-md transition-all text-center ${
-              mode === 'batch'
-                ? 'bg-white text-slate-900 font-semibold shadow-xs'
-                : 'text-slate-600 hover:text-slate-900'
-            }`}
-          >
-            Batch Class Entry
-          </button>
-        </div>
-
-        <form onSubmit={handleSubmit} className="space-y-4 sm:space-y-5">
-          {mode === 'individual' ? (
-            <div className="space-y-3">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 sm:gap-4">
-                {/* Select Specific Student or Parent */}
-                <div>
-                  <div className="flex items-center justify-between mb-1.5">
-                    <label className="block text-xs font-semibold text-slate-700">
-                      Select Student Recipient
-                    </label>
-                    {currentUser?.role === 'teacher' && (
-                      <span className="text-[11px] text-slate-500 font-medium">
-                        Your Classes: {assignedClassNames.join(', ')}
-                      </span>
-                    )}
-                  </div>
-                  <select
-                    value={selectedStudentId}
-                    onChange={(e) => {
-                      const sid = e.target.value;
-                      setSelectedStudentId(sid);
-                      if (sid) {
-                        const stu = permittedStudents.find((s) => s.id === sid);
-                        if (stu) setSelectedFamilyId(stu.familyId);
-                      }
-                    }}
-                    className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
-                  >
-                    <option value="">The parent (Open Day, events, support)</option>
-                    {permittedStudents.map((s) => (
-                      <option key={s.id} value={s.id}>
-                        {s.name} ({s.className} · {s.yearGroup})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Target Family */}
-                <div>
-                  <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                    Target Family (Receives Score)
-                  </label>
-                  <select
-                    value={selectedFamilyId}
-                    onChange={(e) => setSelectedFamilyId(e.target.value)}
-                    disabled={!!selectedStudentId}
-                    className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500 disabled:bg-slate-50 disabled:text-slate-600"
-                  >
-                    {families.map((f) => (
-                      <option key={f.id} value={f.id}>
-                        {f.displayTitle} ({f.parentNames})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              {/* Awarding Staff Badge */}
-              <div className="flex items-center gap-2 p-2 rounded-lg bg-indigo-50/70 border border-indigo-100 text-xs text-indigo-900">
-                <UserCheck className="w-4 h-4 text-indigo-600 shrink-0" />
-                <span>
-                  Awarding as: <strong>{currentUser?.name || 'Class Teacher'}</strong> ({currentUser?.role !== 'teacher' ? roleTitle(currentUser) : `Assigned: ${assignedClassNames.join(', ')}`})
-                </span>
-              </div>
-            </div>
-          ) : (
-            /* Batch Student Selection */
-            <div className="space-y-2">
-              <div className="flex flex-wrap items-center justify-between text-xs gap-1">
-                <span className="font-semibold text-slate-700">Select Students to Award:</span>
-                <div className="flex flex-wrap items-center gap-2">
-                  {assignedClassNames.map((cls) => (
-                    <button
-                      key={cls}
-                      type="button"
-                      onClick={() => selectAllClass(cls)}
-                      className="text-xs text-indigo-600 hover:underline font-medium"
-                    >
-                      Select All {cls}
-                    </button>
-                  ))}
-                  <span className="text-slate-300">·</span>
-                  <button
-                    type="button"
-                    onClick={() => setSelectedBatchStudentIds([])}
-                    className="text-xs text-slate-500 hover:underline"
-                  >
-                    Clear All
-                  </button>
-                </div>
-              </div>
-
-              <div className="max-h-36 overflow-y-auto border border-slate-200 rounded-lg p-2 divide-y divide-slate-100">
-                {permittedStudents.map((stu) => (
-                  <label key={stu.id} className="flex items-center justify-between py-1.5 px-2 hover:bg-slate-50 cursor-pointer text-xs">
-                    <span className="flex items-center gap-2">
-                      <input
-                        type="checkbox"
-                        checked={selectedBatchStudentIds.includes(stu.id)}
-                        onChange={() => toggleBatchStudent(stu.id)}
-                        className="rounded text-indigo-600"
-                      />
-                      <span className="font-medium text-slate-900">{stu.name}</span>
-                    </span>
-                    <span className="text-slate-500">{stu.className}</span>
-                  </label>
-                ))}
-              </div>
-              <div className="text-xs text-slate-500">
-                {selectedBatchStudentIds.length} of {permittedStudents.length} authorized students selected for batch award.
-              </div>
-            </div>
-          )}
-
-          {/* Category Dropdown & Predefined Templates */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Activity Category & Approved Weight
-            </label>
-            <select
-              value={selectedCategory}
-              onChange={(e) => setSelectedCategory(e.target.value as CategoryId)}
-              className="w-full text-xs p-2.5 rounded-lg border border-slate-200 bg-white focus:ring-2 focus:ring-indigo-500"
-            >
-              {categoryRules.map((cat) => (
-                <option key={cat.id} value={cat.id}>
-                  {cat.name} ({cat.currentWeight}% weight · {cat.type === 'student' ? 'Student' : 'Parent'})
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {/* Approved Predefined Templates */}
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Ready-made awards (tap to fill in)
-            </label>
-            <div className="flex flex-wrap gap-1.5">
-              {(rule.examples ?? []).map((ex, i) => (
-                <button
-                  key={i}
-                  type="button"
-                  onClick={() => handleTemplateSelect(ex)}
-                  className="px-2.5 py-1 text-xs bg-slate-50 hover:bg-indigo-50 hover:text-indigo-700 border border-slate-200 rounded-md transition-colors text-slate-700 text-left"
-                >
-                  {ex}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {/* Custom Title, Description, Points */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 sm:gap-4">
-            <div className="sm:col-span-2">
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Activity Title
-              </label>
-              <input
-                type="text"
-                required
-                placeholder="e.g. 10-Day Punctuality Streak or Science Presentation"
-                value={activityTitle}
-                onChange={(e) => setActivityTitle(e.target.value)}
-                className="w-full text-xs p-2.5 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-                Points to Award
-              </label>
-              <input
-                type="number"
-                min={1}
-                max={50}
-                required
-                value={points}
-                onChange={(e) => setPoints(Number(e.target.value))}
-                className="w-full text-xs p-2.5 rounded-lg border border-slate-200 font-mono font-bold focus:outline-none focus:ring-2 focus:ring-indigo-500"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1.5">
-              Teacher Note / Evidence
-            </label>
-            <textarea
-              rows={2}
-              placeholder="e.g. Arrived before 08:35 ready to learn every morning this week..."
-              value={activityDescription}
-              onChange={(e) => setActivityDescription(e.target.value)}
-              className="w-full text-xs p-2.5 rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-indigo-500"
-            />
-          </div>
-
-          {/* Live Transparency Preview Banner */}
-          <div className="p-3 sm:p-3.5 bg-slate-50 rounded-lg border border-slate-200 text-xs space-y-1">
-            <div className="font-semibold text-slate-900 flex items-center gap-1.5">
-              <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
-              <span>Automated Transparency Guarantee</span>
-            </div>
-            <p className="text-slate-600 text-xs leading-relaxed">
-              When you submit, the points are added to the family's score under this category{rule.maxPointsPerEntry ? ` (guideline: up to ${rule.maxPointsPerEntry} points per entry)` : ''}. Your name, the student, the category and the time are recorded, and unusually large awards are sent to an administrator for review.
-            </p>
-          </div>
-
-          {/* Actions */}
-          <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 sm:gap-3 pt-2">
-            <button
-              type="button"
-              onClick={onClose}
-              className="px-4 py-2 text-xs font-medium text-slate-600 hover:bg-slate-100 rounded-lg text-center"
-            >
-              Cancel
+      )}
+      <div role="group" aria-label="Students" className="grid max-h-60 gap-2 overflow-y-auto p-1 sm:grid-cols-2">
+        {found.slice(0, SHOWN).map((s) => {
+          const on = chosen.includes(s.id);
+          return (
+            <button key={s.id} type="button" aria-pressed={on} onClick={() => onPick(s.id)} className={`pick flex min-h-[60px] items-center gap-3 rounded-lg px-3 py-2 text-left ${on ? 'pick-on' : ''}`}>
+              <PersonAvatar name={s.name} avatarKey={`student:${s.id}`} size="sm" role="student" />
+              <span className="min-w-0 flex-1"><span className="block truncate text-sm font-bold text-slate-950">{s.name}</span><span className="block text-xs text-slate-600">{s.className}</span></span>
+              <span className={`flex h-6 w-6 shrink-0 items-center justify-center border-2 ${many ? 'rounded-md' : 'rounded-full'} ${on ? 'tick border-[#0040A0] bg-[#0040A0] text-white' : 'border-slate-400 bg-white'}`}>{on && <Check className="h-4 w-4" strokeWidth={3} aria-hidden="true" />}</span>
             </button>
-            <button
-              type="submit"
-              className="inline-flex items-center justify-center px-5 min-h-[44px] text-xs font-bold text-white bg-indigo-600 hover:bg-indigo-700 rounded-full transition-colors  text-center"
-            >
-              Confirm & Award Points
-            </button>
-          </div>
-        </form>
+          );
+        })}
       </div>
+      {found.length === 0 && <p className="p-3 text-center text-xs text-slate-700">No student with that name.</p>}
+      {found.length > SHOWN && <p className="px-3 pt-2 text-center text-xs text-slate-700">Showing {SHOWN} of {found.length}. Type a name to find the others.</p>}
     </div>
   );
 };
+
+const AwardForm: React.FC<Omit<TeacherRecordModalProps, 'isOpen'>> = ({ onClose, preselectedStudentId }) => {
+  const { currentUser } = useAuth();
+  const { families, students, categoryRules, awardPoints, batchAwardPoints, classes, busy } = usePulse();
+  const [who, setWho] = useState<Who>('student');
+  const [studentId, setStudentId] = useState(preselectedStudentId || '');
+  const [group, setGroup] = useState<string[]>([]);
+  const [familyId, setFamilyId] = useState('');
+  const [categoryId, setCategoryId] = useState<CategoryId>('attendance_punctuality');
+  const [allKinds, setAllKinds] = useState(false);
+  const [title, setTitle] = useState('');
+  const [note, setNote] = useState('');
+  const [points, setPoints] = useState(10);
+  const [sent, setSent] = useState<{ points: number; to: string } | null>(null);
+  useEffect(() => { if (preselectedStudentId) { setWho('student'); setStudentId(preselectedStudentId); } }, [preselectedStudentId]);
+
+  const permitted = getPermittedStudentsForAwarding(currentUser, students).filter((s) => s.isActive !== false);
+  const classNames = (currentUser?.role === 'teacher' ? currentUser.linkedEntities.assignedClasses || [] : classes.filter((c) => !c.isArchived).map((c) => c.name)).filter((c) => permitted.some((s) => s.className === c));
+  const student = permitted.find((s) => s.id === studentId);
+  const family = families.find((f) => f.id === familyId);
+  const wanted = who === 'parent' ? 'parent' : 'student';
+  const rules = categoryRules.filter((r) => allKinds || r.type === wanted);
+  const rule = categoryRules.find((r) => r.id === categoryId) || categoryRules[0];
+
+  const change = (next: Who) => {
+    setWho(next);
+    setAllKinds(false);
+    const type = next === 'parent' ? 'parent' : 'student';
+    if (rule?.type !== type) setCategoryId(categoryRules.find((r) => r.type === type)?.id || categoryId);
+  };
+  const toggle = (id: string) => setGroup((g) => (g.includes(id) ? g.filter((x) => x !== id) : [...g, id]));
+  const toggleClass = (name: string) => {
+    const ids = permitted.filter((s) => s.className === name).map((s) => s.id);
+    setGroup((g) => (ids.every((id) => g.includes(id)) ? g.filter((id) => !ids.includes(id)) : [...new Set([...g, ...ids])]));
+  };
+  const fill = (idea: string) => {
+    const pts = idea.match(/\(\+(\d+)\s*pts\)/);
+    setTitle(idea.replace(/\s*\(\+\d+\s*pts\)/, ''));
+    if (pts) setPoints(Number(pts[1]));
+  };
+
+  const to = who === 'student' ? student?.name : who === 'parent' ? family?.displayTitle : group.length ? `${group.length} ${group.length === 1 ? 'student' : 'students'}` : undefined;
+  const missing = !to ? (who === 'student' ? 'Choose a student' : who === 'class' ? 'Choose the students' : 'Choose a family') : !(points >= 1 && points <= 50) ? 'Choose from 1 to 50 points' : '';
+  const cap = rule?.maxPointsPerEntry;
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (missing || !rule || !to) return;
+    const award = { categoryId: rule.id, title: title.trim(), points, description: note.trim() || (who === 'class' ? 'Classroom group recognition.' : 'Verified school-approved activity.') };
+    const r = who === 'class'
+      ? await batchAwardPoints({ ...award, studentIds: group })
+      : await awardPoints({ ...award, familyId: who === 'student' ? student!.familyId : familyId, studentId: who === 'student' ? studentId : undefined, timeframe: 'weekly' });
+    if (!r.ok) return;
+    const done = (r.data as { done?: number } | undefined)?.done;
+    setSent({ points, to: who === 'class' && done ? `${done} ${done === 1 ? 'student' : 'students'}` : to });
+  };
+
+  if (sent) return (
+    <FormDialog title="Points given" icon={PartyPopper} tone="gold" size="sm" onClose={onClose} footer={<><Btn tone="quiet" onClick={() => { setSent(null); setStudentId(''); setGroup([]); setFamilyId(''); setTitle(''); setNote(''); }}>Award again</Btn><Btn onClick={onClose}>Done</Btn></>}>
+      <div className="relative py-6 text-center" role="status">
+        <Confetti />
+        <div className="pop-in text-6xl font-extrabold tabular-nums text-[#0040A0]">+{sent.points}</div>
+        <p className="mt-2 text-lg font-bold text-slate-950">{sent.to}</p>
+        {who === 'class' && <p className="text-sm text-slate-600">{sent.points} points each</p>}
+      </div>
+    </FormDialog>
+  );
+
+  const nobody = who !== 'parent' && permitted.length === 0;
+  return (
+    <FormDialog
+      title="Award points" subtitle="Celebrate something good today" icon={Award} size="lg" onClose={onClose} onSubmit={submit}
+      footer={<>
+        <div className="min-w-0 flex-1 basis-28 text-sm" aria-live="polite">
+          {missing ? <span className="font-semibold text-slate-700">{missing}</span> : <><span className="block truncate font-bold text-slate-950">{to}</span><span className="block truncate text-xs text-slate-600">{rule?.name}</span></>}
+        </div>
+        <Btn type="submit" disabled={busy || !!missing} className="min-h-[54px] px-7 text-base">{busy ? 'Saving…' : `Give ${points || 0} ${points === 1 ? 'point' : 'points'}${who === 'class' ? ' each' : ''}`}</Btn>
+      </>}
+    >
+      <Segmented label="Who earned it?" value={who} onChange={change} options={[{ id: 'student', label: 'Student', icon: User }, { id: 'class', label: 'Group', icon: Users }, { id: 'parent', label: 'Parent', icon: UsersRound }]} />
+
+      {nobody ? <FormNote tone="warn" icon={Users}>{currentUser?.role === 'teacher' ? 'You have no students yet. Please ask the school office to give you a class.' : 'There are no students yet. Add them under Admin, People.'}</FormNote>
+        : who === 'student' ? (
+          student ? (
+            <div className="pick pick-on flex items-center gap-3 rounded-xl p-3">
+              <PersonAvatar name={student.name} avatarKey={`student:${student.id}`} size="md" role="student" />
+              <span className="min-w-0 flex-1"><span className="block truncate text-base font-bold text-slate-950">{student.name}</span><span className="block text-xs text-slate-700">{student.className} · {families.find((f) => f.id === student.familyId)?.displayTitle}</span></span>
+              <Btn type="button" tone="quiet" className="bg-white" onClick={() => setStudentId('')}>Change</Btn>
+            </div>
+          ) : <StudentList students={permitted} chosen={[]} onPick={setStudentId} />
+        ) : who === 'class' ? (
+          <div className="space-y-2.5">
+            <div className="flex flex-wrap gap-2">
+              {classNames.map((c) => { const ids = permitted.filter((s) => s.className === c); const on = ids.every((s) => group.includes(s.id)); return <button key={c} type="button" aria-pressed={on} onClick={() => toggleClass(c)} className={`min-h-[42px] rounded-full px-4 text-sm font-bold ${on ? 'tone-blue text-white' : 'border border-slate-200 bg-white text-slate-800'}`}>All of {c}</button>; })}
+              {group.length > 0 && <button type="button" onClick={() => setGroup([])} className="min-h-[42px] px-3 text-sm font-bold text-[#0040A0]">Clear</button>}
+            </div>
+            <StudentList many students={permitted} chosen={group} onPick={toggle} />
+          </div>
+        ) : (
+          <Field label="Which family?"><select required value={familyId} onChange={(e) => setFamilyId(e.target.value)} className={inputCls}><option value="">Choose…</option>{families.map((f) => <option key={f.id} value={f.id}>{f.displayTitle}{f.parentNames ? ` (${f.parentNames})` : ''}</option>)}</select></Field>
+        )}
+
+      <div>
+        <h3 className="mb-2 text-sm font-bold text-slate-900">What is it for?</h3>
+        <CategoryPicker rules={rules} value={categoryId} onChange={setCategoryId} />
+        {!allKinds && <button type="button" onClick={() => setAllKinds(true)} className="mt-1 min-h-[44px] text-sm font-bold text-[#0040A0]">{wanted === 'parent' ? 'Show student activities too' : 'Show parent activities too'}</button>}
+      </div>
+
+      <PointsPicker label={who === 'class' ? 'Points for each student' : 'Points'} value={points} onChange={setPoints} hint={cap ? (points > cap ? `This is more than the usual ${cap} for ${rule?.name}. An administrator may look at it.` : `Up to ${cap} is usual for ${rule?.name}.`) : undefined} />
+
+      <div>
+        <Field label="What did they do?"><input required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Early all week" className={inputCls} /></Field>
+        <div className="mt-2.5 flex flex-wrap gap-2">
+          {(rule?.examples?.length ? rule.examples : IDEAS[categoryId] || []).map((idea) => <button key={idea} type="button" onClick={() => fill(idea)} className="min-h-[42px] rounded-full border border-slate-200 bg-white px-4 text-left text-xs font-bold text-slate-800">{idea}</button>)}
+        </div>
+      </div>
+      <Field label="Note for the family (optional)"><textarea rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="She was ready before 8:35 every morning." className={inputCls} /></Field>
+      <FormNote icon={ShieldCheck}>Your name and the time are saved with every award. Very large awards go to an administrator to check.</FormNote>
+    </FormDialog>
+  );
+};
+
+export const TeacherRecordModal: React.FC<TeacherRecordModalProps> = ({ isOpen, ...rest }) => (isOpen ? <AwardForm {...rest} /> : null);

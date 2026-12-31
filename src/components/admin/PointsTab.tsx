@@ -1,11 +1,12 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { History, Search } from 'lucide-react';
+import { History, Search, PencilLine } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { usePulse } from '../../context/PulseContext';
 import type { PointEntry } from '../../types/pulse';
 import { effectivePoints } from '../../../shared/points';
 import { EmptyState } from '../ui/AppStates';
 import { Btn, Card, Field, Pill, inputCls } from './ui';
+import { FormDialog } from '../ui/Form';
 
 export const PointsTab: React.FC<{ focusId?: string | null }> = ({ focusId }) => {
   const { currentUser } = useAuth();
@@ -110,15 +111,13 @@ export const PointsTab: React.FC<{ focusId?: string | null }> = ({ focusId }) =>
       </Card>
 
       {target && (
-        <div className="fixed inset-0 z-50 bg-slate-950/55 flex items-end sm:items-center justify-center p-0 sm:p-4" role="dialog" aria-modal="true" aria-label="Change point entry">
-          <div className="bg-white rounded-t-2xl sm:rounded-2xl max-w-lg w-full p-5 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div>
-              <h3 className="text-base font-bold text-slate-900">{rejectOnly ? 'Reject this award' : 'Change this entry'}</h3>
-              <p className="text-xs text-slate-500 mt-0.5">{target.title} · {target.studentName || 'Parent participation'} · currently {effectivePoints(target)} points</p>
-            </div>
+        <FormDialog
+          title={rejectOnly ? 'Reject this award' : 'Change this entry'} subtitle={`${target.title} · ${target.studentName || 'Parent participation'} · ${effectivePoints(target)} points now`} icon={PencilLine} tone={rejectOnly ? 'red' : 'blue'} onClose={() => setTarget(null)}
+          footer={<><Btn tone="quiet" onClick={() => setTarget(null)}>Cancel</Btn><Btn disabled={busy || !reasonOk} onClick={submit}>{rejectOnly ? 'Reject award' : 'Save change'}</Btn></>}
+        >
             {!rejectOnly && <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="What to do">
               {(['adjust', 'void', 'restore'] as const).map((k) => (
-                <button key={k} role="radio" aria-checked={action === k} disabled={(k === 'restore') !== (target.status === 'voided') && k !== 'adjust'} onClick={() => setAction(k)} className={`min-h-[42px] rounded-lg text-xs font-semibold border ${action === k ? 'bg-[#0040A0] text-white border-[#0040A0]' : 'border-slate-200 text-slate-700 disabled:opacity-40'}`}>
+                <button key={k} role="radio" aria-checked={action === k} disabled={(k === 'restore') !== (target.status === 'voided') && k !== 'adjust'} onClick={() => setAction(k)} className={`pick min-h-[52px] rounded-lg text-sm font-bold text-slate-950 disabled:opacity-40 ${action === k ? 'pick-on' : ''}`}>
                   {k === 'adjust' ? 'Change points' : k === 'void' ? 'Remove' : 'Restore'}
                 </button>
               ))}
@@ -135,12 +134,7 @@ export const PointsTab: React.FC<{ focusId?: string | null }> = ({ focusId }) =>
                 <ul className="space-y-1 text-slate-600">{target.overrideHistory.map((o) => <li key={o.at}>{new Date(o.at).toLocaleDateString()} · {o.byName}: {o.action} {o.fromPoints}→{o.toPoints} — {o.reason}</li>)}</ul>
               </div>
             )}
-            <div className="flex justify-end gap-2">
-              <Btn tone="quiet" onClick={() => setTarget(null)}>Cancel</Btn>
-              <Btn disabled={busy || !reasonOk} onClick={submit}>{rejectOnly ? 'Reject award' : 'Save change'}</Btn>
-            </div>
-          </div>
-        </div>
+        </FormDialog>
       )}
     </div>
   );

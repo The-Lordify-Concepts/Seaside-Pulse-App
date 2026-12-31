@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Curves, PulseLine } from './ui/Kit';
 import { isLeader } from '../utils/permissions';
 import { designedMix } from '../../shared/scoring';
 import { useAuth } from '../context/AuthContext';
@@ -17,9 +18,9 @@ import {
   ChevronRight,
   Filter
 } from 'lucide-react';
-import { PodiumCard, CategoryChip, RankMedal, SchoolRibbon, ConfettiDots, AnimatedConfetti } from './ui/Visuals';
+import { PodiumCard, CategoryChip, RankMedal, AnimatedConfetti } from './ui/Visuals';
 
-export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }> = ({ onNavigateToParentPortal }) => {
+export const LeaderboardView: React.FC<{ extras?: React.ReactNode; onNavigateToParentPortal: () => void }> = ({ extras, onNavigateToParentPortal }) => {
   const { currentUser } = useAuth();
   const { categoryRules, currentFamily, getLeaderboardData, terms } = usePulse();
   const mix = designedMix(categoryRules);
@@ -87,29 +88,23 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* Header Banner & Context */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-[#0040A0] via-[#003080] to-slate-900 text-white rounded-2xl border border-blue-900 p-4 sm:p-6 md:p-8 shadow-lg">
-        <SchoolRibbon position="top" />
-        <ConfettiDots />
+      <div className="tone-blue relative overflow-hidden text-white rounded-2xl p-5 sm:p-7 shadow-md">
+        <Curves />
+        <PulseLine className="top-0 h-32 opacity-10" />
         <div className="relative z-10 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-5 sm:gap-6">
           <div>
-            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-blue-200 uppercase tracking-wider font-semibold mb-1.5">
-              <Trophy className="w-3.5 h-3.5 text-amber-300" />
-              <span>School Community Recognition</span>
-              <span aria-hidden="true">·</span>
-              <span>The Seaside Schools</span>
-            </div>
-            <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-white">
-              Parents Impact Leaderboard
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-white">
+              Leaderboard
             </h1>
-            <p className="mt-1.5 sm:mt-2 text-xs sm:text-sm text-blue-100 max-w-2xl leading-relaxed">
-              Celebrating families who build positive habits at school — medals, badges, and recognition for every milestone.
+            <p className="mt-1.5 sm:mt-2 text-sm text-blue-50 max-w-2xl leading-relaxed">
+              Celebrating the families building good habits at school.
             </p>
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
             <button
               onClick={() => setShowFairFormulaModal(true)}
-              className="flex-1 sm:flex-initial flex items-center justify-center gap-2 px-3 py-2 text-xs font-semibold text-white bg-white/15 border border-white/25 rounded-lg hover:bg-white/25 transition-colors whitespace-nowrap"
+              className="flex-1 sm:flex-initial flex items-center justify-center gap-2 min-h-[44px] px-5 text-xs font-semibold text-white bg-white/15 border border-white/25 rounded-full hover:bg-white/25 transition-colors whitespace-nowrap"
             >
               <HelpCircle className="w-4 h-4 text-amber-300" />
               <span>Fair Formula</span>
@@ -117,7 +112,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
             {isStaff && (
               <button
                 onClick={() => setStaffShowAllRanks(!staffShowAllRanks)}
-                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 px-3 py-2 text-xs font-semibold rounded-lg border transition-colors whitespace-nowrap ${
+                className={`flex-1 sm:flex-initial flex items-center justify-center gap-1.5 min-h-[44px] px-5 text-xs font-semibold rounded-full border transition-colors whitespace-nowrap ${
                   staffShowAllRanks
                     ? 'bg-amber-400 text-slate-900 border-amber-300'
                     : 'bg-white/15 text-white border-white/25 hover:bg-white/25'
@@ -170,10 +165,10 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
 
       {/* PRIVATE FAMILY STANDING CARD (For Parents and Students) */}
       {(role === 'parent' || role === 'student') && currentFamily && currentUserRank && (
-        <div className="bg-gradient-to-r from-slate-900 to-indigo-950 text-white rounded-xl p-4 sm:p-6 md:p-7 shadow-sm border border-slate-800">
+        <div className="tone-ink text-white rounded-2xl p-5 sm:p-7 shadow-md">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6">
             <div className="space-y-1">
-              <div className="flex flex-wrap items-center gap-2 text-[11px] sm:text-xs font-medium text-indigo-300">
+              <div className="flex flex-wrap items-center gap-2 text-xs font-medium text-indigo-300">
                 <Lock className="w-3.5 h-3.5 shrink-0" />
                 <span>
                   {role === 'student' ? 'Your Family Standing' : 'Private Family Standing (Visible Only to You & School)'}
@@ -192,7 +187,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
                   with <span className="font-mono font-semibold tabular-nums text-indigo-200">{currentUserRank.score}</span> points in {currentCategoryInfo.label}
                 </span>
               </h2>
-              <div className="text-[11px] sm:text-xs text-slate-300">
+              <div className="text-xs text-slate-300">
                 Children: {currentFamily.children.map((c) => `${c.name} (${c.yearGroup})`).join(' · ')}
               </div>
             </div>
@@ -200,12 +195,12 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
             {/* Target next rank */}
             <div className="bg-white/10 rounded-lg p-3 sm:p-4 border border-white/10 w-full md:max-w-sm flex items-center justify-between gap-3 sm:gap-4">
               <div className="min-w-0">
-                <div className="text-[11px] sm:text-xs text-indigo-200 font-medium">Progress Target</div>
+                <div className="text-xs text-indigo-200 font-medium">Progress Target</div>
                 {currentUserRank.pointsToNextRank > 0 ? (
                   <p className="text-xs sm:text-sm text-white font-medium mt-0.5 truncate">
                     You are <span className="font-mono font-bold text-amber-300 tabular-nums">{currentUserRank.pointsToNextRank} pts</span> away from #{currentUserRank.rank - 1}
                     {currentUserRank.nextFamilyName && (
-                      <span className="block text-[11px] sm:text-xs text-slate-300 truncate">Target: {currentUserRank.nextFamilyName}</span>
+                      <span className="block text-xs text-slate-300 truncate">Target: {currentUserRank.nextFamilyName}</span>
                     )}
                   </p>
                 ) : (
@@ -234,11 +229,11 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
           <div className="flex items-center gap-2">
             <Trophy className="w-5 h-5 text-amber-500 shrink-0" />
             <h2 className="text-base sm:text-lg font-bold text-slate-900">
-              Top Three Parents & Category Recognition
+              Top families
             </h2>
           </div>
           <span className="text-xs text-slate-500">
-            Official Public School Display · {timeframeLabels[timeframe]}
+            {timeframeLabels[timeframe]}
           </span>
         </div>
 
@@ -293,7 +288,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
           <div className="flex items-start sm:items-center gap-3 sm:gap-4">
             <RankMedal rank={1} size="md" />
             <div>
-              <div className="text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-indigo-700">
+              <div className="text-xs font-semibold  text-indigo-700">
                 {currentCategoryInfo.label} · Category Champion
               </div>
               <h3 className="text-base sm:text-lg font-bold text-slate-900 mt-0.5">
@@ -310,9 +305,11 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
         </div>
       )}
 
+      {extras}
+
       {/* STAFF / TEACHER COHORT ROSTER VIEW */}
       {isStaff && staffShowAllRanks && (
-        <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
+        <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div>
               <h3 className="text-sm sm:text-base font-bold text-slate-900">
@@ -403,8 +400,8 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
 
       {/* MULTI-CHILD FAIR FORMULA MODAL */}
       {showFairFormulaModal && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white rounded-xl max-w-2xl w-full p-4 sm:p-6 md:p-8 shadow-xl border border-slate-200 space-y-5 my-8">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55  overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-2xl w-full p-4 sm:p-6 md:p-8 shadow-xl border border-slate-200 space-y-5 my-8">
             <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-slate-100">
               <div className="flex items-center gap-2.5">
                 <div className="w-8 h-8 rounded-lg bg-indigo-100 text-indigo-700 flex items-center justify-center shrink-0">
@@ -421,7 +418,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
               </div>
               <button
                 onClick={() => setShowFairFormulaModal(false)}
-                className="text-slate-400 hover:text-slate-600 p-1.5 rounded-md text-lg"
+                className="text-slate-500 hover:text-slate-600 p-1.5 rounded-md text-lg"
                 aria-label="Close modal"
               >
                 ✕
@@ -464,7 +461,7 @@ export const LeaderboardView: React.FC<{ onNavigateToParentPortal: () => void }>
             <div className="flex justify-end pt-2">
               <button
                 onClick={() => setShowFairFormulaModal(false)}
-                className="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors"
+                className="inline-flex items-center justify-center w-full sm:w-auto px-5 min-h-[44px] text-xs font-bold text-white bg-indigo-600 rounded-full hover:bg-indigo-700 transition-colors"
               >
                 Understood
               </button>

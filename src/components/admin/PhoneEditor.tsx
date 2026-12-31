@@ -13,7 +13,7 @@ export const PhoneEditor: React.FC<{ account?: Account; fallbackPhone?: string }
   const [consent, setConsent] = useState(!!account?.whatsappOptIn);
 
   if (!account) {
-    return <div className="text-[11px] text-slate-500">{fallbackPhone ? `${fallbackPhone} · ` : ''}Create a sign-in to use phone features.</div>;
+    return <div className="text-xs text-slate-500">{fallbackPhone ? `${fallbackPhone} · ` : ''}Create a sign-in to use phone features.</div>;
   }
 
   const status = !account.phone
@@ -22,7 +22,7 @@ export const PhoneEditor: React.FC<{ account?: Account; fallbackPhone?: string }
 
   if (!open) {
     return (
-      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-600">
+      <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">
         <MessageCircle className="w-3.5 h-3.5 text-emerald-600" /> <span>{status}</span>
         <button type="button" onClick={() => setOpen(true)} className="text-[#0040A0] font-semibold underline underline-offset-2">{account.phone ? 'Edit' : 'Add phone'}</button>
       </div>
@@ -38,10 +38,10 @@ export const PhoneEditor: React.FC<{ account?: Account; fallbackPhone?: string }
         if (r.ok) setOpen(false);
       }}
     >
-      <label className="text-[11px] text-slate-600">Phone number
+      <label className="text-xs text-slate-600">Phone number
         <input value={phone} onChange={(e) => setPhone(e.target.value)} inputMode="tel" placeholder="0803 123 4567" className={`${inputCls} mt-1`} />
       </label>
-      <label className="flex items-start gap-2 text-[11px] text-slate-700 max-w-[260px]">
+      <label className="flex items-start gap-2 text-xs text-slate-700 max-w-[260px]">
         <input type="checkbox" className="mt-0.5" checked={consent} onChange={(e) => setConsent(e.target.checked)} />
         <span>This person agreed to receive WhatsApp alerts from the school</span>
       </label>

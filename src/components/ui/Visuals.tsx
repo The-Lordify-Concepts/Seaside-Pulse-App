@@ -241,10 +241,10 @@ export const StatPill: React.FC<{
     brand: 'bg-white/15 border-white/20 text-white'
   };
   return (
-    <div className={`p-3 sm:p-3.5 rounded-xl backdrop-blur-xs border ${tones[tone]}`}>
-      <div className="text-[11px] font-medium opacity-80">{label}</div>
+    <div className={`p-3 sm:p-3.5 rounded-xl  border ${tones[tone]}`}>
+      <div className="text-xs font-medium opacity-80">{label}</div>
       <div className="text-2xl sm:text-3xl font-bold font-mono tabular-nums mt-0.5">{value}</div>
-      {hint && <div className="text-[11px] font-medium opacity-90 mt-0.5">{hint}</div>}
+      {hint && <div className="text-xs font-medium opacity-90 mt-0.5">{hint}</div>}
     </div>
   );
 };
@@ -298,7 +298,7 @@ function colorIndex(name: string): number {
 export type PersonAvatarSize = 'xs' | 'sm' | 'md' | 'lg' | 'xl';
 
 const SIZE_CLASS: Record<PersonAvatarSize, string> = {
-  xs: 'w-7 h-7 text-[10px]',
+  xs: 'w-7 h-7 text-[11px]',
   sm: 'w-9 h-9 text-xs',
   md: 'w-11 h-11 text-sm',
   lg: 'w-16 h-16 text-xl',

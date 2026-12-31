@@ -25,12 +25,12 @@ export const DaySummaryCard: React.FC<{ family: Family }> = ({ family }) => {
   }, [family, activities, calendar, classes, students, settings.dayEndTime, today, ended, activeTerm]);
   const s = days[Math.min(back, days.length - 1)];
   if (!s) return null;
-  const step = 'w-9 h-9 inline-flex items-center justify-center rounded-lg border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30';
+  const step = 'w-11 h-11 inline-flex items-center justify-center rounded-full border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-30';
   return (
-    <section aria-label="Daily summary" className="bg-white rounded-2xl border border-slate-200 shadow-xs p-4 sm:p-5">
+    <section aria-label="Daily summary" className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6">
       <div className="flex items-center justify-between gap-3">
         <div>
-          <h2 className="text-sm sm:text-base font-bold text-slate-900">{s.day === today ? 'Today’s summary' : `${weekdayName(s.day)}’s summary`}</h2>
+          <h2 className="text-lg font-bold text-slate-950">{s.day === today ? 'Today’s summary' : `${weekdayName(s.day)}’s summary`}</h2>
           <p className="text-xs text-slate-500">{shortDate(s.day)}{s.total > 0 ? ` · ${s.total} ${s.total === 1 ? 'point' : 'points'} together` : ''}</p>
         </div>
         {days.length > 1 && (
@@ -42,9 +42,9 @@ export const DaySummaryCard: React.FC<{ family: Family }> = ({ family }) => {
       </div>
       <ul className="mt-3 space-y-2.5" aria-live="polite">
         {s.children.map((c) => (
-          <li key={c.id} className={`rounded-xl border p-3 text-xs ${c.didWell ? 'bg-emerald-50 border-emerald-200' : 'bg-blue-50 border-blue-200'}`}>
+          <li key={c.id} className={`rounded-xl border p-4 text-sm ${c.didWell ? 'bg-emerald-50 border-emerald-200' : 'bg-blue-50 border-blue-200'}`}>
             <div className="flex items-center justify-between gap-2">
-              <span className="font-bold text-slate-900 text-sm">{c.firstName}</span>
+              <span className="font-bold text-slate-950 text-base">{c.firstName}</span>
               <span className={`font-bold tabular-nums ${c.didWell ? 'text-emerald-800' : 'text-blue-900'}`}>{c.points > 0 ? `+${c.points} ${c.points === 1 ? 'point' : 'points'}` : 'No points to add'}</span>
             </div>
             {c.didWell && c.reasons.length > 0 && <p className="mt-0.5 text-slate-700">For: {c.reasons.join(', ')}</p>}

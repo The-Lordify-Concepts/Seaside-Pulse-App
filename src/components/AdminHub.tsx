@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { Curves, PulseLine } from './ui/Kit';
 import { Award, BarChart3, CalendarDays, FileUp, ListChecks, MessageCircle, MessageSquareHeart, Scale, Settings, ShieldAlert, Users, History } from 'lucide-react';
 import { usePulse, type RunResult } from '../context/PulseContext';
 import type { TempCredential } from '../lib/api';
@@ -41,7 +42,7 @@ const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: 'audit', label: 'Audit log', icon: <History className="w-4 h-4" /> }
 ];
 
-export const AdminHub: React.FC<{ initial?: Section }> = ({ initial }) => {
+export const AdminHub: React.FC<{ initial?: Section; extras?: React.ReactNode }> = ({ initial, extras }) => {
   const { currentUser } = useAuth();
   const role = currentUser?.role || 'admin';
   const mySection = role === 'section_admin' ? currentUser?.linkedEntities.section : undefined;
@@ -57,25 +58,26 @@ export const AdminHub: React.FC<{ initial?: Section }> = ({ initial }) => {
 
   return (
     <div className="space-y-5">
-      <header className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs">
-        <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-indigo-600"><BarChart3 className="w-4 h-4" /> {role === 'executive' ? 'Oversight' : 'Administration'}</div>
-        <h1 className="text-xl sm:text-2xl font-bold text-slate-900 mt-1">{mySection || (role === 'executive' ? 'The whole school' : 'School administration')}</h1>
-        <p className="text-xs sm:text-sm text-slate-600 mt-1">{activeTerm ? `Active term: ${activeTerm.name}` : role === 'admin' ? 'No active term. Start one under Classes and terms.' : 'No active term.'}</p>
+      <header className="tone-ink relative overflow-hidden rounded-2xl p-5 sm:p-7 text-white shadow-md">
+        <Curves />
+        <PulseLine className="bottom-0 h-24 opacity-15" />
+        <h1 className="relative text-3xl sm:text-4xl font-extrabold">{mySection || (role === 'executive' ? 'The whole school' : 'School administration')}</h1>
+        <p className="relative mt-1.5 text-sm font-medium text-blue-50">{activeTerm ? `Active term: ${activeTerm.name}` : role === 'admin' ? 'No active term. Start one under Classes and terms.' : 'No active term.'}</p>
       </header>
 
       <div className="grid lg:grid-cols-[220px_1fr] gap-5 items-start">
-        <nav aria-label="Administration sections" className="flex lg:flex-col gap-1 overflow-x-auto lg:overflow-visible -mx-1 px-1 pb-1 lg:sticky lg:top-20">
+        <nav aria-label="Administration sections" className="no-scrollbar flex lg:flex-col gap-2 lg:gap-1 overflow-x-auto lg:overflow-visible -mx-4 px-4 lg:mx-0 lg:p-2 lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:sticky lg:top-24 min-w-0">
           {SECTIONS.filter((s) => !TOOLS[role] || TOOLS[role].includes(s.id)).filter((s) => s.id !== 'whatsapp' || messagingOn).map((s) => (
             <button
               key={s.id}
               onClick={() => setSection(s.id)}
               aria-current={section === s.id ? 'page' : undefined}
-              className={`shrink-0 flex items-center gap-2 px-3 min-h-[42px] rounded-lg text-xs font-semibold whitespace-nowrap text-left ${section === s.id ? 'bg-[#0040A0] text-white' : 'bg-white lg:bg-transparent border lg:border-transparent border-slate-200 text-slate-700 hover:bg-slate-100'}`}
+              className={`shrink-0 flex items-center gap-2 px-4 min-h-[46px] rounded-full text-xs font-semibold whitespace-nowrap text-left ${section === s.id ? 'bg-slate-950 text-white' : 'bg-white lg:bg-transparent border lg:border-transparent border-slate-200 text-slate-700 hover:bg-slate-100'}`}
             >
               {s.icon}
               <span>{s.id === 'overview' && mySection ? 'At a glance' : s.label}</span>
-              {s.id === 'review' && flagged > 0 && <span className="ml-auto px-1.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-mono">{flagged}</span>}
-              {s.id === 'voice' && newVoices > 0 && <span className="ml-auto px-1.5 rounded-full bg-amber-400 text-slate-900 text-[10px] font-mono" aria-label={`${newVoices} new`}>{newVoices}</span>}
+              {s.id === 'review' && flagged > 0 && <span className="ml-auto px-1.5 rounded-full bg-amber-400 text-slate-900 text-[11px] font-mono">{flagged}</span>}
+              {s.id === 'voice' && newVoices > 0 && <span className="ml-auto px-1.5 rounded-full bg-amber-400 text-slate-900 text-[11px] font-mono" aria-label={`${newVoices} new`}>{newVoices}</span>}
             </button>
           ))}
         </nav>
@@ -95,6 +97,8 @@ export const AdminHub: React.FC<{ initial?: Section }> = ({ initial }) => {
           {section === 'audit' && <AuditLogModal />}
         </div>
       </div>
+
+      {extras}
 
       {creds && <CredentialsDialog credentials={creds} onClose={() => setCreds(null)} />}
     </div>

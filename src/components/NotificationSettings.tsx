@@ -55,7 +55,7 @@ export const PushInvite: React.FC = () => {
         <p className="mt-0.5">{state === 'install' ? <IphoneSteps /> : state === 'blocked' ? BLOCKED : `${WHY[currentUser?.role || ''] || WHY.staff} They pop up with your phone’s own sound or buzz, even when PULSE is closed.`}</p>
         {state === 'off' && <Btn className="mt-2" disabled={working} onClick={() => void change('on')}>{working ? 'Connecting…' : 'Turn on notifications'}</Btn>}
       </div>
-      <button onClick={dismiss} aria-label="Not now" className="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100"><X className="w-4 h-4" /></button>
+      <button onClick={dismiss} aria-label="Not now" className="p-1.5 rounded-lg text-slate-500 hover:text-slate-700 hover:bg-slate-100"><X className="w-4 h-4" /></button>
     </section>
   );
 };
@@ -70,11 +70,11 @@ export const NotificationSettings: React.FC<{ onClose: () => void }> = ({ onClos
   const timing = me?.awardAlerts || 'now';
   useEffect(() => { const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose(); window.addEventListener('keydown', esc); return () => window.removeEventListener('keydown', esc); }, [onClose]);
   return (
-    <div className="fixed inset-0 z-[60] bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Notifications">
+    <div className="fixed inset-0 z-[60] bg-slate-950/55 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Notifications">
       <div className="bg-white rounded-2xl max-w-md w-full p-5 shadow-xl max-h-[92vh] overflow-y-auto text-xs text-slate-600 leading-relaxed">
         <div className="flex items-start justify-between gap-3">
           <h2 className="flex items-center gap-2 text-base font-bold text-slate-900"><BellRing className="w-5 h-5 text-[#0040A0]" /> Notifications</h2>
-          <button onClick={onClose} aria-label="Close" className="p-1 text-slate-400 hover:text-slate-700"><X className="w-4 h-4" /></button>
+          <button onClick={onClose} aria-label="Close" className="p-1 text-slate-500 hover:text-slate-700"><X className="w-4 h-4" /></button>
         </div>
 
         <div className="mt-4 rounded-xl border border-slate-200 p-3.5">

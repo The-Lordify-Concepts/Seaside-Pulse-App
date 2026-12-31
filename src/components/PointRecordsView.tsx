@@ -96,8 +96,8 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
     }
     return {
       tag: 'School-Wide Ledger',
-      title: 'School-Wide Verified Point Activity Records',
-      desc: 'Transparent master ledger of all verified points across all year groups, classes, and families.'
+      title: 'Points activity',
+      desc: 'Every point given across the school, with who gave it and why.'
     };
   };
 
@@ -106,14 +106,9 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* Header */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 md:p-8 shadow-xs">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 md:p-8">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
           <div>
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-indigo-600">
-              <span>{header.tag}</span>
-              <span aria-hidden="true">·</span>
-              <span>Point Audit Records</span>
-            </div>
             <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-slate-900 mt-1">
               {header.title}
             </h1>
@@ -125,7 +120,7 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
           {isStaff && (
             <button
               onClick={onOpenRecordModal}
-              className="flex items-center gap-1.5 px-4 py-2 text-xs font-semibold text-white bg-indigo-600 rounded-lg hover:bg-indigo-700 transition-colors shadow-xs whitespace-nowrap self-start lg:self-auto"
+              className="flex items-center gap-1.5 px-5 min-h-[44px] text-xs font-bold text-white bg-indigo-600 rounded-full hover:bg-indigo-700 transition-colors  whitespace-nowrap self-start lg:self-auto"
             >
               <PlusCircle className="w-4 h-4" />
               <span>+ Record Activity</span>
@@ -137,7 +132,7 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
         <div className="mt-6 sm:mt-8 pt-5 sm:pt-6 border-t border-slate-100 flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 sm:gap-4">
           {/* Search box */}
           <div className="relative flex-1 w-full md:max-w-md">
-            <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-400" />
+            <Search className="absolute left-3 top-2.5 w-4 h-4 text-slate-500" />
             <input
               type="text"
               placeholder={role === 'student' ? 'Search your habit or teacher...' : 'Search student, family, habit, teacher...'}
@@ -183,7 +178,7 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
           <span className="text-xs font-semibold text-slate-700">
             Showing {Math.min(limit, filteredActivities.length).toLocaleString()} of {filteredActivities.length.toLocaleString()} records{filteredActivities.length < roleScopedActivities.length ? ` (${roleScopedActivities.length.toLocaleString()} without the filters)` : ''}
           </span>
-          <span className="text-[11px] sm:text-xs text-slate-500 font-mono">
+          <span className="text-xs text-slate-500 font-mono">
             {role === 'student' ? 'Individual Student Scoped' : role === 'parent' ? 'Family Private Scoped' : 'Staff Verified'}
           </span>
         </div>
@@ -204,8 +199,8 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
               return (
                 <div key={act.id} className="p-4 sm:p-5 hover:bg-slate-50/70 transition-colors flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
                   <div className="space-y-1.5 flex-1 min-w-0">
-                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-slate-500">
-                      <span className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded ${
+                    <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-slate-500">
+                      <span className={`text-[11px] font-semibold uppercase px-1.5 py-0.5 rounded ${
                         act.categoryType === 'student' 
                           ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' 
                           : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
@@ -237,13 +232,13 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
                     <p className="text-xs text-slate-600 leading-relaxed">{act.description}</p>
 
                     {act.status === 'under_review' && (
-                      <div className="text-[11px] sm:text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 inline-block">
+                      <div className="text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded border border-amber-200 inline-block">
                         Correction Requested (Pending Review)
                       </div>
                     )}
 
                     {act.status === 'corrected' && (
-                      <div className="text-[11px] sm:text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 inline-block">
+                      <div className="text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 inline-block">
                         Corrected Record: {act.correctionNote}
                       </div>
                     )}
@@ -254,7 +249,7 @@ export const PointRecordsView: React.FC<{ onOpenRecordModal: () => void }> = ({ 
                       <span className="font-mono text-sm sm:text-base font-bold tabular-nums text-emerald-700 bg-emerald-50 px-2.5 sm:px-3 py-1 rounded-md border border-emerald-200 inline-block">
                         +{act.rawPoints} pts
                       </span>
-                      <span className="block text-[11px] text-slate-400 capitalize mt-0.5 font-mono">
+                      <span className="block text-xs text-slate-500 capitalize mt-0.5 font-mono">
                         {act.timeframe} cohort
                       </span>
                     </div>

@@ -98,7 +98,7 @@ export const MessageInbox: React.FC<{ priorityFilter: string }> = ({ priorityFil
           >
             {t.label}
             {!!t.count && (
-              <span className={`ml-1.5 px-1.5 rounded-full text-[10px] font-mono ${t.alert ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>{t.count}</span>
+              <span className={`ml-1.5 px-1.5 rounded-full text-[11px] font-mono ${t.alert ? 'bg-rose-100 text-rose-700' : 'bg-slate-100 text-slate-600'}`}>{t.count}</span>
             )}
           </button>
         ))}
@@ -124,7 +124,7 @@ export const MessageInbox: React.FC<{ priorityFilter: string }> = ({ priorityFil
                 onClick={() => unread && markMessageRead(m.id)}
                 className={`p-4 sm:p-5 space-y-2.5 ${needs ? 'bg-amber-50/50' : unread ? 'bg-indigo-50/30' : ''}`}
               >
-                <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
+                <div className="flex flex-wrap items-center gap-2 text-xs text-slate-500">
                   <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border font-semibold ${PRIORITY_STYLE[pr]}`}>
                     {pr === 'critical' ? <AlertTriangle className="w-3 h-3" /> : pr === 'personal' ? <User className="w-3 h-3" /> : <Info className="w-3 h-3" />}
                     {pr === 'critical' ? 'Urgent' : pr[0].toUpperCase() + pr.slice(1)}
@@ -138,7 +138,7 @@ export const MessageInbox: React.FC<{ priorityFilter: string }> = ({ priorityFil
                   <h3 className="text-sm font-bold text-slate-900">{m.title}</h3>
                   <p className="mt-1 text-xs sm:text-sm text-slate-700 leading-relaxed whitespace-pre-wrap">{m.body}</p>
                   {m.recipientName && m.targetAudience !== 'all' && staff && (
-                    <p className="mt-1 text-[11px] text-slate-500">To: {m.recipientName}</p>
+                    <p className="mt-1 text-xs text-slate-500">To: {m.recipientName}</p>
                   )}
                 </div>
 
@@ -220,7 +220,7 @@ export const MessageInbox: React.FC<{ priorityFilter: string }> = ({ priorityFil
         )}
       </div>
       {shown.length > limit && <div className="p-4 text-center border-t border-slate-100"><Btn tone="quiet" onClick={() => setLimit(limit + PAGE)}>Show more ({shown.length - limit} left)</Btn></div>}
-      <div className="px-4 py-2.5 text-[11px] text-slate-500 flex items-center gap-1.5 border-t border-slate-100">
+      <div className="px-4 py-2.5 text-xs text-slate-500 flex items-center gap-1.5 border-t border-slate-100">
         <Bell className="w-3 h-3" /> {messages.length} message{messages.length === 1 ? '' : 's'} in your history
       </div>
     </div>

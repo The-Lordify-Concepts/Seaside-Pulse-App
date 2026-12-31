@@ -19,20 +19,21 @@ import {
 } from 'lucide-react';
 import { BadgeWall } from './ui/Visuals';
 import { awardsInTerm, badgesFor, FAMILY_BADGES } from '../../shared/badges';
-import { EditableAvatar } from './PhotoDialog';
 import { PointActivity } from '../types/pulse';
 import { EmptyState } from './ui/AppStates';
 import { needsConfirmationFrom } from '../../shared/messages';
 import { effectivePoints } from '../../shared/points';
-import { Lock } from 'lucide-react';
-import { FamilyWeekCard } from './FamilyWeekCard';
+import { ChildCards, FamilyWeekCard } from './FamilyWeekCard';
+import { QuickActions, StatTile, WeekBars } from './ui/Kit';
+import { QuoteCard } from './QuoteCard';
+import { CalendarRange, PencilLine, Scale, TrendingUp, Trophy } from 'lucide-react';
 import { InstallPrompt } from './InstallPrompt';
 import { DaySummaryCard } from './DaySummaryCard';
 import { PushInvite } from './NotificationSettings';
 import { PollInvite } from './VoiceView';
 import { WeekCard } from './WeekCard';
 
-export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; onOpenCalendar: () => void; onOpenVoice?: () => void }> = ({ onNavigateToCommunications, onOpenCalendar, onOpenVoice }) => {
+export const ParentPortal: React.FC<{ onGo: (tab: string) => void; onNavigateToCommunications: () => void; onOpenCalendar: () => void; onOpenVoice?: () => void }> = ({ onGo, onNavigateToCommunications, onOpenCalendar, onOpenVoice }) => {
   const { currentUser } = useAuth();
   const { 
     currentFamily: contextFamily, 
@@ -51,6 +52,8 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; on
 
   const [selectedActivityForCorrection, setSelectedActivityForCorrection] = useState<PointActivity | null>(null);
   const [correctionReason, setCorrectionReason] = useState<string>('');
+
+  const [allHistory, setAllHistory] = useState(false);
 
   const role = currentUser?.role || 'parent';
   const assignedClasses = currentUser?.linkedEntities.assignedClasses || [];
@@ -76,6 +79,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; on
 
   // Staff opening a family record is written to the audit log (once per record per 10 minutes)
   const staffViewing = role === 'teacher' || isLeader(currentUser);
+  const ownFamily = role === 'parent' || role === 'student';
   useEffect(() => {
     if (staffViewing && currentFamily) logRecordView('family', currentFamily.id, currentFamily.displayTitle);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -120,90 +124,69 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; on
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      {(role === 'parent' || role === 'student') && (
+      {ownFamily && (
         <>
-          <FamilyWeekCard
-            family={currentFamily}
-            activities={familyActivities}
-            firstName={(currentUser?.name || '').replace(/^(Mr|Mrs|Ms|Dr|Chief|Engr|Pastor)\.?\s+/i, '').split(' ')[0]}
-            pendingCount={pendingActionMessages.length}
-            onOpenMessages={onNavigateToCommunications}
+          <FamilyWeekCard family={currentFamily} userId={currentUser?.id || ''} activities={familyActivities} rank={currentUserRank?.rank} pendingCount={pendingActionMessages.length} onOpenMessages={onNavigateToCommunications} />
+          <QuickActions
+            items={[
+              { label: 'Certificates', icon: <Award />, onClick: () => onGo('certificates'), main: true },
+              { label: 'Leaderboard', icon: <Trophy />, onClick: () => onGo('leaderboard') },
+              { label: 'Corrections', icon: <PencilLine />, onClick: () => onGo('corrections') },
+              { label: 'How points work', icon: <Scale />, onClick: () => onGo('fair-formula') }
+            ]}
           />
           <PushInvite />
+        </>
+      )}
+
+      {/* Staff looking at a family */}
+      {staffViewing && (
+        <section aria-label="Family" className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6">
+          <label className="block text-xs font-semibold text-slate-700">
+            Choose a family
+            <select value={currentFamily.id} onChange={(e) => setCurrentFamilyId(e.target.value)} className="mt-1.5 block w-full sm:max-w-md h-12 rounded-lg border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-950">
+              {allowedFamilies.map((f) => <option key={f.id} value={f.id}>{f.displayTitle} ({f.children.map((c) => c.name).join(', ')})</option>)}
+            </select>
+          </label>
+          <div className="mt-5 flex flex-wrap items-end justify-between gap-4">
+            <div className="min-w-0">
+              <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-950">{currentFamily.displayTitle}</h1>
+              <p className="mt-1 text-sm text-slate-600">Parents: {currentFamily.parentNames || 'not linked yet'}</p>
+            </div>
+            <p className="flex items-baseline gap-2"><span className="text-5xl font-extrabold tracking-tight tabular-nums text-[#0040A0]">{currentFamily.termlyScore}</span><span className="text-sm font-semibold text-slate-600">Impact Score this term</span></p>
+          </div>
+        </section>
+      )}
+
+      <ChildCards family={currentFamily} activities={familyActivities} termActivities={termActivities} canEditPhoto={role === 'parent' || isAwarder(currentUser)} />
+
+      {ownFamily && (
+        <>
           <DaySummaryCard key={currentFamily.id} family={currentFamily} />
           <WeekCard onOpen={onOpenCalendar} />
           {role === 'parent' && onOpenVoice && <PollInvite onOpen={onOpenVoice} />}
+        </>
+      )}
+
+      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[3fr_2fr]">
+        <WeekBars key={currentFamily.id} activities={familyActivities} title="Points your family earned" />
+        <div className="grid grid-cols-2 gap-3 sm:gap-4">
+          <StatTile label="Last 7 days" value={`+${currentFamily.weeklyScore}`} hint="Impact Score" icon={<TrendingUp />} />
+          <StatTile label="Last 30 days" value={`+${currentFamily.monthlyScore}`} hint="Impact Score" icon={<CalendarRange />} tone="gold" />
+          <div className="col-span-2"><StatTile label="Family rank" value={currentUserRank ? `#${currentUserRank.rank}` : '–'} hint="Only this family and the school can see it. Other families cannot." icon={<Trophy />} tone="red" /></div>
+        </div>
+      </div>
+
+      {ownFamily && (
+        <>
+          <QuoteCard />
           <InstallPrompt />
         </>
       )}
 
-      {/* Family Hero Header */}
-      <div className="relative overflow-hidden bg-gradient-to-br from-white via-blue-50/40 to-red-50/20 rounded-2xl border border-slate-200 p-4 sm:p-6 md:p-8 shadow-sm">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 flex-1">
-            <div>
-              <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-[#0040A0]">
-                <span>Parent Impact Dashboard</span>
-                <span aria-hidden="true">·</span>
-                <span>{role === 'parent' ? 'Private Account' : role === 'student' ? 'Family Journal' : 'Staff Inspector'}</span>
-              </div>
-              <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-slate-900 mt-0.5">
-                {currentFamily.displayTitle}
-              </h1>
-              <p className="text-xs sm:text-sm text-slate-600 mt-0.5">
-                Parents: <span className="font-medium text-slate-800">{currentFamily.parentNames || 'not linked yet'}</span> · Enrolled Children: {currentFamily.children.map((c) => `${c.name} (${c.yearGroup})`).join(', ')}
-              </p>
-            </div>
-
-            {/* Staff Family Inspector Switcher */}
-            {staffViewing && (
-              <div className="flex items-center gap-2 bg-slate-50 p-2 rounded-lg border border-slate-200 text-xs">
-                <span className="font-semibold text-slate-600">Inspect Family:</span>
-                <select
-                  value={currentFamily.id}
-                  onChange={(e) => setCurrentFamilyId(e.target.value)}
-                  className="p-1.5 rounded border border-slate-200 bg-white text-slate-800 font-medium"
-                >
-                  {allowedFamilies.map((f) => (
-                    <option key={f.id} value={f.id}>
-                      {f.displayTitle} ({f.children.map(c => c.name).join(', ')})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            )}
-          </div>
-
-          {/* Quick Impact Score Card - Responsive stack on small screens */}
-          <div className="flex flex-col sm:flex-row items-start sm:items-center gap-3 sm:gap-4 bg-slate-50 p-3.5 sm:p-4 rounded-xl border border-slate-200 w-full sm:w-auto shrink-0">
-            <div className="flex sm:block items-baseline justify-between w-full sm:w-auto">
-              <div className="text-xs text-slate-500 font-medium">Total Impact Score</div>
-              <div className="text-2xl sm:text-3xl font-bold font-mono text-indigo-700 tabular-nums">
-                {currentFamily.termlyScore} <span className="text-xs font-sans text-slate-500 font-normal">pts</span>
-              </div>
-            </div>
-            <div className="hidden sm:block h-10 w-px bg-slate-200" />
-            <div className="w-full sm:w-auto border-t sm:border-t-0 pt-2 sm:pt-0 border-slate-200 text-xs grid grid-cols-3 sm:grid-cols-1 gap-2 sm:gap-1">
-              <div>
-                <span className="text-slate-500 block sm:inline">Last 7 days: </span>
-                <span className="font-mono font-semibold tabular-nums text-slate-800">+{currentFamily.weeklyScore}</span>
-              </div>
-              <div>
-                <span className="text-slate-500 block sm:inline">Last 30 days: </span>
-                <span className="font-mono font-semibold tabular-nums text-slate-800">+{currentFamily.monthlyScore}</span>
-              </div>
-              <div>
-                <span className="text-slate-500 block sm:inline">Rank: </span>
-                <span className="font-mono font-semibold tabular-nums text-indigo-700">
-                  {currentUserRank ? `#${currentUserRank.rank}` : '—'}
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <details className="mt-5 pt-4 border-t border-slate-100 group">
-          <summary className="cursor-pointer text-xs font-semibold text-indigo-700 list-none flex items-center gap-1.5 select-none">
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
+        <details className="group">
+          <summary className="cursor-pointer min-h-[44px] text-sm font-bold text-slate-950 list-none flex items-center gap-1.5 select-none">
             <ChevronDown className="w-4 h-4 transition-transform group-open:rotate-180" /> Where your points come from
           </summary>
           <div className="mt-3">
@@ -230,7 +213,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; on
             />
           </div>
 
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between text-[11px] sm:text-xs text-slate-500 mt-2 gap-1.5 sm:gap-2">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between text-xs text-slate-500 mt-2 gap-1.5 sm:gap-2">
             <span className="flex items-center gap-1.5">
               <span className="w-2.5 h-2.5 rounded-sm bg-[#0040A0] shrink-0 inline-block" />
               <span>Student habits{totalRaw > 0 ? ` (${Math.round((studentScore / totalRaw) * 100)}%)` : ''}</span>
@@ -241,72 +224,39 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; on
             </span>
           </div>
         </div>
+          <h3 className="mt-6 mb-2 text-sm font-bold text-slate-950">By category</h3>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 pt-1">
+          {categoryRules.map((cat) => {
+            const score = currentFamily.categoryScores[cat.id] || 0;
+            return (
+              <div key={cat.id} className="p-3.5 sm:p-4 rounded-lg border border-slate-200 bg-slate-50/50 space-y-2">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-semibold text-slate-900 truncate pr-2">{cat.name}</span>
+                  <span className="font-mono font-bold text-indigo-700 tabular-nums shrink-0">
+                    {score} <span className="font-normal text-slate-500">pts</span>
+                  </span>
+                </div>
+                <div className="text-xs text-slate-500 truncate">
+                  Weight: {cat.currentWeight}% · {cat.type === 'student' ? 'Student' : 'Parent'}
+                </div>
+                <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
+                  <div
+                    className={`h-full ${cat.type === 'student' ? 'bg-[#0040A0]' : 'bg-emerald-500'}`}
+                    style={{ width: `${Math.min(100, (score / topCategory) * 100)}%` }}
+                  />
+                </div>
+              </div>
+            );
+          })}
+        </div>
           </div>
         </details>
       </div>
-
-      {(role === 'parent' || role === 'student') && (
-        <div className="flex items-start gap-2.5 rounded-lg bg-slate-50 border border-slate-200 px-3.5 py-2.5 text-xs text-slate-600" title="Your family's rank is shown only to your family and the school. Other families cannot see it.">
-          <Lock className="w-4 h-4 shrink-0 text-slate-500 mt-0.5" />
-          <span><strong className="text-slate-800">Your family's rank is private.</strong> Only your family and the school can see it. The public leaderboard shows just the top families.</span>
-        </div>
-      )}
 
       <BadgeWall
         title="Family Recognition Badges"
         badges={badgesFor(FAMILY_BADGES, termActivities, currentUserRank)}
       />
-
-      {/* Children Overview Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-        {currentFamily.children.map((child) => {
-          const childActivities = termActivities.filter((a) => a.studentId === child.id && a.status !== 'voided');
-          const childPoints = childActivities.reduce((acc, a) => acc + a.rawPoints, 0);
-
-          return (
-            <div key={child.id} className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
-              <div>
-                <div className="flex items-center justify-between mb-3 sm:mb-4">
-                  <div className="flex items-center gap-3">
-                    <EditableAvatar name={child.name} avatarKey={`student:${child.id}`} size="md" role="student" rounded="xl" editable={role === 'parent' || isAwarder(currentUser)} />
-                    <div>
-                      <h3 className="text-sm sm:text-base font-bold text-slate-900">{child.name}</h3>
-                      <div className="text-xs text-slate-500">
-                        {child.yearGroup} · {child.className}
-                      </div>
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <span className="font-mono text-lg sm:text-xl font-bold tabular-nums text-slate-900">
-                      {childPoints} <span className="text-xs font-normal text-slate-500">pts</span>
-                    </span>
-                    <span className="block text-xs text-slate-500">this term</span>
-                  </div>
-                </div>
-
-                <div className="space-y-1.5 sm:space-y-2 mt-3 sm:mt-4 pt-3 sm:pt-4 border-t border-slate-100 text-xs">
-                  <div className="flex items-start justify-between text-slate-600 gap-2">
-                    <span className="shrink-0">Recent Highlights:</span>
-                    <span className="font-medium text-slate-800 text-right truncate">
-                      {childActivities[0]?.title || 'No awards yet this term'}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-slate-600">
-                    <span>Recorded Entries this Term:</span>
-                    <span className="font-mono font-semibold tabular-nums text-slate-800">
-                      {childActivities.length} verified records
-                    </span>
-                  </div>
-                </div>
-              </div>
-
-              <div className="mt-4 sm:mt-5 pt-3 border-t border-slate-100 text-xs text-slate-500 flex items-center justify-between">
-                <span className="truncate">Fair weighting: normalized</span>
-              </div>
-            </div>
-          );
-        })}
-      </div>
 
       {/* ACTIONABLE MESSAGES / COMMUNICATION EARNING BANNER */}
       {pendingActionMessages.length > 0 && (
@@ -320,7 +270,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; on
                 <h3 className="text-xs sm:text-sm font-bold text-slate-900">
                   School Message Awaiting Parent Confirmation
                 </h3>
-                <span className="text-[11px] sm:text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 self-start sm:self-auto">
+                <span className="text-xs font-semibold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded border border-emerald-200 self-start sm:self-auto">
                   Earn +5 Points
                 </span>
               </div>
@@ -330,7 +280,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; on
               <div className="pt-1.5 flex flex-wrap items-center gap-2.5 sm:gap-3">
                 <button
                   onClick={() => acknowledgeMessage(pendingActionMessages[0].id)}
-                  className="px-3 sm:px-3.5 py-1.5 bg-[#0040A0] text-white text-xs font-semibold rounded-lg hover:bg-indigo-700 transition-colors shadow-xs whitespace-nowrap"
+                  className="inline-flex items-center justify-center px-5 sm:px-5 min-h-[44px] bg-[#0040A0] text-white text-xs font-bold rounded-full hover:bg-indigo-700 transition-colors  whitespace-nowrap"
                 >
                   Confirm{(pendingActionMessages[0].pointsOnAcknowledge ?? 0) > 0 ? ` (+${pendingActionMessages[0].pointsOnAcknowledge} pts)` : ''}
                 </button>
@@ -346,48 +296,8 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; on
         </div>
       )}
 
-      {/* CATEGORY BREAKDOWN GRID */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
-          <div>
-            <h3 className="text-sm sm:text-base font-bold text-slate-900">Points Earned by Approved Category</h3>
-            <p className="text-xs text-slate-500">
-              How each category adds to your Impact Score, after the Fair Formula.
-            </p>
-          </div>
-          <span className="text-xs font-mono text-slate-500">
-            {categoryRules.length} categories
-          </span>
-        </div>
-
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 sm:gap-4 pt-1">
-          {categoryRules.map((cat) => {
-            const score = currentFamily.categoryScores[cat.id] || 0;
-            return (
-              <div key={cat.id} className="p-3.5 sm:p-4 rounded-lg border border-slate-200 bg-slate-50/50 space-y-2">
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-semibold text-slate-900 truncate pr-2">{cat.name}</span>
-                  <span className="font-mono font-bold text-indigo-700 tabular-nums shrink-0">
-                    {score} <span className="font-normal text-slate-500">pts</span>
-                  </span>
-                </div>
-                <div className="text-[11px] sm:text-xs text-slate-500 truncate">
-                  Weight: {cat.currentWeight}% · {cat.type === 'student' ? 'Student' : 'Parent'}
-                </div>
-                <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                  <div
-                    className={`h-full ${cat.type === 'student' ? 'bg-[#0040A0]' : 'bg-emerald-500'}`}
-                    style={{ width: `${Math.min(100, (score / topCategory) * 100)}%` }}
-                  />
-                </div>
-              </div>
-            );
-          })}
-        </div>
-      </div>
-
       {/* ACTIVITY FEED & CORRECTION REQUESTS LEDGER */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 shadow-xs space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <div>
             <h3 className="text-sm sm:text-base font-bold text-slate-900">
@@ -408,11 +318,11 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; on
               <EmptyState icon={<Award className="w-6 h-6" />} title="No points yet" description={role === 'parent' ? 'When your children or you earn points, each one will appear here with who gave it and why.' : 'Points will show here as soon as they are recorded.'} />
             </div>
           ) : (
-            familyActivities.map((act) => (
+            familyActivities.slice(0, allHistory ? undefined : 5).map((act) => (
               <div key={act.id} className="py-3.5 sm:py-4 flex flex-col md:flex-row md:items-center justify-between gap-3 sm:gap-4">
                 <div className="space-y-1">
-                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-[11px] sm:text-xs text-slate-500">
-                    <span className={`text-[10px] font-semibold uppercase px-1.5 py-0.5 rounded ${
+                  <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs text-slate-500">
+                    <span className={`text-[11px] font-semibold uppercase px-1.5 py-0.5 rounded ${
                       act.categoryType === 'student' 
                         ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' 
                         : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
@@ -436,17 +346,17 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; on
                   <p className="text-xs text-slate-600 leading-relaxed">{act.description}</p>
 
                   {act.status === 'voided' && (
-                    <div className="text-[11px] sm:text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded inline-block">Removed by the school and no longer counted</div>
+                    <div className="text-xs text-slate-600 bg-slate-100 px-2 py-0.5 rounded inline-block">Removed by the school and no longer counted</div>
                   )}
 
                   {act.status === 'under_review' && (
-                    <div className="text-[11px] sm:text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded inline-block">
+                    <div className="text-xs text-amber-700 bg-amber-50 px-2 py-0.5 rounded inline-block">
                       Correction request under teacher review
                     </div>
                   )}
 
                   {act.status === 'corrected' && (
-                    <div className="text-[11px] sm:text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded inline-block">
+                    <div className="text-xs text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded inline-block">
                       Record corrected by school ({act.correctionNote})
                     </div>
                   )}
@@ -470,19 +380,22 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; on
             ))
           )}
         </div>
+        {familyActivities.length > 5 && (
+          <button onClick={() => setAllHistory(!allHistory)} aria-expanded={allHistory} className="min-h-[48px] w-full rounded-full bg-slate-100 text-sm font-bold text-slate-950 hover:bg-slate-200">{allHistory ? 'Show fewer' : `Show all ${familyActivities.length}`}</button>
+        )}
       </div>
 
       {/* CORRECTION REQUEST MODAL */}
       {selectedActivityForCorrection && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs overflow-y-auto">
-          <div className="bg-white rounded-xl max-w-lg w-full p-4 sm:p-6 shadow-xl border border-slate-200 space-y-4 my-8">
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-950/55  overflow-y-auto">
+          <div className="bg-white rounded-2xl max-w-lg w-full p-4 sm:p-6 shadow-xl border border-slate-200 space-y-4 my-8">
             <div className="flex items-center justify-between pb-3 border-b border-slate-100">
               <h3 className="text-sm sm:text-base font-bold text-slate-900">
                 Request Activity Correction
               </h3>
               <button
                 onClick={() => setSelectedActivityForCorrection(null)}
-                className="text-slate-400 hover:text-slate-600 p-1 text-lg"
+                className="text-slate-500 hover:text-slate-600 p-1 text-lg"
                 aria-label="Close correction modal"
               >
                 ✕
@@ -525,7 +438,7 @@ export const ParentPortal: React.FC<{ onNavigateToCommunications: () => void; on
                 </button>
                 <button
                   type="submit"
-                  className="px-4 sm:px-5 py-2 text-xs font-semibold text-white bg-[#0040A0] rounded-lg hover:bg-indigo-700 transition-colors shadow-xs"
+                  className="inline-flex items-center justify-center px-5 sm:px-5 min-h-[44px] text-xs font-bold text-white bg-[#0040A0] rounded-full hover:bg-indigo-700 transition-colors "
                 >
                   Submit Request
                 </button>

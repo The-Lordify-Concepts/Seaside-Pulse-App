@@ -39,8 +39,7 @@ export const FairFormula: React.FC = () => {
 
   return (
     <div className="space-y-6">
-      <header className="bg-white rounded-xl border border-slate-200 p-5 sm:p-8 shadow-xs">
-        <div className="flex items-center gap-2 text-[11px] font-semibold uppercase tracking-wider text-indigo-600"><Scale className="w-4 h-4" /> The fair formula</div>
+      <header className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-8">
         <h1 className="mt-1 text-xl sm:text-3xl font-bold tracking-tight text-slate-900">How family points work</h1>
         <p className="mt-2 text-sm text-slate-600 max-w-2xl leading-relaxed">
           Points from the children are shared by the number of children, so a bigger family has no head start. Then the children's part counts for {studentPct}% and the parents' part for {parentPct}%. The result is your Impact Score for the term.
@@ -51,7 +50,7 @@ export const FairFormula: React.FC = () => {
             <div className="bg-[#0040A0] flex items-center justify-center" style={{ width: `${(sw / total) * 100}%` }}>{Math.round((sw / total) * 100)}% Student habits</div>
             <div className="bg-[#D02010] flex items-center justify-center" style={{ width: `${(pw / total) * 100}%` }}>{Math.round((pw / total) * 100)}% Parents</div>
           </div>
-          <p className="mt-1.5 text-[11px] text-slate-500">Designed mix across all categories, set by the school.</p>
+          <p className="mt-1.5 text-xs text-slate-500">Designed mix across all categories, set by the school.</p>
         </div>
 
         {mine && (
@@ -66,7 +65,7 @@ export const FairFormula: React.FC = () => {
       </header>
 
       <div className="grid lg:grid-cols-2 gap-6">
-        <section className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+        <section className="bg-white rounded-2xl border border-slate-200 p-5">
           <h2 className="text-base font-bold text-slate-900">Where points come from</h2>
           <ol className="mt-4 space-y-4">
             <Step n={1} title="Student habits">Teachers award points for punctuality, homework, projects, behaviour and class participation.</Step>
@@ -75,7 +74,7 @@ export const FairFormula: React.FC = () => {
           </ol>
         </section>
 
-        <section className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+        <section className="bg-white rounded-2xl border border-slate-200 p-5">
           <h2 className="text-base font-bold text-slate-900">A worked example</h2>
           <p className="text-xs text-slate-500 mt-1">An imaginary family, not a real one.</p>
           <table className="mt-3 w-full text-xs">
@@ -102,12 +101,12 @@ export const FairFormula: React.FC = () => {
         </section>
       </div>
 
-      <section className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+      <section className="bg-white rounded-2xl border border-slate-200 p-5">
         <h2 className="text-base font-bold text-slate-900">What each category is worth</h2>
         <div className="mt-3 grid sm:grid-cols-2 gap-x-8 gap-y-1 text-xs">
           {[...studentRules, ...parentRules].map((r) => (
             <div key={r.id} className="flex justify-between gap-3 py-1.5 border-b border-slate-100">
-              <span className="text-slate-700">{r.name}<span className="text-slate-400"> · {r.type === 'student' ? 'student' : 'parent'}</span></span>
+              <span className="text-slate-700">{r.name}<span className="text-slate-500"> · {r.type === 'student' ? 'student' : 'parent'}</span></span>
               <span className="font-mono text-slate-600 whitespace-nowrap">{r.currentWeight}%{r.maxPointsPerEntry ? ` · up to ${r.maxPointsPerEntry}/entry` : ''}</span>
             </div>
           ))}
@@ -115,12 +114,12 @@ export const FairFormula: React.FC = () => {
       </section>
 
       <div className="grid md:grid-cols-3 gap-4">
-        <section className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+        <section className="bg-white rounded-2xl border border-slate-200 p-5">
           <BadgeCheck className="w-5 h-5 text-emerald-600" />
           <h3 className="mt-2 text-sm font-bold text-slate-900">Every point is on record</h3>
           <p className="mt-1 text-xs text-slate-600 leading-relaxed">Each award shows who gave it, which student it was for, the category, and the date and time. Your family can see its own history and ask for a correction.</p>
         </section>
-        <section className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+        <section className="bg-white rounded-2xl border border-slate-200 p-5">
           <ShieldCheck className="w-5 h-5 text-[#0040A0]" />
           <h3 className="mt-2 text-sm font-bold text-slate-900">Safeguards against unfairness</h3>
           <ul className="mt-1 text-xs text-slate-600 leading-relaxed space-y-1 list-disc pl-4">
@@ -129,7 +128,7 @@ export const FairFormula: React.FC = () => {
             <li>Any change an administrator makes needs a written reason that is kept.</li>
           </ul>
         </section>
-        <section className="bg-white rounded-xl border border-slate-200 p-5 shadow-xs">
+        <section className="bg-white rounded-2xl border border-slate-200 p-5">
           <EyeOff className="w-5 h-5 text-slate-700" />
           <h3 className="mt-2 text-sm font-bold text-slate-900">Your rank is private</h3>
           <p className="mt-1 text-xs text-slate-600 leading-relaxed">
@@ -138,7 +137,7 @@ export const FairFormula: React.FC = () => {
         </section>
       </div>
 
-      <p className="text-center text-[11px] text-slate-400 flex items-center justify-center gap-1.5"><Users className="w-3 h-3" /> Questions about a score? Use Corrections on any point entry, or contact the school office.</p>
+      <p className="text-center text-xs text-slate-500 flex items-center justify-center gap-1.5"><Users className="w-3 h-3" /> Questions about a score? Use Corrections on any point entry, or contact the school office.</p>
     </div>
   );
 };

@@ -12,7 +12,7 @@ export const AuditLogModal: React.FC = () => {
 
   if (!canViewAuditLogs(currentUser)) {
     return (
-      <div className="bg-white rounded-xl border border-slate-200 p-8 shadow-xs text-center max-w-lg mx-auto my-12 space-y-4">
+      <div className="bg-white rounded-2xl border border-slate-200 p-8 text-center max-w-lg mx-auto my-12 space-y-4">
         <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-700 flex items-center justify-center mx-auto">
           <ShieldAlert className="w-6 h-6" />
         </div>
@@ -30,14 +30,9 @@ export const AuditLogModal: React.FC = () => {
   return (
     <div className="space-y-6 sm:space-y-8">
       {/* Header */}
-      <div className="bg-white rounded-xl border border-slate-200 p-4 sm:p-6 md:p-8 shadow-xs">
+      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 md:p-8">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
           <div>
-            <div className="flex items-center gap-2 text-[11px] sm:text-xs font-semibold uppercase tracking-wider text-indigo-600">
-              <span>Security & Accountability Protocol</span>
-              <span aria-hidden="true">·</span>
-              <span>{isFullAdmin ? 'School-Wide Ledger' : 'Teacher Personal Action Log'}</span>
-            </div>
             <h1 className="text-xl sm:text-2xl md:text-3xl font-bold tracking-tight text-slate-900 mt-1">
               {isFullAdmin ? 'Access & Integrity Audit Trail' : 'My Staff Action Audit Log'}
             </h1>
@@ -91,7 +86,7 @@ export const AuditLogModal: React.FC = () => {
           <h2 className="text-xs sm:text-sm font-bold text-slate-900">
             {isFullAdmin ? `System Event Log (${permittedLogs.length} Entries)` : `My Recorded Actions (${permittedLogs.length} Entries)`}
           </h2>
-          <span className="text-[11px] sm:text-xs font-mono text-slate-500">
+          <span className="text-xs font-mono text-slate-500">
             Cryptographic Integrity: Verified
           </span>
         </div>
@@ -123,17 +118,17 @@ export const AuditLogModal: React.FC = () => {
                     </td>
                     <td className="py-2.5 sm:py-3 px-3 sm:px-4 whitespace-nowrap">
                       <span className="font-semibold text-slate-900">{log.actorName || log.actor || '—'}</span>
-                      <span className="block text-slate-500 text-[11px]">{log.actorRole}</span>
+                      <span className="block text-slate-500 text-xs">{log.actorRole}</span>
                     </td>
                     <td className="py-2.5 sm:py-3 px-3 sm:px-4 whitespace-nowrap">
-                      <span className="font-mono text-[11px] sm:text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
+                      <span className="font-mono text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 text-slate-800 border border-slate-200">
                         {log.action}
                       </span>
                     </td>
                     <td className="py-2.5 sm:py-3 px-3 sm:px-4 text-slate-700 min-w-[200px] max-w-md leading-relaxed">
                       {log.details}
                     </td>
-                    <td className="py-2.5 sm:py-3 px-3 sm:px-4 text-right font-mono text-slate-400 text-[11px] whitespace-nowrap">
+                    <td className="py-2.5 sm:py-3 px-3 sm:px-4 text-right font-mono text-slate-500 text-xs whitespace-nowrap">
                       {log.ipHash || '—'}
                     </td>
                   </tr>

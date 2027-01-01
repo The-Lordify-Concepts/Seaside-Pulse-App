@@ -3,13 +3,13 @@ import { BookOpen } from 'lucide-react';
 import { usePulse } from '../context/PulseContext';
 import { useMessagingAvailable } from '../lib/capabilities';
 import { useAuth } from '../context/AuthContext';
-import { homeworkSubjects, jobsOf } from '../../shared/teaching';
+import { homeworkSubjects, jobsOf, postSubjects } from '../../shared/teaching';
 import { Btn, Field, inputCls } from './admin/ui';
 import { FormCard } from './ui/Form';
 
 /** The one thing teachers send home: the day's assignment, to a whole class. */
 export const AssignmentForm: React.FC<{ classNames: string[]; onDone: () => void }> = ({ classNames, onDone }) => {
-  const { run, busy, settings } = usePulse();
+  const { run, busy, settings, teachers, classTeam } = usePulse();
   const jobs = jobsOf(useAuth().currentUser);
   const whatsapp = useMessagingAvailable();
   const [className, setClassName] = useState(classNames[0] || '');
@@ -18,10 +18,14 @@ export const AssignmentForm: React.FC<{ classNames: string[]; onDone: () => void
   const [details, setDetails] = useState('');
   const [dueOn, setDueOn] = useState('');
 
-  // a subject teacher chooses from their own subjects in this class; whoever teaches the class everything, from the whole list
-  const mine = homeworkSubjects(jobs, className);
+  // a subject teacher chooses from their own subjects in this class; the class teacher, from the whole list
+  const mine = postSubjects(jobs, className);
   const choices = mine === 'any' ? settings.subjects : mine;
   const subject = choices.length === 1 ? choices[0] : choices.includes(picked) ? picked : '';
+
+  const ticks = homeworkSubjects(jobs, className);
+  const mineToTick = ticks === 'any' || ticks.includes(subject);
+  const ticker = [...new Set([...teachers.filter((t) => t.isActive !== false && t.teaching?.some((x) => x.className === className && x.subject === subject)).map((t) => t.name), ...classTeam.filter((m) => m.className === className && m.subject === subject).map((m) => m.name)])];
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -40,6 +44,7 @@ export const AssignmentForm: React.FC<{ classNames: string[]; onDone: () => void
           </div>
           <Field label="Assignment"><input required maxLength={120} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Workbook page 24, questions 1 to 10" className={inputCls} /></Field>
           <Field label="Instructions (optional)"><textarea rows={3} maxLength={2000} value={details} onChange={(e) => setDetails(e.target.value)} className={inputCls} /></Field>
+          {subject && !mineToTick && <p role="status" className="rounded-lg bg-slate-50 p-3 text-sm text-slate-800">{ticker.length ? `${ticker.join(' and ')} will tick who did it.` : `No one is recorded as the ${subject} teacher of ${className} yet, so nobody can tick it. Please tell the school office.`}</p>}
           <div className="flex justify-end gap-2">
             <Btn type="button" tone="quiet" onClick={onDone}>Cancel</Btn>
             <Btn type="submit" disabled={busy || !className || !subject.trim() || !title.trim()}>Send assignment</Btn>

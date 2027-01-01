@@ -19,13 +19,16 @@ export const csvEscape = (cell: CsvCell): string => {
 
 export const toCsv = (rows: CsvCell[][]): string => rows.map((r) => r.map(csvEscape).join(',')).join('\r\n');
 
-/** Minimal CSV parser (quotes, commas, newlines) for the student import. */
+/** Minimal CSV parser (quotes, commas, newlines) for the files people upload. Some computers save with
+ *  semicolons, and rows copied from a spreadsheet have tabs; the first line tells which. */
 export const parseCsv = (text: string): string[][] => {
   const rows: string[][] = [];
   let row: string[] = [];
   let cell = '';
   let inQuotes = false;
   const src = text.replace(/^\ufeff/, '');
+  const first = src.split(/[\r\n]/, 1)[0];
+  const comma = first.includes(',') ? ',' : first.includes('\t') ? '\t' : first.includes(';') ? ';' : ',';
   for (let i = 0; i < src.length; i++) {
     const ch = src[i];
     if (inQuotes) {
@@ -35,7 +38,7 @@ export const parseCsv = (text: string): string[][] => {
       } else if (ch === '"') inQuotes = false;
       else cell += ch;
     } else if (ch === '"') inQuotes = true;
-    else if (ch === ',') {
+    else if (ch === comma) {
       row.push(cell);
       cell = '';
     } else if (ch === '\n' || ch === '\r') {

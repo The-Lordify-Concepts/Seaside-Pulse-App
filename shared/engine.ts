@@ -8,7 +8,7 @@
 // handling are therefore written, and tested, once.
 // ============================================================
 import { normalizePhone } from './phone';
-import { SECONDARY_ARMS, SECTIONS, allClassNames, sectionOfClass, familyTitleFromSurname, fullName, parseSchoolClass, tidyName } from './school';
+import { SECONDARY_ARMS, SECTIONS, allClassNames, sectionOfClass, familyTitleFromSurname, fullName, sectionFromText, parseSchoolClass, tidyName } from './school';
 import type {
   AcademicTerm,
   AppSettings,
@@ -42,7 +42,7 @@ import type {
 import { DEFAULT_SETTINGS, canSeeFamilyDetail, canSeeStudentDetail, designation, emptyCategoryScores, publicFamilyView, scopeActivities, scopeAuditLogs, scopeCorrections, scopeFamilies, scopeParents, scopeStudents, isClassStaff, seesWholeSchool, taughtClassNames, teacherInScope, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, withSectionClasses, type Viewer } from './privacy';
 import { DEPARTMENTS, HOMEWORK_EXTRA_POINTS, isSenior, ruleSays, extraHomeworkLeft, homeworkClass, homeworkWeek, mayCheckHomework, takesSubject, weekOf } from './homework';
 import { classTeam, type TeamMember } from './classbook';
-import { classTeacherClasses, findSubject, homeworkSubjects, isSubjectOnly, jobLines, jobsOf, splitClasses, subjectFromText, subjectsIn, unsortedClasses, withAllClasses, type Jobs } from './teaching';
+import { classTeacherClasses, classesOfSection, findSubject, postSubjects, isSubjectOnly, jobLines, jobsOf, splitClasses, subjectFromText, subjectsIn, unsortedClasses, withAllClasses, type Jobs } from './teaching';
 import { eventsForSections, isDay, viewerSections, type CalendarRow } from './calendar';
 import { isMessageVisibleTo, notificationCounts, redactMessage, visibleMessagesFor } from './messages';
 import { effectivePoints, evaluateAwardFlags, rankFamilies } from './points';
@@ -563,9 +563,9 @@ const sendAssignment = (db: DbState, actor: Actor, a: { className: string; subje
   if (!title) return fail('Please say what the assignment is.');
   const details = String(a.details || '').trim().slice(0, 2000);
   const asked = String(a.subject || '').trim().slice(0, 60);
-  // a subject teacher sets homework in their own subjects
-  const mine = isAdmin(actor) || viewerSectionHas(actor, className) ? 'any' : homeworkSubjects(jobsOf(actor), className);
-  if (mine !== 'any' && !mine.length) return fail(`You are the class teacher of ${className}. Homework there comes from the subject teachers.`);
+  // a subject teacher sets homework in their own subjects, and the class teacher in any
+  const mine = isAdmin(actor) || viewerSectionHas(actor, className) ? 'any' : postSubjects(jobsOf(actor), className);
+  if (mine !== 'any' && !mine.length) return fail(`You have no subject in ${className} yet. Please ask the school office to add it.`);
   if (mine !== 'any' && asked && !findSubject(mine, asked)) return fail(`In ${className} you teach ${mine.join(' and ')}. Please choose one of your own subjects.`);
   const subject = (mine === 'any' ? findSubject(db.settings.subjects, asked) || asked : findSubject(mine, asked) || (mine.length === 1 ? mine[0] : '')) || 'Assignment';
   const dueOn = String(a.dueOn || '').trim();
@@ -1714,12 +1714,21 @@ export interface ImportRow {
   arm?: string;
   /** Optional: overrides the family named after the surname */
   family?: string;
+  /** Optional, senior classes only: Science, Arts or Commercial */
+  department?: string;
 }
 
 /** Passwords are hashed one at a time, so an import is sent in small batches. */
 export const IMPORT_BATCH = 50;
 const IMPORT_MAX = 100;
-const rowLine = (a: { offset?: number }, i: number) => (Number(a.offset) || 0) + i + 2;
+/** The row's number in the person's own file. */
+const rowLine = (a: { offset?: number; rows?: unknown[] }, i: number) => Number((a.rows?.[i] as { line?: number } | undefined)?.line) || (Number(a.offset) || 0) + i + 2;
+
+const DEPARTMENT_WORDS: [RegExp, Department][] = [[/^sciences?$/i, 'Science'], [/^(arts?|humanities)$/i, 'Arts'], [/^(commercials?|commerce|business)$/i, 'Commercial']];
+const readDepartment = (raw: unknown): Department | undefined => {
+  const t = String(raw || '').trim().replace(/\s+(department|dept\.?|class|student)$/i, '');
+  return DEPARTMENT_WORDS.find(([re]) => re.test(t))?.[1];
+};
 
 const importStudents = (db: DbState, actor: Actor, a: { rows: ImportRow[]; createAccounts?: boolean; offset?: number }): ActionResult<{ added: number; errors: string[] }> => {
   const d = requireAdmin(db, actor, 'import students');
@@ -1755,6 +1764,10 @@ const importStudents = (db: DbState, actor: Actor, a: { rows: ImportRow[]; creat
       db.families.push(fam);
     }
     const student: Student = { id: uid('stu'), name, familyId: fam.id, className: cls.name, classId: cls.id, yearGroup: String(r.yearGroup || '').trim() || cls.yearGroup, isActive: true };
+    const dep = readDepartment(r.department);
+    if (dep && !isSenior(cls.name)) errors.push(`Row ${line}: ${name} was added without a department, because departments start in Year 10.`);
+    else if (dep) student.department = dep;
+    else if (String(r.department || '').trim()) errors.push(`Row ${line}: ${name} was added, but “${r.department}” is not a department. Use Science, Arts or Commercial.`);
     db.students.push(student);
     fam.children.push(toChild(student));
     cls.studentIds.push(student.id);
@@ -1822,7 +1835,7 @@ const importTeachers = (db: DbState, actor: Actor, a: { rows: TeacherImportRow[]
   let added = 0;
   const updated = new Set<string>();
   /** Finds the classes named in one cell. Real Seaside classes that are missing are created. */
-  const classesFrom = (cell: unknown, line: number, name: string): string[] => {
+  const classesFrom = (cell: unknown, line: number, name: string, one = false): string[] => {
     const found: string[] = [];
     const add = (n: string) => { if (!found.includes(n)) found.push(n); };
     const ensure = (pc: { name: string; base: string; section: string; arm?: string }) => {
@@ -1834,6 +1847,10 @@ const importTeachers = (db: DbState, actor: Actor, a: { rows: TeacherImportRow[]
       return c.name;
     };
     splitClasses(cell).forEach((w) => {
+      const named = db.classes.some((k) => k.name.toLowerCase() === w.toLowerCase() && !k.isArchived);
+      const many = named ? undefined : classesOfSection(w);
+      if (many && one) return void errors.push(`Row ${line}: “${w}” is many classes. Under Class teacher of, name the class ${name} looks after.`);
+      if (many) return many.forEach((n) => { const x = parseSchoolClass(n); if (x && !('error' in x)) add(ensure(x)); });
       const pc = parseSchoolClass(w);
       if (pc && 'error' in pc && /needs an arm/.test(pc.error)) {
         // "Year 8" with no arm means both arms
@@ -1862,7 +1879,7 @@ const importTeachers = (db: DbState, actor: Actor, a: { rows: TeacherImportRow[]
     if (teacher && email && teacher.email && !isPlaceholderEmail(teacher.email) && !sameEmail(teacher.email)) return void errors.push(`Row ${line}: there is already a teacher called ${name} with another email address, so this row was skipped.`);
 
     const classes = classesFrom(r.classes, line, name);
-    const own = classesFrom(r.classTeacher, line, name);
+    const own = classesFrom(r.classTeacher, line, name, true);
     const teaching: TeachingJob[] = [];
     const subjects = String(r.subject || '').split(/[;|,/&\n]+/).map((x) => x.trim()).filter(Boolean);
     if (subjects.length && !classes.length) errors.push(`Row ${line}: no class was given for ${subjects.join(', ')}, so ${name} was not given it.`);
@@ -1897,6 +1914,150 @@ const importTeachers = (db: DbState, actor: Actor, a: { rows: TeacherImportRow[]
   if (added || more) audit(db, actor, 'IMPORT_TEACHERS', `Imported ${added} teacher${added === 1 ? '' : 's'} from a file and added to what ${more} already teach${more === 1 ? 'es' : ''} (${errors.length} note${errors.length === 1 ? '' : 's'}).`);
   const said = [added ? `${added} teacher${added === 1 ? '' : 's'} imported.` : '', more ? `${more} already here: their subjects and classes were added.` : ''].filter(Boolean).join(' ');
   return ok(said || 'No teachers were imported.', { added, updated: more, errors }, said ? 'success' : 'warning');
+};
+
+type ImportResult = ActionResult<{ added: number; updated?: number; errors: string[] }>;
+/** The same start for every file: who may do it, and how many rows at once. */
+const importRefused = (db: DbState, actor: Actor, rows: unknown, what: string): ImportResult | null => {
+  const no = (r: ActionResult): ImportResult => ({ ...r, data: { added: 0, errors: [r.message] } });
+  const d = requireAdmin(db, actor, what);
+  if (d) return no(d);
+  return (Array.isArray(rows) ? rows : []).length > IMPORT_MAX ? no(fail(`Send at most ${IMPORT_MAX} rows at a time.`)) : null;
+};
+const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+const importDone = (added: number, updated: number, errors: string[], said: string): ImportResult =>
+  ok(said, { added, updated, errors }, added || updated ? 'success' : errors.length ? 'warning' : 'info');
+
+export interface SubjectImportRow { subject: string; takenBy?: string }
+/** The school's subjects and who takes each. Subjects that are not in the file stay as they are. */
+const importSubjects = (db: DbState, actor: Actor, a: { rows: SubjectImportRow[]; offset?: number }): ImportResult => {
+  const d = importRefused(db, actor, a.rows, 'import subjects');
+  if (d) return d;
+  const errors: string[] = [];
+  let added = 0;
+  let updated = 0;
+  (a.rows || []).forEach((r, i) => {
+    const line = rowLine(a, i);
+    const { name, known } = subjectFromText(String(r.subject || ''), db.settings.subjects);
+    if (!name) return void errors.push(`Row ${line}: the subject is missing.`);
+    if (!known) {
+      if (db.settings.subjects.length >= SUBJECTS_MAX) return void errors.push(`Row ${line}: the list of subjects is full, so “${name}” was left out.`);
+      db.settings = { ...db.settings, subjects: [...db.settings.subjects, name] };
+      added++;
+    }
+    const who = String(r.takenBy || '').trim();
+    if (!who) return;
+    let rule: 'everyone' | SubjectRule;
+    if (/^(every|all\b|whole)/i.test(who)) rule = 'everyone';
+    else if (/^(chosen|selected|some|optional)/i.test(who)) rule = 'chosen';
+    else {
+      const parts = who.split(/[;|,/&+\n]+|\band\b/i).map((x) => x.trim()).filter(Boolean);
+      const wrong = parts.find((x) => !readDepartment(x));
+      if (wrong) return void errors.push(`Row ${line}: “${wrong}” under Taken by was not understood, so who takes ${name} was not changed. Write Everyone, Chosen students, or departments such as Science; Arts.`);
+      rule = DEPARTMENTS.filter((x) => parts.some((p) => readDepartment(p) === x));
+      if (rule.length === DEPARTMENTS.length) rule = 'everyone';
+    }
+    if (JSON.stringify(rule) === JSON.stringify(db.settings.subjectRules[name] || 'everyone')) return;
+    const { [name]: _old, ...others } = db.settings.subjectRules;
+    db.settings = { ...db.settings, subjectRules: rule === 'everyone' ? others : { ...others, [name]: rule } };
+    if (known) updated++;
+  });
+  if (added || updated) audit(db, actor, 'EDIT_SUBJECTS', `From a file: ${plural(added, 'subject')} added, and who takes ${plural(updated, 'other')} changed.`);
+  return importDone(added, updated, errors, `${plural(added, 'subject')} added.`);
+};
+
+export interface LeaderImportRow { name: string; email?: string; position?: string; section?: string }
+/** Heads of sections and the school's leaders. Another super admin is added by hand, never from a file. */
+const importLeaders = (db: DbState, actor: Actor, a: { rows: LeaderImportRow[]; offset?: number }): ImportResult => {
+  const d = importRefused(db, actor, a.rows, 'import school leaders');
+  if (d) return d;
+  const errors: string[] = [];
+  let added = 0;
+  (a.rows || []).forEach((r, i) => {
+    const line = rowLine(a, i);
+    const name = String(r.name || '').trim();
+    const email = String(r.email || '').trim();
+    const position = String(r.position || '').trim().replace(/\s+/g, ' ');
+    if (!name) return void errors.push(`Row ${line}: name is missing.`);
+    const has = db.users.find((u) => isLeader(u) && u.isActive !== false && (email ? u.email.toLowerCase() === email.toLowerCase() : u.name.toLowerCase() === name.toLowerCase()));
+    if (has) return void errors.push(`Row ${line}: ${name} already has a login as ${roleLabel(has)}.`);
+    if (/super|admin(istrator)?$/i.test(position)) return void errors.push(`Row ${line}: a Super Admin can change everything, so ${name} must be added by hand under People.`);
+    const short = position.toLowerCase().replace(/^human resources? /, 'hr ').replace(/^md$/, 'managing director').replace(/^head of (the )?school$/, 'head of schools');
+    const title = LEADER_TITLES.find((t) => t.toLowerCase() === short);
+    const section = title ? undefined : sectionFromText(r.section) || sectionFromText(position);
+    if (!title && !section) return void errors.push(`Row ${line}: “${position || 'no position'}” was not understood for ${name}. Use ${LEADER_TITLES.join(', ')}, or Head of Nursery, Head of Grade School, Head of Secondary School.`);
+    const made = addLeader(db, actor, title ? { name, email, role: 'executive', title } : { name, email, role: 'section_admin', section });
+    if (!made.ok) return void errors.push(`Row ${line}: ${name} could not be added (${made.message})`);
+    added++;
+  });
+  return importDone(added, 0, errors, `${plural(added, 'school leader')} added.`);
+};
+
+export interface DepartmentImportRow { name?: string; firstName?: string; otherNames?: string; surname?: string; className: string; arm?: string; department: string }
+/** Science, Arts or Commercial for students who are already in PULSE. */
+const importDepartments = (db: DbState, actor: Actor, a: { rows: DepartmentImportRow[]; offset?: number }): ImportResult => {
+  const d = importRefused(db, actor, a.rows, 'import departments');
+  if (d) return d;
+  const errors: string[] = [];
+  let updated = 0;
+  (a.rows || []).forEach((r, i) => {
+    const line = rowLine(a, i);
+    const name = fullName(r);
+    if (!name) return void errors.push(`Row ${line}: name is missing.`);
+    const department = readDepartment(r.department);
+    if (!department) return void errors.push(`Row ${line}: “${r.department || 'nothing'}” is not a department, so ${name} was not changed. Use Science, Arts or Commercial.`);
+    const pc = parseSchoolClass(r.className, r.arm);
+    // "Year 10" without an arm is enough when only one student there has the name
+    const base = pc && 'error' in pc && /needs an arm/.test(pc.error) ? String(pc.error).split(' needs')[0] : '';
+    if (pc && 'error' in pc && !base) return void errors.push(`Row ${line}: ${pc.error}`);
+    const wanted = (pc && !('error' in pc) ? pc.name : String(r.className || '').trim()).toLowerCase();
+    const hits = db.students.filter((s) => s.isActive !== false && s.name.toLowerCase() === name.toLowerCase() && (base ? s.className.startsWith(`${base} `) : s.className.toLowerCase() === wanted));
+    if (!hits.length) return void errors.push(`Row ${line}: no student called “${name}” was found in ${base || (pc && !('error' in pc) ? pc.name : r.className || 'that class')}.`);
+    if (hits.length > 1) return void errors.push(`Row ${line}: more than one student is called “${name}” there. Add the Arm.`);
+    if (!isSenior(hits[0].className)) return void errors.push(`Row ${line}: ${name} is in ${hits[0].className}. Departments start in Year 10.`);
+    if (hits[0].department === department) return;
+    hits[0].department = department;
+    updated++;
+  });
+  if (updated) audit(db, actor, 'SET_DEPARTMENTS', `From a file: changed the department of ${plural(updated, 'student')}.`);
+  return importDone(0, updated, errors, `${plural(updated, 'student')} given a department.`);
+};
+
+/** Files are always used in this order, because later ones need what earlier ones add. */
+export const SETUP_ORDER = ['subjects', 'leaders', 'students', 'parents', 'teachers', 'departments', 'calendar'] as const;
+export type SetupKind = (typeof SETUP_ORDER)[number];
+export const SETUP_ROWS_MAX = 2000;
+const SETUP_IMPORTS = { subjects: importSubjects, leaders: importLeaders, students: importStudents, parents: importParents, teachers: importTeachers, departments: importDepartments };
+export interface SetupCheck { kind: SetupKind; added: number; updated: number; errors: string[] }
+
+/** Tries all the files on a copy, one after another, and tells what would happen. Nothing is saved. */
+const checkSetup = (db: DbState, actor: Actor, a: { files: { kind: SetupKind; rows: unknown[] }[] }): ActionResult<{ files: SetupCheck[] }> => {
+  type R = ActionResult<{ files: SetupCheck[] }>;
+  const d = requireAdmin(db, actor, 'set up the school from files');
+  if (d) return d as R;
+  const files = (Array.isArray(a.files) ? a.files : []).filter((f) => SETUP_ORDER.includes(f?.kind) && Array.isArray(f.rows));
+  if (!files.length) return fail('Please choose at least one file.') as R;
+  if (files.some((f) => f.rows.length > SETUP_ROWS_MAX) || files.reduce((n, f) => n + f.rows.length, 0) > SETUP_ROWS_MAX * 2) return fail(`That is too much at once (at most ${SETUP_ROWS_MAX} rows in one file). Please do it in parts.`) as R;
+  const { users, students, parents, teachers, families, classes, settings, calendar } = db;
+  const copy = JSON.parse(JSON.stringify({ users, students, parents, teachers, families, classes, settings, calendar })) as Partial<DbState>;
+  const trial: DbState = { ...db, ...copy, auditLogs: [], messages: [], activities: [] };
+  const out = [...files].sort((x, y) => SETUP_ORDER.indexOf(x.kind) - SETUP_ORDER.indexOf(y.kind)).map(({ kind, rows }): SetupCheck => {
+    if (kind === 'calendar') {
+      const before = trial.calendar.length;
+      const r = importEvents(trial, actor, { events: rows as Partial<CalendarRow>[] });
+      return { kind, added: trial.calendar.length - before, updated: 0, errors: r.ok ? [] : [r.message] };
+    }
+    const sum: SetupCheck = { kind, added: 0, updated: 0, errors: [] };
+    for (let i = 0; i < rows.length; i += IMPORT_BATCH) {
+      // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      const r = (SETUP_IMPORTS[kind] as any)(trial, actor, { rows: rows.slice(i, i + IMPORT_BATCH), offset: i }) as ImportResult;
+      sum.added += r.data?.added || 0;
+      sum.updated += r.data?.updated || 0;
+      sum.errors.push(...(r.data?.errors || []));
+    }
+    return { ...sum, errors: sum.errors.slice(0, 300) };
+  });
+  return ok('Checked. Nothing has been saved yet.', { files: out }, 'info');
 };
 
 /** Anyone can change their own username. */
@@ -2081,6 +2242,10 @@ export const ACTIONS = {
   importStudents,
   importParents,
   importTeachers,
+  importSubjects,
+  importLeaders,
+  importDepartments,
+  checkSetup,
   setUsername,
   resetUsername,
   triggerAlert

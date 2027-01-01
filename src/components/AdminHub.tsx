@@ -12,7 +12,7 @@ import { CertificatesTab } from './admin/CertificatesTab';
 import { VoiceTab } from './admin/VoiceTab';
 import { PointsTab } from './admin/PointsTab';
 import { SettingsTab } from './admin/SettingsTab';
-import { ImportTab } from './admin/ImportTab';
+import { SetupTab } from './admin/SetupTab';
 import { NotificationsTab } from './admin/NotificationsTab';
 import { useMessagingAvailable } from '../lib/capabilities';
 import { CredentialsDialog } from './admin/ui';
@@ -37,7 +37,7 @@ const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: 'certificates', label: 'Certificates', icon: <Award className="w-4 h-4" /> },
   { id: 'rules', label: 'Rules and weights', icon: <Scale className="w-4 h-4" /> },
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
-  { id: 'import', label: 'Import people', icon: <FileUp className="w-4 h-4" /> },
+  { id: 'import', label: 'Set up from files', icon: <FileUp className="w-4 h-4" /> },
   { id: 'whatsapp', label: 'WhatsApp alerts', icon: <MessageCircle className="w-4 h-4" /> },
   { id: 'audit', label: 'Audit log', icon: <History className="w-4 h-4" /> }
 ];
@@ -92,7 +92,7 @@ export const AdminHub: React.FC<{ initial?: Section; extras?: React.ReactNode }>
           {section === 'certificates' && <CertificatesTab />}
           {section === 'rules' && <RulesAndWeightsModal />}
           {section === 'settings' && <SettingsTab />}
-          {section === 'import' && <ImportTab onCredentials={(r: RunResult) => r.credentials && setCreds(r.credentials)} />}
+          {section === 'import' && <SetupTab onCredentials={(r: RunResult) => r.credentials && setCreds(r.credentials)} />}
           {section === 'whatsapp' && <NotificationsTab />}
           {section === 'audit' && <AuditLogModal />}
         </div>

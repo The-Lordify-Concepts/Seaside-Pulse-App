@@ -61,6 +61,8 @@ const baseFromText = (raw: string, section?: Section): { base: string; section: 
   if (m) return { base: `Grade ${m[1]}`, section: 'Grade School' };
   m = t.match(/^(?:year|yr|y)\s*(\d{1,2})$/);
   if (m && +m[1] >= 7 && +m[1] <= 12) return { base: `Year ${+m[1]}`, section: 'Secondary School' };
+  m = t.match(/^(jss?|sss?)\s*([1-3])$/); // JSS 1 is Year 7, SS 1 is Year 10
+  if (m) return { base: `Year ${+m[2] + (m[1][0] === 'j' ? 6 : 9)}`, section: 'Secondary School' };
   m = t.match(/^(\d{1,2})$/); // a bare number, decided by the section column
   if (m && section === 'Secondary School' && +m[1] >= 7 && +m[1] <= 12) return { base: `Year ${+m[1]}`, section };
   if (m && section === 'Grade School' && +m[1] >= 1 && +m[1] <= 5) return { base: `Grade ${m[1]}`, section };

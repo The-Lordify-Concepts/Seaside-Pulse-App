@@ -1,7 +1,7 @@
 // Who teaches what. A person can be the class teacher of a class, teach one or more subjects in any
 // classes, or both. `assignedClasses` stays the full list of classes they work with (it decides whom
 // they may see); the jobs below say why. School leaders who also teach carry the same jobs.
-import { SCHOOL_CLASSES, sectionOfClass } from './school';
+import { SCHOOL_CLASSES, SECTIONS, sectionOfClass } from './school';
 import type { LinkedEntities, TeachingJob, UserRole } from '../src/types/pulse';
 
 export interface Jobs { assignedClasses?: string[]; classTeacherOf?: string[]; teaching?: TeachingJob[] }
@@ -40,13 +40,18 @@ export const unsortedClasses = (j: Jobs): string[] => {
 export const isSubjectOnly = (j: Jobs, className: string): boolean =>
   subjectsIn(j, className).length > 0 && !classTeacherClasses(j).includes(className);
 
-/** The subjects someone may set homework for: a list, or 'any' for those who teach the class everything. */
+/** The subjects whose homework someone ticks: a list, or 'any' for those who teach the class everything. */
 export const homeworkSubjects = (j: Jobs, className: string): string[] | 'any' => {
   if (!(j.assignedClasses || []).includes(className)) return [];
   if (unsortedClasses(j).includes(className)) return 'any';
   if (classTeacherClasses(j).includes(className) && !isSecondary(className)) return 'any';
   return subjectsIn(j, className);
 };
+
+/** The subjects someone may post homework for. A class teacher may post any subject's homework to
+ *  their own class; the subject teacher still ticks it. */
+export const postSubjects = (j: Jobs, className: string): string[] | 'any' =>
+  classTeacherClasses(j).includes(className) && (j.assignedClasses || []).includes(className) ? 'any' : homeworkSubjects(j, className);
 
 /** "Year 7 Alpha, Year 7 Beta, Year 8 Alpha, Year 8 Beta" is easier to read as "Year 7 to 8". */
 export const shortClasses = (names: string[]): string => {
@@ -107,6 +112,22 @@ export const subjectFromText = (raw: string, subjects: string[]): { name: string
   const text = raw.trim().replace(/\s+/g, ' ').slice(0, 60);
   const found = findSubject(subjects, text) || findSubject(subjects, SHORT_NAMES[text.toLowerCase()] || '');
   return { name: found || text, known: !!found };
+};
+
+/** "Grade School" or "Junior Secondary School" stands for every class in it. Junior is Year 7 to 9. */
+export const classesOfSection = (raw: string): string[] | undefined => {
+  if (/\d/.test(raw)) return undefined; // "Grade 3" is one class
+  const t = raw.toLowerCase().replace(/[^a-z]+/g, ' ').replace(/\b(the|all|every|classes|class|section|school|whole)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const all = /\b(all|whole|every)\b/i.test(raw);
+  const pick = (section: string, from = 0, to = 99) => SCHOOL_CLASSES.filter((c) => c.section === section && (section !== SECTIONS[2] || (+c.base.slice(5) >= from && +c.base.slice(5) <= to)))
+    .flatMap((c) => (c.arms.length ? c.arms.map((a) => `${c.base} ${a}`) : [c.base]));
+  if (!t) return all ? SECTIONS.flatMap((s) => pick(s)) : undefined;
+  if (/^(nursery|nur)$/.test(t)) return pick(SECTIONS[0]);
+  if (/^(grade|primary)$/.test(t)) return pick(SECTIONS[1]);
+  if (/^(secondary|high)$/.test(t)) return pick(SECTIONS[2]);
+  if (/^(junior( secondary| high)?|jss?)$/.test(t)) return pick(SECTIONS[2], 7, 9);
+  if (/^(senior( secondary| high)?|sss?)$/.test(t)) return pick(SECTIONS[2], 10, 12);
+  return undefined;
 };
 
 /** Splits "Year 7 to 12; Grade 3 and 4, Year 9 Alpha / Beta" into single classes.

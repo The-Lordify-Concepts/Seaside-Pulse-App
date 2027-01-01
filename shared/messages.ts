@@ -3,6 +3,8 @@
 // One source of truth for the Communications page, the header bell,
 // the Parent Portal, the Student Dashboard and the API server.
 // ============================================================
+import { mayCheckHomework } from './homework';
+import { classTeacherClasses, jobsOf } from './teaching';
 import type { Family, Message, SchoolClass, Student } from '../src/types/pulse';
 import { isClassStaff, seesWholeSchool, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, type Viewer } from './privacy';
 import { sectionOfClass } from './school';
@@ -102,6 +104,8 @@ export const isMessageVisibleTo = (m: Message, user: Viewer | null | undefined, 
     if (m.isAutomated) return false; // system notices stay out of the teacher inbox
     if (ids.includes(m.senderId)) return true; // messages I sent
     if (m.targetAudience === 'all' && m.senderRole !== 'parent') return true; // school-wide announcements
+    // homework someone else posted: for whoever ticks it, and for the class teacher
+    if (m.assignment && (mayCheckHomework(user as Parameters<typeof jobsOf>[0], m.assignment.className, m.assignment.subject) || classTeacherClasses(jobsOf(user as Parameters<typeof jobsOf>[0])).includes(m.assignment.className))) return true;
     if (m.senderRole === 'parent') {
       // replies from the families of my students
       if (m.recipientStaffId && ids.includes(m.recipientStaffId)) return true;

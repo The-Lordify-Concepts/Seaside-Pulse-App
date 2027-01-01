@@ -63,6 +63,9 @@ export const awardsInTerm = (awards: PointEntry[], activeTermId?: string): Point
 
 const counts = (a: PointEntry) => a.rawPoints > 0 && (a.status === 'approved' || a.status === 'corrected');
 
+/** A week from the register earns towards On Time Star only when it was on time every day, over three days or more. */
+const onTimeWeek = (a: PointEntry) => !a.attendance || (a.attendance.days.length >= 3 && a.attendance.days.every((d) => d.mark === 'present'));
+
 /** Monday-based week number, so Sunday and the Monday after it fall in different weeks. */
 const weekOf = (iso: string) => Math.floor((Math.floor(new Date(iso).getTime() / 86_400_000) + 3) / 7);
 
@@ -99,6 +102,6 @@ export const badgesFor = (kinds: BadgeKind[], termAwards: PointEntry[], family?:
       }));
     }
     const cats = BADGE_CATEGORIES[kind] || [];
-    return climb(kind, awards.filter((a) => cats.includes(a.categoryId)).map((a, i) => ({ at: a.timestamp, total: i + 1 })));
+    return climb(kind, awards.filter((a) => cats.includes(a.categoryId) && onTimeWeek(a)).map((a, i) => ({ at: a.timestamp, total: i + 1 })));
   });
 };

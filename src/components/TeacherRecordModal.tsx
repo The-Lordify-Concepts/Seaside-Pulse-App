@@ -89,8 +89,8 @@ const AwardForm: React.FC<Omit<TeacherRecordModalProps, 'isOpen'>> = ({ onClose,
   const jobs = jobsOf(currentUser);
   const chosenClasses = who === 'student' ? (student ? [student.className] : []) : who === 'class' ? [...new Set(permitted.filter((s) => group.includes(s.id)).map((s) => s.className))] : [];
   const runs = (c: string) => isAdmin(currentUser) || (currentUser?.role === 'section_admin' && sectionOfClass(classes.find((k) => k.name === c) || { name: c }) === currentUser.linkedEntities.section);
-  // the class teacher keeps the register, so a subject teacher does not see it
-  const noRegister = chosenClasses.length ? chosenClasses.some((c) => !runs(c) && isSubjectOnly(jobs, c)) : who !== 'parent' && classNames.length > 0 && classNames.every((c) => !runs(c) && isSubjectOnly(jobs, c));
+  // attendance comes from the class teacher's daily register, so teachers do not give it by hand
+  const noRegister = chosenClasses.length ? chosenClasses.some((c) => !runs(c)) : who !== 'parent' && classNames.length > 0 && classNames.every((c) => !runs(c));
   const rules = categoryRules.filter((r) => (allKinds || r.type === wanted) && !(noRegister && r.id === 'attendance_punctuality'));
   const rule = rules.find((r) => r.id === categoryId) || (noRegister ? rules.find((r) => r.id === 'participation') : undefined) || rules[0];
   const mySubjects = rule?.id === 'attendance_punctuality' || !chosenClasses.length ? [] : subjectsIn(jobs, chosenClasses[0]).filter((s) => chosenClasses.every((c) => subjectsIn(jobs, c).includes(s)));

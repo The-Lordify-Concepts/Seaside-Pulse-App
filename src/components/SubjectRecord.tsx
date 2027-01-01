@@ -1,11 +1,12 @@
 import React, { useState } from 'react';
-import { Check, ChevronDown, NotebookPen, UserMinus, X } from 'lucide-react';
+import { CalendarCheck, Check, ChevronDown, Clock, NotebookPen, UserMinus, X } from 'lucide-react';
 import { usePulse } from '../context/PulseContext';
 import { awardsInTerm } from '../../shared/badges';
-import { homeworkTotal, subjectRecords, type Period, type SubjectRecord } from '../../shared/classbook';
+import { homeworkTotal, inPeriod, subjectRecords, type Period, type SubjectRecord } from '../../shared/classbook';
 import { weekOf } from '../../shared/homework';
 import { effectivePoints } from '../../shared/points';
-import type { Family, HomeworkItem } from '../types/pulse';
+import { attendanceTotal, attendanceWords } from '../../shared/register';
+import type { AttendanceMark, Family, HomeworkItem, PointEntry } from '../types/pulse';
 import { Segmented } from './ui/Form';
 
 const day = (at: string) => new Date(at).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -20,6 +21,30 @@ const RESULT: Record<HomeworkItem['result'], { word: string; icon: typeof Check;
   done: { word: 'Done', icon: Check, look: 'bg-emerald-100 text-emerald-900' },
   missed: { word: 'Not done', icon: X, look: 'bg-red-100 text-red-900' },
   excused: { word: 'Absent, not counted', icon: UserMinus, look: 'bg-slate-200 text-slate-800' }
+};
+
+const MARK: Record<AttendanceMark, { word: string; icon: typeof Check; look: string }> = {
+  present: { word: 'On time', icon: Check, look: 'bg-emerald-100 text-emerald-900' },
+  late: { word: 'Late', icon: Clock, look: 'bg-amber-100 text-amber-950' },
+  absent: { word: 'Absent', icon: UserMinus, look: 'bg-red-100 text-red-900' }
+};
+/** One child's days in the register. Nothing is shown until a day has been marked. */
+export const AttendanceDays: React.FC<{ awards: PointEntry[] }> = ({ awards }) => {
+  const total = attendanceTotal(awards);
+  if (!total.days) return null;
+  const days = awards.flatMap((a) => a.attendance?.days || []).sort((a, b) => b.date.localeCompare(a.date));
+  return (
+    <details className="group rounded-xl bg-slate-50 px-4">
+      <summary className="flex min-h-[56px] cursor-pointer list-none items-center gap-3 py-3 [&::-webkit-details-marker]:hidden">
+        <CalendarCheck className="h-5 w-5 shrink-0 text-[#0040A0]" aria-hidden="true" />
+        <span className="min-w-0 flex-1 text-sm font-bold text-slate-950">{attendanceWords(total)}</span>
+        <ChevronDown className="h-5 w-5 shrink-0 text-slate-600 transition-transform group-open:rotate-180" aria-hidden="true" />
+      </summary>
+      <ul aria-label="Days in the register" className="grid gap-2 pb-4 sm:grid-cols-2">
+        {days.map((d) => { const { word, icon: Icon, look } = MARK[d.mark]; return <li key={d.date} className="flex items-center justify-between gap-3 rounded-lg bg-white px-3 py-2 text-sm text-slate-950">{day(`${d.date}T12:00:00Z`)}<span className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2.5 py-1 text-xs font-bold ${look}`}><Icon className="h-3.5 w-3.5" aria-hidden="true" />{word}</span></li>; })}
+      </ul>
+    </details>
+  );
 };
 
 export const PeriodSwitch: React.FC<{ value: 'week' | 'term'; onChange: (v: 'week' | 'term') => void }> = ({ value, onChange }) => (
@@ -113,6 +138,7 @@ export const SubjectsCard: React.FC<{ family: Family }> = ({ family }) => {
           : total.done === total.set ? <><b>{first} did all {total.set === 1 ? 'the homework' : `${total.set} pieces of homework`}</b> {time === 'week' ? 'this week' : 'this term'}. Well done!</>
           : <><b>{first} did {total.done} of {total.set} pieces of homework</b> {time === 'week' ? 'this week' : 'this term'}. Something was not done in {missed.length > 1 ? `${missed.slice(0, -1).join(', ')} and ${missed[missed.length - 1]}` : missed[0]}.</>}
       </p>
+      <div className="mt-3" key={`days-${child.id}-${time}`}><AttendanceDays awards={inPeriod(own, periodOf(time))} /></div>
       {records.length > 0 && <div className="mt-2" key={`${child.id}-${time}`}><SubjectList records={records} /></div>}
     </section>
   );

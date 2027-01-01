@@ -4,7 +4,7 @@ import { usePulse, type RunResult } from '../../context/PulseContext';
 import { parseCsv } from '../../../shared/csv';
 import { WordError, cannotRead, isWordFile, readWordFile, wordRows } from '../../../shared/word';
 import { IMPORT_BATCH, type ActionName, type SetupCheck } from '../../../shared/engine';
-import { SETUP_FILES, SETUP_ORDER, blankFile, readSetup, recognise, sharedSurnames, withFamilies, type SetupKind, type SetupRow } from '../../../shared/setup';
+import { SECTION_FILES, SECTION_KEYS, SECTION_NAMES, SETUP_FILES, SETUP_ORDER, blankFile, readSetup, recognise, sharedSurnames, withFamilies, type SetupKind, type SetupRow } from '../../../shared/setup';
 import type { CalendarRow } from '../../../shared/calendar';
 import type { TempCredential } from '../../lib/api';
 import { downloadCsv } from '../../utils/download';
@@ -134,9 +134,18 @@ export const SetupTab: React.FC<{ onCredentials?: (r: RunResult) => void }> = ({
         <ul className="divide-y divide-slate-100">
           {SETUP_ORDER.map((k) => (
             <li key={k} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1"><p className="text-sm font-bold text-slate-950">{SETUP_FILES[k].label} {inPulse[k] !== undefined && <Pill tone="blue">{inPulse[k]} in PULSE</Pill>}</p><p className="mt-0.5 text-xs leading-relaxed text-slate-700">{SETUP_FILES[k].about}</p></div>
-              <Btn tone="quiet" className="shrink-0" aria-label={`Blank ${SETUP_FILES[k].label} file`} onClick={() => downloadCsv(`pulse-${k}.csv`, blankFile(k, { subjects: settings.subjects, rules: settings.subjectRules, students }))}><Download className="h-4 w-4" /> Blank file</Btn>
-            </li>
+              <div className="min-w-0 flex-1"><p className="text-sm font-bold text-slate-950">{SETUP_FILES[k].label} {inPulse[k] !== undefined && <Pill tone="blue">{inPulse[k]} in PULSE</Pill>}</p><p className="mt-0.5 text-xs leading-relaxed text-slate-700">{SETUP_FILES[k].about}{SECTION_FILES[k] && ' There is a blank file for each section, because the classes and columns are different. Use the one for the section you are filling in.'}</p></div>
+              {SECTION_FILES[k] ? (
+                <div className="flex shrink-0 flex-wrap gap-2" role="group" aria-label={`Blank ${SETUP_FILES[k].label} files, one for each section`}>
+                  {SECTION_KEYS.map((sk) => (
+                    <Btn key={sk} tone="quiet" title={SECTION_FILES[k]![sk].about} aria-label={`Blank ${SETUP_FILES[k].label} file for ${SECTION_NAMES[sk]}`} onClick={() => downloadCsv(`pulse-${k}-${sk}.csv`, SECTION_FILES[k]![sk].blank)}><Download className="h-4 w-4" /> {SECTION_NAMES[sk]}</Btn>
+                  ))}
+                </div>
+              ) : (
+                <Btn tone="quiet" className="shrink-0" aria-label={`Blank ${SETUP_FILES[k].label} file`} onClick={() => downloadCsv(`pulse-${k}.csv`, blankFile(k, { subjects: settings.subjects, rules: settings.subjectRules, students }))}><Download className="h-4 w-4" /> Blank file</Btn>
+            
+              )}
+</li>
           ))}
         </ul>
       </Card>

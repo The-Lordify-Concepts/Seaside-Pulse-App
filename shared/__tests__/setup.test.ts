@@ -122,3 +122,31 @@ describe('files that set up the school', () => {
     expect(parseSchoolClass('SS2', 'B')).toMatchObject({ name: 'Year 11 Beta' });
   });
 });
+
+describe('a blank file for each section', () => {
+  it('reads every section blank as examples only, and each one is recognised', async () => {
+    const { SECTION_FILES, SECTION_KEYS, readSetup, recognise } = await import('../setup');
+    for (const kind of ['students', 'teachers'] as const) {
+      for (const sk of SECTION_KEYS) {
+        const blank = SECTION_FILES[kind]![sk].blank;
+        expect(recognise(blank)).toBe(kind);
+        const r = readSetup(kind, blank);
+        expect(r.missing).toEqual([]);
+        expect(r.rows).toEqual([]);
+        expect(r.examples).toBe(blank.length - 1);
+      }
+    }
+  });
+
+  it('teacher blanks all carry a Subject column', async () => {
+    const { SECTION_FILES, SECTION_KEYS } = await import('../setup');
+    for (const sk of SECTION_KEYS) expect(SECTION_FILES.teachers![sk].blank[0]).toContain('Subject');
+  });
+
+  it('nursery and grade students have no arm or department column; secondary has both', async () => {
+    const { SECTION_FILES } = await import('../setup');
+    expect(SECTION_FILES.students!.nursery.blank[0]).toEqual(['First name', 'Other names', 'Surname', 'Class']);
+    expect(SECTION_FILES.students!.grade.blank[0]).toEqual(['First name', 'Other names', 'Surname', 'Class']);
+    expect(SECTION_FILES.students!.secondary.blank[0]).toEqual(expect.arrayContaining(['Arm', 'Department']));
+  });
+});

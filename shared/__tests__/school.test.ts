@@ -174,3 +174,14 @@ describe('importing teachers with their classes', () => {
     expect(db.classes.find((c) => c.name === 'Year 9 Beta')!.teacherIds.length).toBe(1);
   });
 });
+
+describe('arms only exist in the secondary school', () => {
+  it('refuses an arm on a nursery or grade class', () => {
+    expect(parseSchoolClass('Grade 3', 'Red')).toEqual({ error: expect.stringContaining('no arms') });
+    expect(parseSchoolClass('Nursery 2', 'Alpha')).toEqual({ error: expect.stringContaining('no arms') });
+  });
+  it('still reads the secondary arm and plain grade classes', () => {
+    expect(parseSchoolClass('Year 8', 'Beta')).toMatchObject({ name: 'Year 8 Beta' });
+    expect(parseSchoolClass('Grade 3')).toMatchObject({ name: 'Grade 3' });
+  });
+});

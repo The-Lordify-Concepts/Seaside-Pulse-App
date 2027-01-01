@@ -127,6 +127,29 @@ select:not([multiple]) {
 .points-box::-webkit-inner-spin-button { appearance: none; }
 .points-box:focus { outline: 3px solid #4f85de; }
 
+/* What is being worked on now comes forward: the box grows, lifts and is ringed in blue, and its name turns blue.
+   The press of a finger grows a button or a choice in the same way. */
+input:not([type='checkbox'], [type='radio'], [type='range'], [type='file']), select, textarea { transition: scale 0.18s cubic-bezier(0.3, 1.4, 0.5, 1), border-color 0.15s, box-shadow 0.15s, background-color 0.15s; }
+input:focus:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], :read-only), select:focus, textarea:focus {
+  scale: 1.03; box-shadow: 0 0 0 4px rgb(47 107 216 / 0.38), 0 18px 30px -12px rgb(0 47 125 / 0.6);
+}
+@media (max-width: 639px) { input:focus:not([type='checkbox'], [type='radio'], [type='range'], [type='file'], :read-only), select:focus, textarea:focus { scale: 1.05; } }
+.relative:has(> :is(input, select, textarea)) > svg.absolute { z-index: 1; pointer-events: none; }
+.relative:has(> :is(input, select, textarea):focus) > svg.absolute { color: #0040a0; scale: 1.2; }
+label > span:first-child { transition: color 0.15s; }
+label:has(> :is(input:not([type='checkbox'], [type='radio']), select, textarea):focus) > span:first-child,
+div:has(> .relative > input:focus) > label, div:has(> .relative > input:focus) > div > label { color: #0040a0; }
+button.rounded-full, .pick { transition: scale 0.16s cubic-bezier(0.3, 1.4, 0.5, 1), transform 0.14s ease-out, box-shadow 0.15s, border-color 0.15s, background-color 0.15s; }
+button.rounded-full:not(:disabled):is(:focus-visible, :active) { scale: 1.06; }
+.pick:is(:active, :focus-within) { scale: 1.025; }
+@media (hover: hover) { button.rounded-full:not(:disabled):hover { scale: 1.04; } }
+
+/* The sign-in page: writing straight on the garden, with a soft light behind the letters */
+.on-garden :is(h1, h2, p, label) { color: #0b1020; }
+.on-garden :is(h1, h2, p, label, button.underline, .badge-names) { text-shadow: 0 0 2px #fff, 0 0 4px #fff, 0 0 7px #fff, 0 0 11px #fff, 0 0 18px #fff, 0 0 26px rgb(255 255 255 / 0.8); }
+.on-garden :is(p, label) { font-weight: 700; }
+.on-garden button[type='submit']:disabled { opacity: 1; background: #47679f; } /* solid, so no flowers show through the words */
+
 /* Tick boxes, round choices and switches */
 input:is([type='checkbox'], [type='radio']):not(.opacity-0, .sr-only) {
   appearance: none; flex-shrink: 0; width: 1.5rem; height: 1.5rem; margin: 0; border: 2px solid #6f7f9d; border-radius: 0.5rem; background: #fff center / 100% no-repeat;

@@ -7,10 +7,10 @@ import { Card, Pill } from './ui';
 
 /** What each part of the school is doing. Section admins see their own section only. */
 export const OverviewTab: React.FC<{ section?: string }> = ({ section }) => {
-  const { classes, students, teachers, activities, calendar, homework } = usePulse();
+  const { classes, students, teachers, activities, calendar, homework, registers } = usePulse();
   const rows = useMemo(
-    () => sectionOverview({ classes, students, teachers, activities, calendar, homework }).filter((r) => !section || r.section === section),
-    [classes, students, teachers, activities, calendar, homework, section]
+    () => sectionOverview({ classes, students, teachers, activities, calendar, homework, registers }).filter((r) => !section || r.section === section),
+    [classes, students, teachers, activities, calendar, homework, registers, section]
   );
   return (
     <div className="space-y-5">

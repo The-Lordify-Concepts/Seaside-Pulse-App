@@ -16,6 +16,8 @@ import {
   KeyRound
 } from 'lucide-react';
 import loginLogos from '../assets/brand/login-logos.png';
+import gardenTall from '../assets/brand/garden-tall.webp';
+import gardenWide from '../assets/brand/garden-wide.webp';
 import { AchievementBadge } from './ui/Visuals';
 import { PhoneSignIn } from './PhoneSignIn';
 import { Btn, Field, inputCls } from './admin/ui';
@@ -115,34 +117,41 @@ export const LoginPage: React.FC = () => {
   const showDemo = visibleDemoAccounts.length > 0;
 
   return (
-    <div className="app-sky min-h-screen flex flex-col justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="relative isolate flex min-h-screen flex-col justify-center overflow-hidden bg-[#bcd6f4] px-4 py-6 sm:px-6 sm:py-10 lg:px-8">
+      {/* The garden stays still behind the page. Phones get the tall picture, wide screens the wide one. */}
+      <picture aria-hidden="true">
+        <source media="(min-aspect-ratio: 1/1)" srcSet={gardenWide} />
+        <img src={gardenTall} alt="" className="fixed inset-x-0 top-0 -z-10 h-lvh w-full object-cover object-bottom" />
+      </picture>
+
       {/* The school's logo row, exactly as on its slides. On this screen only. */}
+      <div className="mx-auto mb-5 w-full max-w-3xl rounded-2xl bg-white px-3 py-2.5 shadow-lg sm:px-6 sm:py-3">
       <img
         src={loginLogos}
         width={1280}
         height={144}
         alt="Seaside Heights, The Seaside Schools, Association of International School Educators of Nigeria, Association of Private Educators in Nigeria"
-        className="relative block mx-auto w-full max-w-3xl h-auto mb-6 mix-blend-multiply"
+        className="block h-auto w-full"
       />
-
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <h1 className="text-4xl font-extrabold tracking-tight text-slate-950">
-          Sign in to PULSE
-        </h1>
-        <p className="mt-1 text-xs sm:text-sm text-slate-600">
-          The Seaside Schools · Parents Leaderboard & Communications
-        </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-3">
-          <AchievementBadge kind="champion" size="sm" />
-          <AchievementBadge kind="punctuality" size="sm" />
-          <AchievementBadge kind="kindness" size="sm" />
-          <AchievementBadge kind="parent" size="sm" />
-        </div>
       </div>
 
-      <div className="mt-6 sm:mt-8 sm:mx-auto sm:w-full sm:max-w-xl space-y-6">
+      <div className="space-y-5 sm:mx-auto sm:w-full sm:max-w-xl">
         {/* Primary Login Card */}
-        <div className="bg-white py-6 sm:py-8 px-5 sm:px-10 shadow-sm border border-slate-200 rounded-2xl space-y-6">
+        <div className="bg-white py-6 sm:py-8 px-5 sm:px-10 shadow-xl border border-slate-200 rounded-2xl space-y-6">
+          <div className="text-center">
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-950">
+              Sign in to PULSE
+            </h1>
+            <p className="mt-1 text-xs sm:text-sm text-slate-700">
+              The Seaside Schools · Parents Leaderboard & Communications
+            </p>
+            <div className="mt-4 grid grid-cols-4 justify-items-center gap-1 sm:flex sm:justify-center sm:gap-3">
+              <AchievementBadge kind="champion" size="sm" />
+              <AchievementBadge kind="punctuality" size="sm" />
+              <AchievementBadge kind="kindness" size="sm" />
+              <AchievementBadge kind="parent" size="sm" />
+            </div>
+          </div>
           {errorMsg && (
             <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -275,7 +284,7 @@ export const LoginPage: React.FC = () => {
         )}
 
         {/* Safe School Assurance Note */}
-        <div className="text-center text-xs text-slate-600 space-y-1">
+        <div className="mx-auto w-fit space-y-1 rounded-2xl bg-white px-5 py-2.5 text-center text-xs text-slate-700 shadow-lg">
           <p>The Seaside Schools · PULSE</p>
           <p>Family ranks are private to each family and the school</p>
         </div>

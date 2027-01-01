@@ -216,6 +216,32 @@ export interface HomeworkWeek {
   items: HomeworkItem[];
 }
 
+export type AttendanceMark = 'present' | 'late' | 'absent';
+/** One class's register for one school day. Everyone is in exactly one of the three lists. */
+export interface RegisterDay {
+  id: string;
+  className: string;
+  /** The school day it is for, YYYY-MM-DD */
+  date: string;
+  /** The Monday of that week */
+  week: string;
+  termId: string;
+  at: string;
+  byId: string;
+  byName: string;
+  /** In school and on time */
+  present: string[];
+  late: string[];
+  absent: string[];
+}
+export interface AttendanceDay { date: string; mark: AttendanceMark; at: string }
+export interface AttendanceWeek {
+  week: string;
+  /** The points the days give, before any correction */
+  base: number;
+  days: AttendanceDay[];
+}
+
 export interface PointEntry {
   id: string;
   familyId: string;
@@ -232,6 +258,8 @@ export interface PointEntry {
   subject?: string;
   /** Set on the one entry a child has for each week's homework */
   homework?: HomeworkWeek;
+  /** Set on the one entry a child has for each week's register */
+  attendance?: AttendanceWeek;
   description: string;
   rawPoints: number;
   timestamp: string;

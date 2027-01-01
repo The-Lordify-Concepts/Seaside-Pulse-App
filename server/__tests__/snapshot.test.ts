@@ -1,3 +1,4 @@
+import { registerDays } from '../../shared/register';
 import { describe, expect, it } from 'vitest';
 import { applyChange, changeBetween, changeSql, copy, keep } from '../snapshot';
 import { buildClientState, isEverydayAction, migrateDb, runAction, type ActionName, type Actor, type DbState } from '../../shared/engine';
@@ -96,6 +97,8 @@ describe('everyday actions on the light copy', () => {
     batchAwardPoints: (db) => ({ studentIds: db.students.slice(0, 4).map((s) => s.id), categoryId: 'projects', title: 'Fair', points: 5 }),
     checkHomework: (db) => ({ className: db.students[0].className, subject: 'Mathematics', title: `Page ${db.homework.length}`, missed: [db.students[0].id] }),
     removeHomework: (db) => ({ id: db.homework[1]?.id }),
+    takeRegister: (db) => ({ className: db.students[0].className, date: registerDays(db.calendar, undefined, db.terms.find((t) => t.status === 'active')!.startedAt)[0], late: [db.students[0].id] }),
+    removeRegister: (db) => ({ id: db.registers[0]?.id }),
     sendMessage: () => ({ targetAudience: 'all', title: 'Sports day', body: 'Please confirm', requiresAcknowledgement: true }),
     replyToMessage: (db) => ({ messageId: db.messages.find((m) => m.title === 'Sports day')?.id, body: 'Thank you' }),
     markRead: () => ({}),

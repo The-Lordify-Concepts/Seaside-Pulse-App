@@ -3,6 +3,7 @@
 import type { HomeworkItem, PointEntry, Student, Teacher } from '../src/types/pulse';
 import { homeworkClass, takesSubject, weekOf, type SubjectRules } from './homework';
 import { effectivePoints } from './points';
+import { attendanceTotal, type AttendanceTotal } from './register';
 import { classTeacherClasses } from './teaching';
 
 /** Who teaches a class. Without a subject, it is the class teacher. Names only. */
@@ -32,7 +33,7 @@ export interface SubjectRecord {
 
 /** 'term' for everything in the list, or one week (its Monday). */
 export type Period = 'term' | { week: string };
-const within = (a: PointEntry, p: Period) => p === 'term' || (a.homework ? a.homework.week : weekOf(a.timestamp)) === p.week;
+const within = (a: PointEntry, p: Period) => p === 'term' || (a.homework?.week || a.attendance?.week || weekOf(a.timestamp)) === p.week;
 export const inPeriod = (awards: PointEntry[], p: Period): PointEntry[] => awards.filter((a) => a.status !== 'voided' && within(a, p));
 
 /** One child's subjects, in alphabetical order. `awards` are that child's own, in the running term.
@@ -72,7 +73,7 @@ export const homeworkTotal = (records: Pick<SubjectRecord, 'set' | 'done'>[]) =>
 /** Half or less done, once there is enough homework to say so. */
 export const needsAWord = (t: { set: number; done: number }): boolean => t.set >= 2 && t.done * 2 <= t.set;
 
-export interface ClassRow { student: Student; records: SubjectRecord[]; set: number; done: number; points: number }
+export interface ClassRow { student: Student; records: SubjectRecord[]; set: number; done: number; points: number; attendance: AttendanceTotal }
 export interface ClassBook {
   rows: ClassRow[];
   subjects: { subject: string; teachers: string[]; set: number; done: number }[];
@@ -87,7 +88,7 @@ export const classBook = (className: string, students: Student[], awards: PointE
   const rows = students.filter((s) => s.isActive !== false && s.className === className).sort((a, b) => a.name.localeCompare(b.name)).map((student): ClassRow => {
     const own = byStudent.get(student.id) || [];
     const records = subjectRecords(student, own, team, rules, period);
-    return { student, records, ...homeworkTotal(records), points: inPeriod(own, period).reduce((n, a) => n + effectivePoints(a), 0) };
+    return { student, records, ...homeworkTotal(records), attendance: attendanceTotal(inPeriod(own, period)), points: inPeriod(own, period).reduce((n, a) => n + effectivePoints(a), 0) };
   });
   const names = [...new Set(rows.flatMap((r) => r.records.map((x) => x.subject)))].sort((a, b) => a.localeCompare(b));
   const all = names.map((subject) => {

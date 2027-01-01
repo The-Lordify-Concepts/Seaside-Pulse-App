@@ -210,7 +210,7 @@ describe('who sees it, and what follows from it', () => {
     expect([on(days[1]).points, on(days[1]).didWell]).toEqual([0, true]); // still full marks
     expect([on(days[2]).points, on(days[2]).didWell]).toEqual([0, false]);
     expect(on(days[0]).reasons).toEqual(['homework, 1 of 1 done']);
-    expect(summaryDayOf(e.homework!.items[0].at, '16:00')).toBe(days[0]);
+    expect(summaryDayOf(e.homework!.items.find((x) => x.subject === 'Physics')!.at, '16:00')).toBe(days[0]);
   });
 
   it('ticking counts as recognition for the teacher’s reminder', () => {

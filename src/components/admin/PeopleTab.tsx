@@ -56,7 +56,7 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
         {tabs.map(([id, label]) => (
           <button key={id} role="tab" aria-selected={sub === id} onClick={() => setSub(id)} className={`shrink-0 px-3.5 min-h-[40px] rounded-lg text-xs font-semibold ${sub === id ? 'bg-[#0040A0] text-white' : 'bg-white border border-slate-200 text-slate-600'}`}>{label}</button>
         ))}
-        <input aria-label="Search people" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className={`${inputCls} ml-auto max-w-[200px]`} />
+        <input aria-label="Search people" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className={`${inputCls} ml-auto mr-2 max-w-[200px]`} />
       </div>
 
       {sub === 'families' && (

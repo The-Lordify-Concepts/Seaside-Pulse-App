@@ -5,6 +5,7 @@ import { addDays, noSchoolOn, schoolTime, weekdayName } from './calendar';
 import { schoolDay } from './oversight';
 import { effectivePoints } from './points';
 import { homeworkBase } from './homework';
+import { DAY_POINTS } from './register';
 import { sectionOfClass } from './school';
 
 /** The summary an award belongs to: that day's, or the next day's when it came after the summary went out. */
@@ -16,7 +17,8 @@ export const summaryDayOf = (timestamp: string, endTime: string): string => {
 
 /** The awards one day's summary is about. A week's homework belongs to every day it was ticked on. */
 export const onDay = (a: PointEntry, day: string, endTime: string): boolean =>
-  a.homework ? a.homework.items.some((i) => summaryDayOf(i.at, endTime) === day) : summaryDayOf(a.timestamp, endTime) === day;
+  a.homework ? a.homework.items.some((i) => summaryDayOf(i.at, endTime) === day)
+    : a.attendance ? a.attendance.days.some((d) => summaryDayOf(d.at, endTime) === day) : summaryDayOf(a.timestamp, endTime) === day;
 
 /** What the homework ticked on this day added to the week. */
 const homeworkDay = (a: PointEntry, day: string, endTime: string) => {
@@ -24,6 +26,17 @@ const homeworkDay = (a: PointEntry, day: string, endTime: string) => {
   const upTo = (last: boolean) => homeworkBase(items.filter((i) => { const d = summaryDayOf(i.at, endTime); return d < day || (last && d === day); }));
   const today = items.filter((i) => i.result !== 'excused' && summaryDayOf(i.at, endTime) === day);
   return { points: Math.max(0, upTo(true) - upTo(false)), set: today.length, done: today.filter((i) => i.result === 'done').length };
+};
+
+/** What the register said on this day. */
+const registerDay = (a: PointEntry, day: string, endTime: string) => {
+  const marked = a.attendance!.days.filter((d) => summaryDayOf(d.at, endTime) === day);
+  const on = marked.find((d) => d.date === day)?.mark;
+  return {
+    points: marked.reduce((n, d) => n + DAY_POINTS[d.mark], 0),
+    reasons: on === 'present' ? ['in school on time'] : on === 'late' ? ['in school, but late'] : marked.some((d) => d.date !== day && d.mark !== 'absent') ? ['attendance on earlier days'] : [],
+    absent: on === 'absent'
+  };
 };
 
 export interface ChildDay { id: string; name: string; firstName: string; points: number; reasons: string[]; didWell: boolean; words: string }
@@ -61,10 +74,12 @@ export const familyDay = (
     const section = sectionOfClass(school.classes.find((k) => k.name === c.className) || { name: c.className });
     if (!own.length && noSchoolOn(school.calendar, day, section)) return [];
     const homework = own.filter((a) => a.homework).map((a) => homeworkDay(a, day, endTime)).find((h) => h.set > 0);
-    const others = own.filter((a) => !a.homework);
-    const points = others.reduce((n, a) => n + effectivePoints(a), 0) + (homework?.points || 0);
+    const registers = own.filter((a) => a.attendance).map((a) => registerDay(a, day, endTime));
+    const away = registers.some((r) => r.absent);
+    const others = own.filter((a) => !a.homework && !a.attendance);
+    const points = others.reduce((n, a) => n + effectivePoints(a), 0) + (homework?.points || 0) + registers.reduce((n, r) => n + r.points, 0);
     const didWell = points > 0 || (!!homework && homework.done === homework.set);
-    return [{ id: c.id, name: c.name, firstName: first(c.name), points, reasons: [...new Set([...(homework?.done ? [`homework, ${homework.done} of ${homework.set} done`] : []), ...others.map((a) => a.title)])], didWell, words: pick(didWell ? PRAISE : ENCOURAGE, c.id + day)(first(c.name)) }];
+    return [{ id: c.id, name: c.name, firstName: first(c.name), points, reasons: [...new Set([...(homework?.done ? [`homework, ${homework.done} of ${homework.set} done`] : []), ...registers.flatMap((r) => r.reasons), ...others.map((a) => a.title)])], didWell, words: away && !didWell ? `${first(c.name)} was marked absent from school.` : pick(didWell ? PRAISE : ENCOURAGE, c.id + day)(first(c.name)) }];
   });
   const parentPoints = mine.filter((a) => !a.studentId).reduce((n, a) => n + effectivePoints(a), 0);
   if (!children.length && !parentPoints) return null;

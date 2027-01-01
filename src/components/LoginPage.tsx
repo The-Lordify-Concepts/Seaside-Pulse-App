@@ -16,6 +16,8 @@ import {
   KeyRound
 } from 'lucide-react';
 import loginLogos from '../assets/brand/login-logos.png';
+import gardenTall from '../assets/brand/garden-tall.webp';
+import gardenWide from '../assets/brand/garden-wide.webp';
 import { AchievementBadge } from './ui/Visuals';
 import { PhoneSignIn } from './PhoneSignIn';
 import { Btn, Field, inputCls } from './admin/ui';
@@ -79,8 +81,7 @@ export const LoginPage: React.FC = () => {
       name: 'Elena & Marcus Bennett',
       email: 'elena.bennett@seasideschools.edu',
       desc: 'Linked to 2 students: Leo (Yr 5) & Sophie (Yr 2)',
-      icon: <UserCheck className="w-4 h-4 text-[#0040A0]" />,
-      color: 'hover:border-indigo-300 hover:bg-indigo-50/40'
+      icon: <UserCheck className="w-4 h-4 text-[#0040A0]" />
     },
     {
       id: 'user-student-leo',
@@ -88,8 +89,7 @@ export const LoginPage: React.FC = () => {
       name: 'Leo Bennett',
       email: 'leo.bennett@student.seasideschools.edu',
       desc: 'Year 5 · Class 5A (The Bennett Family)',
-      icon: <Sparkles className="w-4 h-4 text-amber-600" />,
-      color: 'hover:border-amber-300 hover:bg-amber-50/40'
+      icon: <Sparkles className="w-4 h-4 text-amber-600" />
     },
     {
       id: 'user-teacher-reed',
@@ -97,8 +97,7 @@ export const LoginPage: React.FC = () => {
       name: 'Mr. Marcus Reed',
       email: 'marcus.reed@seasideschools.edu',
       desc: 'Assigned to Class 5A & 5B · Point awards & reviews',
-      icon: <GraduationCap className="w-4 h-4 text-emerald-600" />,
-      color: 'hover:border-emerald-300 hover:bg-emerald-50/40'
+      icon: <GraduationCap className="w-4 h-4 text-emerald-600" />
     },
     {
       id: 'user-admin-shaw',
@@ -106,8 +105,7 @@ export const LoginPage: React.FC = () => {
       name: 'Dr. Katherine Shaw',
       email: 'katherine.shaw@seasideschools.edu',
       desc: 'Runs the whole school in PULSE',
-      icon: <ShieldCheck className="w-4 h-4 text-slate-700" />,
-      color: 'hover:border-slate-400 hover:bg-slate-100/60'
+      icon: <ShieldCheck className="w-4 h-4 text-slate-700" />
     }
   ];
 
@@ -115,34 +113,39 @@ export const LoginPage: React.FC = () => {
   const showDemo = visibleDemoAccounts.length > 0;
 
   return (
-    <div className="app-sky min-h-screen flex flex-col justify-center py-8 sm:py-12 px-4 sm:px-6 lg:px-8 relative overflow-hidden">
+    <div className="relative isolate flex min-h-screen flex-col justify-center overflow-hidden bg-[#cbe1f9] px-5 py-6 sm:px-6 sm:py-10 lg:px-8">
+      {/* The garden stays still behind the page. Phones get the tall picture, wide screens the wide one. */}
+      <picture aria-hidden="true">
+        <source media="(min-aspect-ratio: 1/1)" srcSet={gardenWide} />
+        <img src={gardenTall} alt="" className="fixed inset-x-0 top-0 -z-10 h-lvh w-full object-cover object-bottom" />
+      </picture>
+
       {/* The school's logo row, exactly as on its slides. On this screen only. */}
       <img
         src={loginLogos}
         width={1280}
         height={144}
         alt="Seaside Heights, The Seaside Schools, Association of International School Educators of Nigeria, Association of Private Educators in Nigeria"
-        className="relative block mx-auto w-full max-w-3xl h-auto mb-6 mix-blend-multiply"
+        className="mx-auto mb-5 block h-auto w-full max-w-3xl"
       />
 
-      <div className="sm:mx-auto sm:w-full sm:max-w-md text-center">
-        <h1 className="text-4xl font-extrabold tracking-tight text-slate-950">
-          Sign in to PULSE
-        </h1>
-        <p className="mt-1 text-xs sm:text-sm text-slate-600">
-          The Seaside Schools · Parents Leaderboard & Communications
-        </p>
-        <div className="mt-4 flex flex-wrap justify-center gap-3">
-          <AchievementBadge kind="champion" size="sm" />
-          <AchievementBadge kind="punctuality" size="sm" />
-          <AchievementBadge kind="kindness" size="sm" />
-          <AchievementBadge kind="parent" size="sm" />
-        </div>
-      </div>
-
-      <div className="mt-6 sm:mt-8 sm:mx-auto sm:w-full sm:max-w-xl space-y-6">
+      <div className="on-garden space-y-6 sm:mx-auto sm:w-full sm:max-w-md">
         {/* Primary Login Card */}
-        <div className="bg-white py-6 sm:py-8 px-5 sm:px-10 shadow-sm border border-slate-200 rounded-2xl space-y-6">
+        <div className="space-y-5">
+          <div className="text-center">
+            <h1 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-slate-950">
+              Sign in to PULSE
+            </h1>
+            <p className="mt-1 text-xs sm:text-sm text-slate-700">
+              The Seaside Schools · Parents Leaderboard & Communications
+            </p>
+            <div className="badge-names mt-4 grid grid-cols-4 justify-items-center gap-1 sm:flex sm:justify-center sm:gap-3">
+              <AchievementBadge kind="champion" size="sm" />
+              <AchievementBadge kind="punctuality" size="sm" />
+              <AchievementBadge kind="kindness" size="sm" />
+              <AchievementBadge kind="parent" size="sm" />
+            </div>
+          </div>
           {errorMsg && (
             <div className="p-3.5 bg-rose-50 border border-rose-200 rounded-xl text-xs text-rose-800 flex items-start gap-2.5">
               <AlertCircle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
@@ -170,7 +173,7 @@ export const LoginPage: React.FC = () => {
           ) : (
                     <form onSubmit={handleSubmit} className="space-y-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1.5">
+              <label className="block text-sm font-bold text-slate-950 mb-1.5">
                 Username or email
               </label>
               <div className="relative">
@@ -192,7 +195,7 @@ export const LoginPage: React.FC = () => {
 
             <div>
               <div className="flex items-center justify-between mb-1.5">
-                <label className="block text-xs font-semibold text-slate-700">
+                <label className="block text-sm font-bold text-slate-950">
                   Password
                 </label>
                 <button
@@ -202,7 +205,7 @@ export const LoginPage: React.FC = () => {
                     setForgotEmail(email || '');
                     setShowForgotModal(true);
                   }}
-                  className="text-xs text-[#0040A0] hover:text-[#003080] font-medium"
+                  className="min-h-[32px] text-sm font-bold text-[#00307a] underline underline-offset-2"
                 >
                   Forgot password?
                 </button>
@@ -233,8 +236,8 @@ export const LoginPage: React.FC = () => {
         </div>
 
         {showDemo && (
-        <div className="bg-white p-5 sm:p-6 border border-slate-200 rounded-2xl shadow-xs space-y-3">
-          <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+        <div className="space-y-3">
+          <div className="flex items-center justify-between gap-3">
             <div>
               <h2 className="text-xs sm:text-sm font-bold text-slate-900 flex items-center gap-2">
                 <KeyRound className="w-4 h-4 text-[#0040A0]" />
@@ -255,7 +258,7 @@ export const LoginPage: React.FC = () => {
                 key={account.id}
                 type="button"
                 onClick={() => handleDemo(account.id)}
-                className={`text-left p-3 rounded-xl border border-slate-200 bg-slate-50/50 transition-all ${account.color} group`}
+                className={`text-left p-3 rounded-xl border border-slate-200 bg-white shadow-lg transition-all group`}
               >
                 <div className="flex items-center justify-between mb-1">
                   <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900">
@@ -275,7 +278,7 @@ export const LoginPage: React.FC = () => {
         )}
 
         {/* Safe School Assurance Note */}
-        <div className="text-center text-xs text-slate-600 space-y-1">
+        <div className="space-y-1 text-center text-xs">
           <p>The Seaside Schools · PULSE</p>
           <p>Family ranks are private to each family and the school</p>
         </div>

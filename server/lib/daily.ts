@@ -100,7 +100,7 @@ const inTerm = (db: DbShape) => db.terms.some((t) => t.status === 'active');
 
 function remindTeachers(db: DbShape, now: number, today: string) {
   if (!db.settings.teacherReminders || !inTerm(db) || schoolTime(now) >= db.settings.dayEndTime) return;
-  const quiet = new Map(teachersWithoutAwards(db.teachers, db.activities, today, db.calendar, db.classes, db.homework).map((t) => [t.id, t]));
+  const quiet = new Map(teachersWithoutAwards(db.teachers, db.activities, today, db.calendar, db.classes, [...db.homework, ...db.registers]).map((t) => [t.id, t]));
   queuePush(db, connected(db).flatMap((u) => {
     const t = quiet.get(u.linkedEntities?.teacherId || '');
     return t ? [{ userId: u.id, open: 'my-classes', hours: 3, ...teacherReminder(dailyClasses(t)) }] : [];
@@ -125,7 +125,7 @@ function endOfDay(db: DbShape, now: number, day: string) {
   if (db.settings.whatsappSummary) queueSummary(db, (u) => { const s = parentOf(u); return s && { day: weekdayName(day), text: summaryText(s) }; });
 
   if (!db.settings.quietTeacherAlerts || !inTerm(db)) return;
-  const quiet = teachersWithoutAwards(db.teachers, db.activities, day, db.calendar, db.classes, db.homework);
+  const quiet = teachersWithoutAwards(db.teachers, db.activities, day, db.calendar, db.classes, [...db.homework, ...db.registers]);
   if (!quiet.length) return;
   const sectionOf = (name: string) => sectionOfClass(db.classes.find((c) => c.name === name) || { name });
   for (const section of SECTIONS) {

@@ -35,6 +35,7 @@ import type {
   VoiceKind,
   Department,
   HomeworkCheck,
+  RegisterDay,
   SubjectRule,
   TeachingJob,
   VoiceNote
@@ -49,6 +50,7 @@ import { effectivePoints, evaluateAwardFlags, rankFamilies } from './points';
 import { certificateLevel, certificateTerm, strongestArea, termAwards } from './certificates';
 import { VOICE_KINDS, VOICE_POINTS, VOICE_POINTS_DAYS, pollIsOpen, readAnswers, voiceLabel } from './voice';
 import { schoolDay } from './oversight';
+import { attendanceTotal, attendanceWeek, markOf, registerDays, weekWords } from './register';
 import { addOpeningBalances, scoreFamilies, scoringTermId } from './scoring';
 
 // ------------------------------------------------------------
@@ -74,6 +76,7 @@ export interface DbState {
   voices: VoiceNote[];
   certificates: Certificate[];
   homework: HomeworkCheck[];
+  registers: RegisterDay[];
 }
 
 export type Actor = Viewer & { name: string };
@@ -126,6 +129,7 @@ export const migrateDb = (db: Partial<DbState> & Record<string, unknown>): DbSta
   d.voices ||= [];
   d.certificates ||= [];
   d.homework ||= [];
+  d.registers ||= [];
   d.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) };
   if (!Array.isArray(d.terms) || d.terms.length === 0) {
     d.terms = [{ id: 'term-initial', name: 'Current Term', startedAt: new Date().toISOString(), status: 'active' }];
@@ -227,6 +231,10 @@ const award = (db: DbState, actor: Actor, a: AwardArgs): ActionResult<{ activity
   const jobs = jobsOf(actor);
   if (student && a.categoryId === 'attendance_punctuality' && !isAdmin(actor) && !viewerSectionHas(actor, student.className) && isSubjectOnly(jobs, student.className)) {
     return fail(`Punctuality and attendance in ${student.className} are recorded by the class teacher. You can award ${student.name.split(' ')[0]} for homework, projects, participation and behaviour.`) as ActionResult<{ activity: PointEntry }>;
+  }
+  // the register already gives the points for the day, so they are never given twice
+  if (student && a.categoryId === 'attendance_punctuality' && pts > 0 && db.registers.some((r) => r.date === schoolDay() && markOf(r, student.id))) {
+    return fail(`Today’s register already counts ${student.name.split(' ')[0]}’s attendance. To change it, open the register under My Classes.`) as ActionResult<{ activity: PointEntry }>;
   }
   const taught = student ? subjectsIn(jobs, student.className) : [];
   const subject = student && a.categoryId !== 'attendance_punctuality'
@@ -670,6 +678,88 @@ const removeHomework = (db: DbState, actor: Actor, a: { id: string }): ActionRes
   [...h.done, ...h.missed, ...h.excused].forEach((id) => refreshHomework(db, week, id, h.week, h.termId));
   audit(db, actor, 'REMOVE_HOMEWORK', `Removed ${h.subject} homework in ${h.className}, “${h.title}”.`);
   return ok(`Removed. ${h.subject} “${h.title}” no longer counts.`);
+};
+
+// ------------------------------------------------------------
+// The daily register: marked by the class teacher, scored by PULSE
+// ------------------------------------------------------------
+/** Works out one child's attendance entry for one week again. Corrections made to it are kept. */
+const refreshAttendance = (db: DbState, registers: RegisterDay[], studentId: string, week: string, termId: string) => {
+  const s = db.students.find((x) => x.id === studentId);
+  if (!s) return;
+  const id = `reg-${termId}-${week}-${studentId}`;
+  const at = db.activities.findIndex((x) => x.id === id);
+  const old = at >= 0 ? db.activities[at] : undefined;
+  const attendance = attendanceWeek(registers, studentId, week);
+  const changedBy = old ? old.rawPoints - (old.attendance?.base || 0) : 0;
+  if (!attendance.days.length && (!old || (old.status === 'approved' && !changedBy))) {
+    if (old) db.activities.splice(at, 1);
+    return;
+  }
+  const rule = db.categoryRules.find((r) => r.id === 'attendance_punctuality');
+  const from = new Date(`${week}T12:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' });
+  const next: PointEntry = {
+    ...(old || {
+      id, familyId: s.familyId, studentId: s.id, studentName: s.name, awardedByTeacherId: 'sys-register', recordedByTeacher: 'Daily register', awardedByRole: 'automated' as const,
+      categoryId: 'attendance_punctuality' as const, categoryName: rule?.name || 'Punctuality & Attendance', categoryType: 'student' as const, timeframe: 'weekly' as const, status: 'approved' as const, termId
+    }),
+    title: `Attendance, week of ${from}: ${weekWords(attendanceTotal([{ attendance } as PointEntry])) || 'no days marked'}`,
+    description: 'Counted from the class register.',
+    rawPoints: Math.max(0, attendance.base + changedBy),
+    timestamp: attendance.days.map((d) => d.at).sort().pop() || old!.timestamp,
+    attendance
+  };
+  if (old) db.activities[at] = next;
+  else db.activities.unshift(next);
+};
+
+const mayTakeRegister = (actor: Actor, className: string) => isAdmin(actor) || viewerSectionHas(actor, className) || classTeacherClasses(jobsOf(actor)).includes(className);
+const dayWords = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' });
+
+/** Everyone was in school on time, except those named here. Saving the same day again changes it. */
+const takeRegister = (db: DbState, actor: Actor, a: { className: string; date?: string; late?: string[]; absent?: string[] }): ActionResult<{ id: string }> => {
+  type R = ActionResult<{ id: string }>;
+  const className = String(a.className || '');
+  if (!mayTakeRegister(actor, className)) return denied(db, actor, `${actor.name} (${actor.role}) tried to take the register of ${className || 'no class'}.`, 'The register is taken by the class teacher, the head of the section or the school office.') as R;
+  const term = activeTermOf(db);
+  if (!term) return fail('There is no active term. Ask an administrator to start a new term.') as R;
+  const cls = db.classes.find((c) => c.name === className && !c.isArchived);
+  if (!cls) return fail('Please choose a class.') as R;
+  const date = a.date === undefined ? schoolDay() : String(a.date);
+  if (!registerDays(db.calendar, sectionOfClass(cls), term.startedAt).includes(date)) {
+    return fail(/^\d{4}-\d\d-\d\d$/.test(date) && date <= schoolDay() ? 'That day cannot be marked. It is not a school day in this term, or it is more than two weeks ago.' : 'Please choose a school day up to today.') as R;
+  }
+  const old = db.registers.find((r) => r.className === className && r.date === date && r.termId === term.id);
+  const was = old ? [...old.present, ...old.late, ...old.absent] : [];
+  // someone who has left the class since keeps the mark of that day; someone who was marked elsewhere that day is not marked again
+  const elsewhere = new Set(db.registers.filter((r) => r !== old && r.date === date).flatMap((r) => [...r.present, ...r.late, ...r.absent]));
+  const now = db.students.filter((s) => s.className === className && s.isActive !== false && !elsewhere.has(s.id)).map((s) => s.id);
+  const ids = [...new Set([...was, ...now])];
+  if (!ids.length) return fail(`${className} has no students to mark.`) as R;
+  const absent = ids.filter((id) => (a.absent || []).includes(id));
+  const late = ids.filter((id) => (a.late || []).includes(id) && !absent.includes(id));
+  const present = ids.filter((id) => !absent.includes(id) && !late.includes(id));
+  const entry: RegisterDay = { ...(old || { id: uid('reg'), className, date, week: weekOf(`${date}T12:00:00Z`), termId: term.id, at: new Date().toISOString(), byId: staffIdOf(actor), byName: actor.name }), present, late, absent };
+  const kept = new Set(db.terms.slice(-2).map((t) => t.id));
+  db.registers = old ? db.registers.map((r) => (r === old ? entry : r)) : [entry, ...db.registers.filter((r) => kept.has(r.termId))];
+  const week = db.registers.filter((r) => r.week === entry.week && r.termId === entry.termId);
+  ids.forEach((id) => refreshAttendance(db, week, id, entry.week, entry.termId));
+  const count = `${present.length} on time, ${late.length} late, ${absent.length} absent`;
+  audit(db, actor, 'TAKE_REGISTER', `${old ? 'Changed' : 'Took'} the register of ${className} for ${dayWords(date)}: ${count}.`);
+  return ok(`Register saved for ${dayWords(date)}: ${count}.`, { id: entry.id });
+};
+
+/** Takes back a register saved by mistake, with its points. */
+const removeRegister = (db: DbState, actor: Actor, a: { id: string }): ActionResult => {
+  const r = db.registers.find((x) => x.id === a.id);
+  if (!r) return fail('That register could not be found.');
+  if (!mayTakeRegister(actor, r.className)) return denied(db, actor, `${actor.name} (${actor.role}) tried to remove a register of ${r.className}.`, 'The register is changed by the class teacher, the head of the section or the school office.');
+  if (r.termId !== activeTermOf(db)?.id) return fail('That register belongs to an earlier term and can no longer be changed.');
+  db.registers = db.registers.filter((x) => x !== r);
+  const week = db.registers.filter((x) => x.week === r.week && x.termId === r.termId);
+  [...r.present, ...r.late, ...r.absent].forEach((id) => refreshAttendance(db, week, id, r.week, r.termId));
+  audit(db, actor, 'REMOVE_REGISTER', `Removed the register of ${r.className} for ${dayWords(r.date)}.`);
+  return ok(`Removed. The register for ${dayWords(r.date)} no longer counts.`);
 };
 
 /** For optional subjects: which students of a class do not take it. */
@@ -2148,6 +2238,7 @@ const clearSampleData = (db: DbState, actor: Actor, a: { confirm?: string }): Ac
   db.voices = [];
   db.certificates = [];
   db.homework = [];
+  db.registers = [];
   db.polls = db.polls.filter((p) => !p.id.startsWith('poll-sample'));
   db.classes = db.classes.filter((c) => !!c.section).map((c) => ({ ...c, teacherIds: [], studentIds: [] }));
   const dbx = db as DbState & { sessions?: { userId: string }[]; avatars?: Record<string, number>; outbox?: unknown[]; otps?: unknown[]; pushQueue?: unknown[]; devices?: { userId: string }[] };
@@ -2228,6 +2319,8 @@ export const ACTIONS = {
   setTeaching,
   checkHomework,
   removeHomework,
+  takeRegister,
+  removeRegister,
   setSubjectStudents,
   setDepartments,
   setSubjectRule,
@@ -2257,7 +2350,7 @@ export const isActionName = (n: unknown): n is ActionName => typeof n === 'strin
 
 /** Actions many people do at the same time. They only add records and edit the message they are about
  *  (markRead: any message), so the server can run them without copying everything first. */
-const EVERYDAY = new Set<ActionName>(['awardPoints', 'batchAwardPoints', 'sendMessage', 'sendAssignment', 'checkHomework', 'removeHomework', 'replyToMessage', 'markRead', 'acknowledgeMessage', 'logView', 'answerPoll', 'sendVoice', 'requestCertificate']);
+const EVERYDAY = new Set<ActionName>(['awardPoints', 'batchAwardPoints', 'sendMessage', 'sendAssignment', 'checkHomework', 'removeHomework', 'takeRegister', 'removeRegister', 'replyToMessage', 'markRead', 'acknowledgeMessage', 'logView', 'answerPoll', 'sendVoice', 'requestCertificate']);
 export const isEverydayAction = (n: ActionName): boolean => EVERYDAY.has(n);
 
 /** Runs one action against the db (mutates it). Always returns a result; never throws for bad input. */
@@ -2377,6 +2470,8 @@ export interface ClientState {
   certificates: Certificate[];
   /** Homework ticked in the last weeks, for the staff of those classes */
   homework: HomeworkCheck[];
+  /** The last weeks' registers, for the staff of those classes */
+  registers: RegisterDay[];
   /** Who teaches the classes this person sees: names and subjects only */
   classTeam: TeamMember[];
   /** The term certificates can be requested for now */
@@ -2391,6 +2486,11 @@ const recentHomework = (db: DbState) => {
   const since = new Date(Date.now() - 28 * 86400000).toISOString();
   const term = activeTermOf(db)?.id;
   return db.homework.filter((h) => h.at >= since && h.termId === term);
+};
+const recentRegisters = (db: DbState) => {
+  const since = schoolDay(Date.now() - 28 * 86400000);
+  const term = activeTermOf(db)?.id;
+  return db.registers.filter((r) => r.date >= since && r.termId === term);
 };
 
 /** Polls, parents' messages and certificates, cut down to what this viewer may see. */
@@ -2474,6 +2574,7 @@ export const buildClientState = (stored: DbState, account: Actor & Partial<UserA
     calendar: eventsForSections(db.calendar || [], viewerSections(user, db)).map(({ reminded: _r, ...e }) => e),
     ...voiceState(db, user),
     homework: isClassStaff(user) || seesWholeSchool(user) ? recentHomework(db).filter((h) => seesWholeSchool(user) || [...viewerClassNames(user), ...taughtClassNames(user)].includes(h.className)) : [],
+    registers: isClassStaff(user) || seesWholeSchool(user) ? recentRegisters(db).filter((r) => seesWholeSchool(user) || [...viewerClassNames(user), ...taughtClassNames(user)].includes(r.className)) : [],
     classTeam: classTeam(db.teachers, classes.map((c) => c.name)),
     leaderboards,
     notifications: notificationCounts(db.messages, user, ctx)

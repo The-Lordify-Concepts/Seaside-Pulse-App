@@ -49,7 +49,7 @@ export const PhoneSignIn: React.FC<{ onError: (m: string | null) => void }> = ({
     return (
       <form onSubmit={send} className="space-y-4">
         <div>
-          <label htmlFor="pulse-phone" className="block text-xs font-semibold text-slate-700 mb-1.5">Your phone number</label>
+          <label htmlFor="pulse-phone" className="block text-sm font-bold text-slate-950 mb-1.5">Your phone number</label>
           <div className="relative">
             <Phone className="absolute left-4 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
             <input id="pulse-phone" type="tel" inputMode="tel" autoComplete="tel" required value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="0803 123 4567" className={input} />
@@ -70,7 +70,7 @@ export const PhoneSignIn: React.FC<{ onError: (m: string | null) => void }> = ({
       </p>
       {devCode && <p className="text-xs bg-amber-50 border border-amber-200 text-amber-900 rounded-lg px-3 py-2">Test mode: your code is <strong className="font-mono">{devCode}</strong></p>}
       <div>
-        <label htmlFor="pulse-code" className="block text-xs font-semibold text-slate-700 mb-1.5">6-digit code</label>
+        <label htmlFor="pulse-code" className="block text-sm font-bold text-slate-950 mb-1.5">6-digit code</label>
         <input id="pulse-code" type="text" inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]*" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} placeholder="123456" className="w-full px-3 py-3 text-center text-2xl tracking-[0.5em] font-mono rounded-lg border border-slate-200 focus:outline-none focus:ring-2 focus:ring-[#0040A0] bg-white" />
       </div>
       <button type="submit" disabled={busy || code.length !== 6} className="w-full flex items-center justify-center gap-2 min-h-[56px] px-5 rounded-full tone-blue disabled:opacity-60 text-white text-base font-bold">

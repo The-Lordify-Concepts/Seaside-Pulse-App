@@ -50,7 +50,7 @@ export const SetupTab: React.FC<{ onCredentials?: (r: RunResult) => void }> = ({
   const files = picked.map((p) => ({ ...p, read: p.kind ? readSetup(p.kind, p.table) : undefined }))
     .sort((a, b) => (a.kind ? SETUP_ORDER.indexOf(a.kind) : -1) - (b.kind ? SETUP_ORDER.indexOf(b.kind) : -1) || a.id - b.id);
   const ready = files.length > 0 && files.every((f) => f.kind && f.read && !f.read.missing.length);
-  const shared = sharedSurnames(files.filter((f) => f.kind === 'students').flatMap((f) => (f.read?.rows || []) as SetupRow[]), families.map((f) => f.displayTitle));
+  const shared = sharedSurnames(files.filter((f) => f.kind === 'students').flatMap((f) => (f.read?.rows || []) as SetupRow[]), families);
   const confirmed = new Set(shared.map((s) => s.title).filter((t) => siblings.has(t)));
   const work = () => files.filter((f) => f.read!.rows.length).map((f) => ({
     kind: f.kind!, problems: f.read!.problems,
@@ -189,7 +189,7 @@ export const SetupTab: React.FC<{ onCredentials?: (r: RunResult) => void }> = ({
         {shared.length > 0 && (
           <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
             <p className="flex items-center gap-2 text-sm font-bold text-slate-950"><Users className="h-5 w-5" aria-hidden="true" /> Are these children brothers and sisters?</p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-800">They share a surname. Tick a family only if all its children belong together, because its parents will see every one of them. Leave unrelated children unticked: PULSE will not link a parent until you have separated them, or you can write a different name for each family in the Family column.</p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-800">They share a surname. Tick a family only if all its children belong together, because its parents will see every one of them. Leave unrelated children unticked: PULSE will not link a parent until you have separated them, or you can add a Family column to the file and write a different name for each family.</p>
             <ul className="mt-2 max-h-96 space-y-1.5 overflow-y-auto">
               {shared.map((s) => (
                 <li key={s.title}><label className="flex min-h-[48px] cursor-pointer items-start gap-3 rounded-lg bg-white p-3">

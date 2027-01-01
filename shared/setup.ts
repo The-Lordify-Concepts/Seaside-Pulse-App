@@ -6,7 +6,7 @@ import { SETUP_ORDER, type SetupKind } from './engine';
 import type { SubjectRules } from './homework';
 import type { Student } from '../src/types/pulse';
 import { isSenior } from './homework';
-import { familyTitleFromSurname, fullName } from './school';
+import { familyTitleFromSurname, fullName, parseSchoolClass } from './school';
 
 export type SetupRow = Record<string, string | number>;
 interface Column { key: string; aliases: string[] }
@@ -204,15 +204,20 @@ export const readSetup = (kind: SetupKind, table: string[][]): SetupRead => {
 
 export interface SharedSurname { title: string; children: string[] }
 /** Children in a file who would become one family only because they share a surname. A person must say
- *  they really are brothers and sisters before a parent can see them all. Families PULSE already has
- *  are left out: those are looked over under People. */
-export const sharedSurnames = (rows: SetupRow[], known: string[]): SharedSurname[] => {
-  const have = new Set(known.map((k) => k.toLowerCase()));
+ *  they really are brothers and sisters before a parent can see them all. Children already in PULSE count
+ *  too, because each section's file can be loaded on a different day. */
+export const sharedSurnames = (rows: SetupRow[], known: { displayTitle: string; children: { name: string; className: string }[] }[]): SharedSurname[] => {
+  const have = new Map(known.map((f) => [f.displayTitle.toLowerCase(), f.children]));
   const found = new Map<string, string[]>();
   for (const r of rows) {
     const title = r.family ? '' : familyTitleFromSurname(r.surname);
-    if (!title || have.has(title.toLowerCase())) continue;
-    found.set(title, [...(found.get(title) || []), `${fullName(r)} (${[r.className, r.arm].filter(Boolean).join(' ')})`]);
+    if (!title) continue;
+    const here = have.get(title.toLowerCase()) || [];
+    const cls = parseSchoolClass(r.className, r.arm, r.section);
+    const className = cls && !('error' in cls) ? cls.name : String(r.className || '').trim();
+    // the same file loaded a second time brings nobody new
+    if (here.some((c) => c.name.toLowerCase() === fullName(r).toLowerCase() && c.className.toLowerCase() === className.toLowerCase())) continue;
+    found.set(title, [...(found.get(title) || here.map((c) => `${c.name} (${c.className}, already in PULSE)`)), `${fullName(r)} (${[r.className, r.arm].filter(Boolean).join(' ')})`]);
   }
   return [...found].filter(([, c]) => c.length > 1).map(([title, children]) => ({ title, children })).sort((a, b) => a.title.localeCompare(b.title));
 };

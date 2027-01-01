@@ -101,6 +101,25 @@ describe('family safety', () => {
     expect(state.families.flatMap((f) => f.children.map((c) => c.name))).not.toContain('Bayo Okoro');
   });
 
+  it('asks again when a later file brings another child with the surname of a family already checked', () => {
+    const db = makeDb();
+    const load = (firstName: string, className: string, family?: string) => runAction(db, as(db, ADMIN), 'importStudents', { rows: [{ firstName, surname: 'Okoro', className, arm: /Year/.test(className) ? 'Alpha' : '', family }] });
+    load('Ada', 'Nursery 1', 'The Okoro Family');
+    load('Bayo', 'Nursery 2', 'The Okoro Family');
+    load('Chike', 'Year 9');
+    const fam = () => db.families.find((f) => f.displayTitle === 'The Okoro Family')!;
+    expect(fam().children).toHaveLength(3);
+    expect(needsReview(fam())).toBe(true);
+    const parent = () => (runAction(db, as(db, ADMIN), 'importParents', { rows: [{ name: 'Ngozi Okoro', child: 'Ada Okoro', className: 'Nursery 1' }] }).data as { added: number }).added;
+    expect(parent()).toBe(0);
+    runAction(db, as(db, ADMIN), 'confirmFamily', { familyId: fam().id });
+    expect(parent()).toBe(1);
+    // the office says so itself: no need to ask, even with the parent signed in
+    load('Dayo', 'Grade 2', 'The Okoro Family');
+    expect(fam().children).toHaveLength(4);
+    expect(needsReview(fam())).toBe(false);
+  });
+
   it('never adds a child to a family that already has parents signed in, from a surname alone', () => {
     const db = makeDb();
     runAction(db, as(db, ADMIN), 'importStudents', { rows: [{ firstName: 'Ada', surname: 'Okafor', className: 'Year 7', arm: 'Alpha' }] });

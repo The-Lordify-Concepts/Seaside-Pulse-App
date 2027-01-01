@@ -91,7 +91,10 @@ describe('files that set up the school', () => {
     const db = makeDb();
     const rows = readSetup('students', parseCsv(SCHOOL.students)).rows as SetupRow[];
     expect(sharedSurnames(rows, [])).toEqual([{ title: 'The Zed Family', children: ['Amaka Zed (Year 10 Alpha)', 'Bisi Zed (Grade 2)'] }]);
-    expect(sharedSurnames(rows, ['the zed family'])).toEqual([]);
+    // a child loaded earlier, from another section's file, is asked about too
+    const zed = (name: string, className: string) => [{ displayTitle: 'the zed family', children: [{ name, className }] }];
+    expect(sharedSurnames(rows.slice(0, 1), zed('Dan Zed', 'Nursery 1'))).toEqual([{ title: 'The Zed Family', children: ['Dan Zed (Nursery 1, already in PULSE)', 'Amaka Zed (Year 10 Alpha)'] }]);
+    expect(sharedSurnames(rows.slice(0, 1), zed('Amaka Zed', 'Year 10 Alpha'))).toEqual([]); // the same file again
     const parents = files(['parents'])[0];
     const unsure = run(db, 'checkSetup', { files: [{ kind: 'students', rows }, parents] }).data as { files: SetupCheck[] };
     expect(unsure.files[1].added).toBe(0);

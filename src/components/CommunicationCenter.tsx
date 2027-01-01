@@ -27,7 +27,7 @@ import { AssignmentForm } from './AssignmentForm';
 import { Btn, Field, inputCls } from './admin/ui';
 import { FormCard } from './ui/Form';
 import { isLeader, myClassNames } from '../utils/permissions';
-import { homeworkSubjects, jobsOf } from '../../shared/teaching';
+import { jobsOf, postSubjects } from '../../shared/teaching';
 import { useMessagingAvailable } from '../lib/capabilities';
 
 export const CommunicationCenter: React.FC = () => {
@@ -55,7 +55,7 @@ export const CommunicationCenter: React.FC = () => {
   const sections: string[] = mySection ? [mySection] : [...SECTIONS];
   const canCompose = isLeader(currentUser);
   const jobs = jobsOf(currentUser);
-  const homeworkClasses = myClassNames(currentUser).filter((c) => homeworkSubjects(jobs, c).length > 0);
+  const homeworkClasses = myClassNames(currentUser).filter((c) => postSubjects(jobs, c).length > 0);
   const teaches = role === 'teacher' || homeworkClasses.length > 0;
 
   const [filterPriority, setFilterPriority] = useState<string>('all');

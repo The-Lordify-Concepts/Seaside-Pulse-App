@@ -99,7 +99,7 @@ describe('class teachers and subject teachers', () => {
     expect(db.activities[0].subject).toBeUndefined();
   });
 
-  it('homework comes from the subject teacher; in Nursery from the class teacher', () => {
+  it('homework comes from the subject teacher or the class teacher, and the subject teacher ticks it', () => {
     const db = makeDb();
     const phys = addTeacher(db, 'Phil Fizz', { teaching: teach('Physics', ['Year 7 Alpha']) }).id;
     const form = addTeacher(db, 'Cora Class', { classTeacherOf: ['Year 7 Alpha'] }).id;
@@ -109,7 +109,12 @@ describe('class teachers and subject teachers', () => {
     expect(send(phys, 'Year 7 Alpha', '').ok).toBe(true);
     expect(db.messages[0].assignment?.subject).toBe('Physics');
     expect(send(phys, 'Year 7 Alpha', 'Chemistry').ok).toBe(false);
-    expect(send(form, 'Year 7 Alpha', 'Physics').ok).toBe(false);
+    expect(send(form, 'Year 7 Alpha', 'Physics').ok).toBe(true);
+    expect(send(form, 'Year 7 Beta', 'Physics').ok).toBe(false);
+    const assignmentId = db.messages[0].id;
+    expect(buildClientState(db, as(db, phys)).messages.some((m) => m.id === assignmentId)).toBe(true);
+    expect(run(db, form, 'checkHomework', { assignmentId, missed: [] }).ok).toBe(false);
+    expect(run(db, phys, 'checkHomework', { assignmentId, missed: [] }).ok).toBe(true);
     expect(send(nurse, 'Nursery 2', 'Phonics').ok).toBe(true);
   });
 

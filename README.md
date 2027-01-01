@@ -109,7 +109,7 @@ the seed with `FORCE_SEED=1`.
 
 ## Accounts, usernames and CSV import
 
-- Admin, Import people: students, then parents, then teachers (each has a template to download). Rows are linked as they come in: students to a class and family, parents to a family (by family name or by one child), teachers to their classes.
+- Admin, Set up from files: students, then parents, then teachers (each has a template to download). Rows are linked as they come in: students to a class and family, parents to a family (by family name or by one child), teachers to their classes.
 - Everyone gets an automatic username (`first.last`, with a number added if taken) and a one-time password. The sign-in details are shown once at the end of the import and can be downloaded as a CSV.
 - People sign in with username or email. At first sign-in they must choose their own password, and any time later they can use the account menu to change their password or username.
 - Admin, People, Accounts has Reset password and Reset username for each person.

@@ -70,7 +70,7 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
             </form>
           </FormCard>
           <Card title={`Families (${families.length})`}>
-            {families.length === 0 ? <EmptyState icon={<Users className="w-6 h-6" />} title="No families yet" description="Add a family above, or import students from a CSV file." /> : (
+            {families.length === 0 ? <EmptyState icon={<Users className="w-6 h-6" />} title="No families yet" description="Add a family above, or use Set up from files." /> : (
               <ul className="divide-y divide-slate-100">
                 {families.filter((f) => match(f.displayTitle, f.parentNames)).map((f) => (
                   <li key={f.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-xs">
@@ -106,7 +106,7 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
           </FormCard>}
           <DepartmentsCard classNames={activeClasses.map((c) => c.name)} />
           <Card title={`Students (${students.length})`}>
-            {students.length === 0 ? <EmptyState icon={<Users className="w-6 h-6" />} title="No students yet" description="Add a student above or import a CSV." /> : (
+            {students.length === 0 ? <EmptyState icon={<Users className="w-6 h-6" />} title="No students yet" description="Add a student above, or use Set up from files." /> : (
               <div className="relative overflow-x-auto"><table className="w-full text-xs min-w-[560px]"><thead><tr className="text-left text-slate-500 border-b border-slate-100"><th className="py-2 pr-3 font-medium">Student</th><th className="py-2 pr-3 font-medium">Class</th><th className="py-2 pr-3 font-medium">Family</th><th className="py-2 pr-3 font-medium">Status</th><th /></tr></thead>
                 <tbody>{students.filter((s) => match(s.name, s.className, famName(s.familyId))).map((s) => (
                   <tr key={s.id} className="border-b border-slate-50">

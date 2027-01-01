@@ -4,7 +4,7 @@ import { usePulse, type RunResult } from '../../context/PulseContext';
 import { parseCsv } from '../../../shared/csv';
 import { WordError, cannotRead, isWordFile, readWordFile, wordRows } from '../../../shared/word';
 import { IMPORT_BATCH, type ActionName, type SetupCheck } from '../../../shared/engine';
-import { SETUP_FILES, SETUP_ORDER, blankFile, readSetup, recognise, sharedSurnames, withFamilies, type SetupKind, type SetupRow } from '../../../shared/setup';
+import { SECTION_FILES, SECTION_KEYS, SECTION_NAMES, SETUP_FILES, SETUP_ORDER, blankFile, readSetup, recognise, sharedSurnames, withFamilies, type SetupKind, type SetupRow } from '../../../shared/setup';
 import type { CalendarRow } from '../../../shared/calendar';
 import type { TempCredential } from '../../lib/api';
 import { downloadCsv } from '../../utils/download';
@@ -50,7 +50,7 @@ export const SetupTab: React.FC<{ onCredentials?: (r: RunResult) => void }> = ({
   const files = picked.map((p) => ({ ...p, read: p.kind ? readSetup(p.kind, p.table) : undefined }))
     .sort((a, b) => (a.kind ? SETUP_ORDER.indexOf(a.kind) : -1) - (b.kind ? SETUP_ORDER.indexOf(b.kind) : -1) || a.id - b.id);
   const ready = files.length > 0 && files.every((f) => f.kind && f.read && !f.read.missing.length);
-  const shared = sharedSurnames(files.filter((f) => f.kind === 'students').flatMap((f) => (f.read?.rows || []) as SetupRow[]), families.map((f) => f.displayTitle));
+  const shared = sharedSurnames(files.filter((f) => f.kind === 'students').flatMap((f) => (f.read?.rows || []) as SetupRow[]), families);
   const confirmed = new Set(shared.map((s) => s.title).filter((t) => siblings.has(t)));
   const work = () => files.filter((f) => f.read!.rows.length).map((f) => ({
     kind: f.kind!, problems: f.read!.problems,
@@ -134,9 +134,18 @@ export const SetupTab: React.FC<{ onCredentials?: (r: RunResult) => void }> = ({
         <ul className="divide-y divide-slate-100">
           {SETUP_ORDER.map((k) => (
             <li key={k} className="flex flex-col gap-3 py-4 first:pt-0 last:pb-0 sm:flex-row sm:items-center">
-              <div className="min-w-0 flex-1"><p className="text-sm font-bold text-slate-950">{SETUP_FILES[k].label} {inPulse[k] !== undefined && <Pill tone="blue">{inPulse[k]} in PULSE</Pill>}</p><p className="mt-0.5 text-xs leading-relaxed text-slate-700">{SETUP_FILES[k].about}</p></div>
-              <Btn tone="quiet" className="shrink-0" aria-label={`Blank ${SETUP_FILES[k].label} file`} onClick={() => downloadCsv(`pulse-${k}.csv`, blankFile(k, { subjects: settings.subjects, rules: settings.subjectRules, students }))}><Download className="h-4 w-4" /> Blank file</Btn>
-            </li>
+              <div className="min-w-0 flex-1"><p className="text-sm font-bold text-slate-950">{SETUP_FILES[k].label} {inPulse[k] !== undefined && <Pill tone="blue">{inPulse[k]} in PULSE</Pill>}</p><p className="mt-0.5 text-xs leading-relaxed text-slate-700">{SETUP_FILES[k].about}{SECTION_FILES[k] && ' There is a blank file for each section, because the classes and columns are different. Use the one for the section you are filling in.'}</p></div>
+              {SECTION_FILES[k] ? (
+                <div className="flex shrink-0 flex-wrap gap-2" role="group" aria-label={`Blank ${SETUP_FILES[k].label} files, one for each section`}>
+                  {SECTION_KEYS.map((sk) => (
+                    <Btn key={sk} tone="quiet" title={SECTION_FILES[k]![sk].about} aria-label={`Blank ${SETUP_FILES[k].label} file for ${SECTION_NAMES[sk]}`} onClick={() => downloadCsv(`pulse-${k}-${sk}.csv`, SECTION_FILES[k]![sk].blank)}><Download className="h-4 w-4" /> {SECTION_NAMES[sk]}</Btn>
+                  ))}
+                </div>
+              ) : (
+                <Btn tone="quiet" className="shrink-0" aria-label={`Blank ${SETUP_FILES[k].label} file`} onClick={() => downloadCsv(`pulse-${k}.csv`, blankFile(k, { subjects: settings.subjects, rules: settings.subjectRules, students }))}><Download className="h-4 w-4" /> Blank file</Btn>
+            
+              )}
+</li>
           ))}
         </ul>
       </Card>
@@ -180,7 +189,7 @@ export const SetupTab: React.FC<{ onCredentials?: (r: RunResult) => void }> = ({
         {shared.length > 0 && (
           <div className="mt-4 rounded-lg border border-amber-200 bg-amber-50 p-4">
             <p className="flex items-center gap-2 text-sm font-bold text-slate-950"><Users className="h-5 w-5" aria-hidden="true" /> Are these children brothers and sisters?</p>
-            <p className="mt-1 text-xs leading-relaxed text-slate-800">They share a surname. Tick a family only if all its children belong together, because its parents will see every one of them. Leave unrelated children unticked: PULSE will not link a parent until you have separated them, or you can write a different name for each family in the Family column.</p>
+            <p className="mt-1 text-xs leading-relaxed text-slate-800">They share a surname. Tick a family only if all its children belong together, because its parents will see every one of them. Leave unrelated children unticked: PULSE will not link a parent until you have separated them, or you can add a Family column to the file and write a different name for each family.</p>
             <ul className="mt-2 max-h-96 space-y-1.5 overflow-y-auto">
               {shared.map((s) => (
                 <li key={s.title}><label className="flex min-h-[48px] cursor-pointer items-start gap-3 rounded-lg bg-white p-3">

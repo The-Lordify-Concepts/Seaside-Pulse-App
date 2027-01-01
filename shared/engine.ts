@@ -1848,7 +1848,9 @@ const importStudents = (db: DbState, actor: Actor, a: { rows: ImportRow[]; creat
     let fam = db.families.find((f) => f.displayTitle.toLowerCase() === famName.toLowerCase());
     // A surname alone must never attach a child to a family whose parents can already sign in: they would
     // see a child who may belong to a different family with the same surname.
-    if (fam && !explicitFamily && hasParentLogin(db, fam.id)) return void errors.push(`Row ${line}: ${fam.displayTitle} already has parents signed in, so ${name} was not added to it automatically. If ${name} is their child, put exactly “${fam.displayTitle}” in the Family column. If not, use a different family name, for example “${fam.displayTitle} (${name.split(' ')[0]})”.`);
+    if (fam && !explicitFamily && hasParentLogin(db, fam.id)) return void errors.push(`Row ${line}: ${fam.displayTitle} already has parents signed in, so ${name} was not added to it automatically. If ${name} is their child, tick ${fam.displayTitle} under “Are these children brothers and sisters?”, or put exactly “${fam.displayTitle}” in a Family column. If not, use a different family name there, for example “${fam.displayTitle} (${name.split(' ')[0]})”.`);
+    // Checked before this child came: with one more child, the family has to be checked again.
+    if (fam && !explicitFamily && fam.children.length) { fam.autoFromSurname = true; fam.reviewed = false; }
     if (!fam) {
       fam = { id: uid('fam'), displayTitle: famName, parentNames: '', children: [], weeklyScore: 0, monthlyScore: 0, termlyScore: 0, categoryScores: emptyCategoryScores(), ...(explicitFamily ? { reviewed: true } : { autoFromSurname: true, reviewed: false }) };
       db.families.push(fam);

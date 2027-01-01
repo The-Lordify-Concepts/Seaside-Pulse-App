@@ -91,7 +91,7 @@ export const parseSchoolClass = (rawClass: unknown, rawArm?: unknown, rawSection
     if (!SECONDARY_ARMS.includes(a as (typeof SECONDARY_ARMS)[number])) return { error: `“${arm}” is not an arm of ${hit.base}. Use Alpha or Beta.` };
     return { name: `${hit.base} ${a}`, base: hit.base, section: hit.section, arm: a };
   }
-  if (arm) return { name: `${hit.base} ${titleCase(arm)}`, base: hit.base, section: hit.section, arm: titleCase(arm) };
+  if (arm) return { error: `${hit.base} has no arms. Only Year 7 to 12 are split into Alpha and Beta.` };
   return { name: hit.base, base: hit.base, section: hit.section };
 };
 

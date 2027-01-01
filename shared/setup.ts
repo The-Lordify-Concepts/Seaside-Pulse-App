@@ -6,7 +6,7 @@ import { SETUP_ORDER, type SetupKind } from './engine';
 import type { SubjectRules } from './homework';
 import type { Student } from '../src/types/pulse';
 import { isSenior } from './homework';
-import { familyTitleFromSurname, fullName } from './school';
+import { familyTitleFromSurname, fullName, parseSchoolClass } from './school';
 
 export type SetupRow = Record<string, string | number>;
 interface Column { key: string; aliases: string[] }
@@ -89,6 +89,43 @@ export const SETUP_FILES: Record<SetupKind, SetupFile> = {
 };
 export { SETUP_ORDER, type SetupKind };
 
+export const SECTION_KEYS = ['nursery', 'grade', 'secondary'] as const;
+export type SectionKey = (typeof SECTION_KEYS)[number];
+export const SECTION_NAMES: Record<SectionKey, string> = { nursery: 'Nursery', grade: 'Grade School', secondary: 'Secondary' };
+
+/** Students and teachers have a blank file for each section, because the classes and the columns differ:
+ *  Nursery and Grade School have no arms or departments, Secondary has both. */
+export const SECTION_FILES: Partial<Record<SetupKind, Record<SectionKey, { about: string; blank: string[][] }>>> = {
+  students: {
+    nursery: {
+      about: 'Nursery Section: Preschool, Transition, Nursery 1 and Nursery 2. No arm and no department.',
+      blank: [['First name', 'Other names', 'Surname', 'Class'], ['Zainab', 'Aisha', 'Example', 'Nursery 2'], ['Tobi', '', 'Sample', 'Preschool']]
+    },
+    grade: {
+      about: 'Grade School: Grade 1 to Grade 5. No arm and no department.',
+      blank: [['First name', 'Other names', 'Surname', 'Class'], ['Tobi', 'Chidi', 'Example', 'Grade 3'], ['Amaka', '', 'Sample', 'Grade 5']]
+    },
+    secondary: {
+      about: 'Secondary School: Year 7 to Year 12. The arm (Alpha or Beta) is needed for everyone. Department (Science, Arts or Commercial) is for Year 10 and above.',
+      blank: [['First name', 'Other names', 'Surname', 'Class', 'Arm', 'Department'], ['Ada', 'Chioma', 'Example', 'Year 7', 'Alpha', ''], ['Emeka', '', 'Sample', 'Year 10', 'Beta', 'Science']]
+    }
+  },
+  teachers: {
+    nursery: {
+      about: 'Nursery Section: the class teacher of each class, and the subjects taught in Preschool to Nursery 2.',
+      blank: [['Name', 'Email', 'Class teacher of', 'Subject', 'Classes'], ['Funke Example', 'funke@example.com', 'Nursery 2', 'English Language; Mathematics', 'Nursery 2'], ['Grace Sample', 'grace.sample@example.com', '', 'Music', 'Nursery Section']]
+    },
+    grade: {
+      about: 'Grade School: the class teacher of each class, and the subjects taught in Grade 1 to Grade 5.',
+      blank: [['Name', 'Email', 'Class teacher of', 'Subject', 'Classes'], ['Bisi Example', 'bisi@example.com', 'Grade 3', 'English Language; Mathematics; Basic Science', 'Grade 3'], ['Uche Sample', 'uche.sample@example.com', '', 'Physical and Health Education', 'Grade 1 to 5']]
+    },
+    secondary: {
+      about: 'Secondary School: the class teacher of each class (with its arm), and the subjects with the classes taught. “Year 8” on its own means both arms. Use many rows for a teacher with many subjects.',
+      blank: [['Name', 'Email', 'Class teacher of', 'Subject', 'Classes'], ['Marcus Example', 'marcus.example@example.com', 'Year 12 Alpha', 'Physics', 'Year 10 to 12'], ['Marcus Example', '', '', 'Further Mathematics', 'Year 11 Alpha; Year 12'], ['Ngozi Sample', 'ngozi.sample@example.com', '', 'Chemistry', 'Year 7 Alpha; Year 8 Beta']]
+    }
+  }
+};
+
 /** The blank file, holding what PULSE already knows where that saves typing. */
 export const blankFile = (kind: SetupKind, now: { subjects: string[]; rules: SubjectRules; students: Student[] }): CsvCell[][] => {
   const { blank } = SETUP_FILES[kind];
@@ -140,7 +177,8 @@ export interface SetupRead {
 const words = (r: string[]) => r.join('|').toLowerCase().replace(/[^a-z|@]+/g, '').replace(/\|+$/, '');
 
 export const readSetup = (kind: SetupKind, table: string[][]): SetupRead => {
-  const samples = new Set(kind === 'subjects' || kind === 'departments' ? [] : SETUP_FILES[kind].blank.slice(1).map(words));
+  const sectionRows = Object.values(SECTION_FILES[kind] || {}).flatMap((f) => f.blank.slice(1));
+  const samples = new Set(kind === 'subjects' || kind === 'departments' ? [] : [...SETUP_FILES[kind].blank.slice(1), ...sectionRows].map(words));
   const isSample = (r: string[]) => samples.has(words(r));
   const examples = table.slice(1).filter(isSample).length;
   if (kind === 'calendar') {
@@ -166,15 +204,20 @@ export const readSetup = (kind: SetupKind, table: string[][]): SetupRead => {
 
 export interface SharedSurname { title: string; children: string[] }
 /** Children in a file who would become one family only because they share a surname. A person must say
- *  they really are brothers and sisters before a parent can see them all. Families PULSE already has
- *  are left out: those are looked over under People. */
-export const sharedSurnames = (rows: SetupRow[], known: string[]): SharedSurname[] => {
-  const have = new Set(known.map((k) => k.toLowerCase()));
+ *  they really are brothers and sisters before a parent can see them all. Children already in PULSE count
+ *  too, because each section's file can be loaded on a different day. */
+export const sharedSurnames = (rows: SetupRow[], known: { displayTitle: string; children: { name: string; className: string }[] }[]): SharedSurname[] => {
+  const have = new Map(known.map((f) => [f.displayTitle.toLowerCase(), f.children]));
   const found = new Map<string, string[]>();
   for (const r of rows) {
     const title = r.family ? '' : familyTitleFromSurname(r.surname);
-    if (!title || have.has(title.toLowerCase())) continue;
-    found.set(title, [...(found.get(title) || []), `${fullName(r)} (${[r.className, r.arm].filter(Boolean).join(' ')})`]);
+    if (!title) continue;
+    const here = have.get(title.toLowerCase()) || [];
+    const cls = parseSchoolClass(r.className, r.arm, r.section);
+    const className = cls && !('error' in cls) ? cls.name : String(r.className || '').trim();
+    // the same file loaded a second time brings nobody new
+    if (here.some((c) => c.name.toLowerCase() === fullName(r).toLowerCase() && c.className.toLowerCase() === className.toLowerCase())) continue;
+    found.set(title, [...(found.get(title) || here.map((c) => `${c.name} (${c.className}, already in PULSE)`)), `${fullName(r)} (${[r.className, r.arm].filter(Boolean).join(' ')})`]);
   }
   return [...found].filter(([, c]) => c.length > 1).map(([title, children]) => ({ title, children })).sort((a, b) => a.title.localeCompare(b.title));
 };

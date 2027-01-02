@@ -139,6 +139,75 @@ try {
   t('the teacher never sees it', !(await J('/api/pulse/bootstrap', { headers: { authorization: 'Bearer ' + teacher } })).b.messages.some((m) => m.automatedType === 'quiet_teachers'));
   got.length = 0;
 
+  // A class teacher writes to parents: each approver's phone rings in turn, and the parent's only at the end
+  await act('setupSchoolClasses', {}, admin);
+  await act('addLeader', { name: 'Mrs. Ngozi Bello', email: 'ngozi@example.com', role: 'executive', title: 'Head of Schools' }, admin);
+  await act('addLeader', { name: 'Mr. Musa Danladi', email: 'musa@example.com', role: 'executive', title: 'Managing Director' }, admin);
+  await act('addLeader', { name: 'Mrs. Rita Obi', email: 'rita@example.com', role: 'section_admin', section: 'Secondary School' }, admin);
+  await act('setTeaching', { teacherId: db().teachers.find((x) => x.name.includes('Reed')).id, classTeacherOf: ['Year 10 Alpha'], teaching: [] }, admin);
+  await act('updateStudent', { id: 'stu-leo', className: 'Year 10 Alpha', yearGroup: 'Year 10' }, admin);
+  const [hos, md, head] = await Promise.all(['ngozi', 'musa', 'rita'].map((n) => demo(db().users.find((u) => u.email === `${n}@example.com`).id)));
+  for (const [name, tok] of [['hos', hos], ['md', md], ['head', head], ['admin', admin]]) await post('/api/notifications/push', { subscription: phone(name) }, tok);
+  await settle();
+  got.length = 0;
+  const rang = async () => { await until(() => got.length >= 1); await settle(); const r = got.map((g) => `${g.to}: ${g.title}`).sort().join(' | '); got.length = 0; return r; };
+  const letter = async () => (await act('writeToParents', { className: 'Year 10 Alpha', title: 'A talk', body: 'Secret words' }, teacher)).b.data.id;
+  const first = await letter();
+  let heard = await rang();
+  t('the head of the section is alerted first, alone', heard === 'head: A message needs your approval', heard);
+  await act('decideClassMessage', { id: first, approve: true }, head);
+  heard = await rang();
+  t('then the Head of Schools, alone', heard === 'hos: A message needs your approval', heard);
+  await act('decideClassMessage', { id: first, approve: true }, hos);
+  heard = await rang();
+  t('then the parent, and the teacher hears it was approved', /^parent: .+ \| teacher: Your message was approved$/.test(heard), heard);
+  const second = await letter();
+  await rang();
+  await act('decideClassMessage', { id: second, approve: false, reason: 'Not now' }, head);
+  heard = await rang();
+  t('when declined only the teacher is told', heard === 'teacher: Your message was not approved', heard);
+
+  // The Super Admin's record
+  const record = async (kind, tok, more = '') => J(`/api/record?kind=${kind}${more}`, { headers: { authorization: 'Bearer ' + tok } });
+  for (const [who, tok] of [['Head of Schools', hos], ['Managing Director', md], ['section head', head], ['teacher', teacher], ['parent', parent], ['student', student]]) t(`the record is closed to the ${who}`, (await record('alerts', tok)).s === 403);
+  t('the record needs a sign-in', (await J('/api/record?kind=signins')).s === 401);
+  const alerts = (await record('alerts', admin)).b;
+  t('the admin sees each alert, to whom, and that it arrived', alerts.items.some((i) => i.name === 'Mrs. Ngozi Bello' && i.role === 'Head of Schools' && i.title === 'A message needs your approval' && i.status === 'sent'), JSON.stringify(alerts.items.slice(0, 3)));
+  const before = (await record('signins', admin)).b.total;
+  await demo('user-student-leo'); await demo('user-student-leo');
+  const signs = (await record('signins', admin)).b;
+  t('every sign-in is listed, not only the last', signs.total === before + 2 && signs.items[0].name === signs.items[1].name, JSON.stringify(signs.items.slice(0, 2)));
+  const acts = (await record('actions', admin, '&q=approve%20class')).b;
+  t('actions can be searched', acts.total === 2 && acts.items.every((i) => i.title === 'APPROVE_CLASS_MESSAGE'), JSON.stringify(acts.total));
+
+  // What the Super Admin switches off
+  const may = (args, tok = admin) => act('setAccess', args, tok);
+  const boot = async (tok) => J('/api/pulse/bootstrap', { headers: { authorization: 'Bearer ' + tok } });
+  await rang();
+  t('a leader cannot change who sees what', (await may({ group: 'parent', feature: 'points', allowed: false }, hos)).b.ok === false);
+  await may({ group: 'parent', feature: 'points', allowed: false });
+  const hidden = (await boot(parent)).b;
+  t('points switched off for parents are not sent to them', hidden.activities.length === 0 && hidden.user.off.includes('points'), JSON.stringify(hidden.user.off));
+  await award(teacher, 'Neat work');
+  heard = await rang();
+  t('and they get no alert about points', !heard.includes('parent:'), heard);
+  await may({ group: 'parent', feature: 'points', allowed: true });
+  t('switched on again they are back', (await boot(parent)).b.activities.length > 0);
+  const sid = (await boot(student)).b.user.id;
+  const pic = () => J('/api/avatars/student:' + (hidden.students[0] || {}).id, { method: 'DELETE', headers: { authorization: 'Bearer ' + student } });
+  await may({ userId: sid, feature: 'changePhotos', allowed: false });
+  t('a photo cannot be changed when that is switched off', (await pic()).s === 403);
+  await may({ userId: sid, feature: 'changePhotos', allowed: true });
+  const mdId = (await boot(md)).b.user.id;
+  await may({ userId: mdId, viewOnly: true });
+  t('someone who can only look still opens PULSE but sends nothing', (await boot(md)).s === 200 && /only look/.test((await act('sendMessage', { title: 'x', body: 'y', priority: 'general', targetAudience: 'all' }, md)).b.message));
+  await may({ userId: mdId, viewOnly: false });
+  await act('setAccountActive', { userId: mdId, active: false }, admin);
+  t('someone locked out is out at once', (await boot(md)).s === 401);
+  await act('setAccountActive', { userId: mdId, active: true }, admin);
+  await rang();
+  got.length = 0;
+
   gone.add('student');
   await award(teacher, 'Kind words');
   t('a phone that removed the app is forgotten', await until(() => !db().devices.some((d) => d.endpoint.endsWith('/student'))));

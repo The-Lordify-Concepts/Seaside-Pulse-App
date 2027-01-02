@@ -114,6 +114,8 @@ interface PulseContextType {
   messages: Message[];
   corrections: CorrectionRequest[];
   auditLogs: AuditLogEntry[];
+  /** The Super Admin only: what is switched off for each group */
+  access: NonNullable<ClientState['access']>;
   terms: AcademicTerm[];
   activeTerm: AcademicTerm | undefined;
   settings: AppSettings;
@@ -124,6 +126,7 @@ interface PulseContextType {
   certificates: ClientState['certificates'];
   homework: ClientState['homework'];
   registers: ClientState['registers'];
+  classMessages: ClientState['classMessages'];
   classTeam: ClientState['classTeam'];
   certificateTerm: ClientState['certificateTerm'];
   /** My own account as the school has it now */
@@ -192,6 +195,7 @@ interface PulseContextType {
 const PulseContext = createContext<PulseContextType | undefined>(undefined);
 
 const NO_TEAM: ClientState['classTeam'] = [];
+const NO_LIMITS: NonNullable<ClientState['access']> = {};
 const DEMO_DB_KEY = 'pulse_demo_db_v3';
 const EMPTY_NOTIFICATIONS: ClientState['notifications'] = { unread: 0, confirmations: 0, total: 0 };
 
@@ -339,7 +343,7 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     return buildClientState(demoDb, actor as Actor & Partial<import('../types/pulse').UserAccount>);
   }, [apiMode, serverState, demoDb, actor]);
 
-  useEffect(() => { const u = serverState?.user as UserAccount | undefined; if (u && u.id === currentUser?.id && u.linkedEntities) refreshLinks(u.linkedEntities); }, [serverState?.user, currentUser?.id, refreshLinks]);
+  useEffect(() => { const u = state?.user as UserAccount | undefined; if (u && u.id === currentUser?.id && u.linkedEntities) refreshLinks(u.linkedEntities, { off: u.off, viewOnly: u.viewOnly }); }, [state?.user, currentUser?.id, refreshLinks]);
 
   const families = state?.families ?? [];
   const students = state?.students ?? [];
@@ -364,6 +368,8 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
   const certificates = state?.certificates ?? [];
   const homework = state?.homework ?? [];
   const registers = state?.registers ?? [];
+  const classMessages = state?.classMessages ?? [];
+  const access = state?.access ?? NO_LIMITS;
   const classTeam = state?.classTeam ?? NO_TEAM;
   const certificateTerm = state?.certificateTerm;
   const me = state?.user as UserAccount | undefined;
@@ -575,6 +581,7 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         messages,
         corrections,
         auditLogs,
+        access,
         terms,
         activeTerm,
         settings,
@@ -585,6 +592,7 @@ export const PulseProvider: React.FC<{ children: React.ReactNode }> = ({ childre
     certificates,
     homework,
     registers,
+    classMessages,
         classTeam,
     certificateTerm,
         me,

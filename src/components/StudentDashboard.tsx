@@ -1,3 +1,5 @@
+import { can } from '../../shared/access';
+import { canOpen } from '../utils/permissions';
 import React, { useState } from 'react';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
@@ -42,6 +44,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
     getLeaderboardData
   } = usePulse();
 
+  const showPoints = can(currentUser, 'points');
   const studentId = currentUser?.linkedEntities.studentId;
   const studentName = currentUser?.name || 'Student';
   const className = currentUser?.linkedEntities.className || '';
@@ -87,7 +90,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
 
   return (
     <div className="space-y-6 sm:space-y-8">
-      <ToneCard tone="ink" pulse label="My points" className="p-5 sm:p-7">
+      {showPoints && <ToneCard tone="ink" pulse label="My points" className="p-5 sm:p-7">
         <div className="flex items-start justify-between gap-4">
           <div className="min-w-0">
             <h1 className="text-base font-semibold text-blue-50">My points this term</h1>
@@ -101,27 +104,28 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
           {classLabel && <Chip>{classLabel}</Chip>}
           {streakWeeks > 1 && <Chip icon={<Flame className="w-4 h-4 text-amber-300" aria-hidden="true" />}>{streakWeeks} weeks in a row</Chip>}
         </div>
-      </ToneCard>
+      </ToneCard>}
 
       <QuickActions
         items={[
-          { label: 'My badges', icon: <Award />, onClick: onNavigateToProfile, main: true },
-          { label: 'Certificates', icon: <ScrollText />, onClick: () => onGo('certificates') },
+          ...(showPoints ? [{ label: 'My badges', icon: <Award />, onClick: onNavigateToProfile, main: true }] : []),
+          ...(canOpen(currentUser, 'certificates') ? [{ label: 'Certificates', icon: <ScrollText />, onClick: () => onGo('certificates') }] : []),
           { label: 'How points work', icon: <Scale />, onClick: () => onGo('fair-formula') }
         ]}
       />
 
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[3fr_2fr]">
+      {showPoints && <div className="grid gap-3 sm:gap-4 lg:grid-cols-[3fr_2fr]">
         <WeekBars activities={studentActivities} title="My points by week" />
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
           <StatTile label="Badges earned" value={`${badgesEarned}/${badges.length}`} hint="This term" icon={<Award />} tone="gold" />
           <StatTile label="Best run" value={streakWeeks} hint={`${streakWeeks === 1 ? 'week' : 'weeks'} in a row`} icon={<Flame />} tone="red" />
           <div className="col-span-2"><StatTile label="My part of the family score" value={`${contributionPercentage}%`} hint={`${Math.round(myImpact)} of ${familyTotalScore} points`} icon={<Heart />} /></div>
         </div>
-      </div>
+      </div>}
 
       {extras}
 
+      {showPoints && <>
       {/* Badge Wall */}
       <BadgeWall
         title="My Achievement Badges"
@@ -255,8 +259,10 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
         </div>
       </div>
 
+      </>}
+
       {/* 5. Messages & Teacher Recognitions Directed at Leo */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 md:p-8 shadow-xs space-y-4">
+      {canOpen(currentUser, 'communications') && <div className="bg-white rounded-2xl border border-slate-200 p-5 sm:p-6 md:p-8 shadow-xs space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-4">
           <div>
             <div className="flex items-center gap-2 text-xs font-bold  text-[#0040A0]">
@@ -309,7 +315,7 @@ export const StudentDashboard: React.FC<StudentDashboardProps> = ({
             </div>
           ))}
         </div>
-      </div>
+      </div>}
     </div>
   );
 };

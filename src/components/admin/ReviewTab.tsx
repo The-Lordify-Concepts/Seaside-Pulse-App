@@ -1,3 +1,5 @@
+import { can } from '../../../shared/access';
+import { useAuth } from '../../context/AuthContext';
 import React, { useMemo } from 'react';
 import { AlertTriangle, CheckCheck, ShieldAlert } from 'lucide-react';
 import { usePulse } from '../../context/PulseContext';
@@ -6,6 +8,7 @@ import { EmptyState } from '../ui/AppStates';
 import { Btn, Card, Pill } from './ui';
 
 export const ReviewTab: React.FC<{ onOpenPoints: (activityId: string) => void }> = ({ onOpenPoints }) => {
+  const { currentUser } = useAuth();
   const { activities, run, busy } = usePulse();
   const flagged = activities.filter((a) => a.flagged && !a.flagReviewedAt && a.status !== 'voided');
   const stats = useMemo(() => staffActivityStats(activities, Date.now(), 14), [activities]);
@@ -26,10 +29,10 @@ export const ReviewTab: React.FC<{ onOpenPoints: (activityId: string) => void }>
                   <div className="text-slate-500 mt-0.5">{a.recordedByTeacher} → {a.studentName || 'parent participation'} · {new Date(a.timestamp).toLocaleString()}</div>
                   <ul className="mt-1 text-amber-800 list-disc pl-4">{(a.flagReasons || []).map((r) => <li key={r}>{r}</li>)}</ul>
                 </div>
-                <div className="flex gap-2 shrink-0">
+                {can(currentUser, 'changePoints') && <div className="flex gap-2 shrink-0">
                   <Btn tone="quiet" onClick={() => onOpenPoints(a.id)}>Adjust or remove</Btn>
                   <Btn disabled={busy} onClick={() => run('reviewFlag', { activityId: a.id, note: 'Checked and approved' })}>Looks fine</Btn>
-                </div>
+                </div>}
               </li>
             ))}
           </ul>

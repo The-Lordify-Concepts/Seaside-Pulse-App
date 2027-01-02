@@ -5,8 +5,8 @@
 // ============================================================
 import { mayCheckHomework } from './homework';
 import { classTeacherClasses, jobsOf } from './teaching';
-import type { Family, Message, SchoolClass, Student } from '../src/types/pulse';
-import { isClassStaff, seesWholeSchool, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, type Viewer } from './privacy';
+import type { ClassMessage, Family, Message, SchoolClass, Student } from '../src/types/pulse';
+import { designation, isClassStaff, seesWholeSchool, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, type Viewer } from './privacy';
 import { sectionOfClass } from './school';
 
 export type PriorityLevel = 'critical' | 'important' | 'general' | 'personal';
@@ -103,6 +103,8 @@ export const isMessageVisibleTo = (m: Message, user: Viewer | null | undefined, 
     }
     if (m.isAutomated) return false; // system notices stay out of the teacher inbox
     if (ids.includes(m.senderId)) return true; // messages I sent
+    // what class teachers write to parents, and the answers, are open to the head of their section
+    if (m.fromClassTeacher && user.role === 'section_admin' && viewerClassNames(user).includes(m.fromClassTeacher)) return true;
     if (m.targetAudience === 'all' && m.senderRole !== 'parent') return true; // school-wide announcements
     // homework someone else posted: for whoever ticks it, and for the class teacher
     if (m.assignment && (mayCheckHomework(user as Parameters<typeof jobsOf>[0], m.assignment.className, m.assignment.subject) || classTeacherClasses(jobsOf(user as Parameters<typeof jobsOf>[0])).includes(m.assignment.className))) return true;
@@ -122,7 +124,7 @@ export const isMessageVisibleTo = (m: Message, user: Viewer | null | undefined, 
 
   if (user.role === 'student') {
     if (m.senderRole === 'parent') return false;
-    if (m.requiresAcknowledgement) return false; // parent actions are not for children
+    if (m.requiresAcknowledgement || m.fromClassTeacher) return false; // for parents, not for children
     const sid = user.linkedEntities?.studentId;
     if (sid && m.assignment?.notFor?.includes(sid)) return false; // a subject I do not take
     if (m.targetAudience === 'all') return true;
@@ -139,6 +141,17 @@ export const isMessageVisibleTo = (m: Message, user: Viewer | null | undefined, 
 
 export const visibleMessagesFor = (messages: Message[], user: Viewer | null | undefined, ctx: VisibilityContext): Message[] =>
   messages.filter((m) => isMessageVisibleTo(m, user, ctx)).sort((a, b) => new Date(b.sentAt).getTime() - new Date(a.sentAt).getTime());
+
+// ---------- What class teachers write to parents ----------
+/** Whose approval is missing: first the head of the section, then the Head of Schools. */
+export const mayApprove = (r: ClassMessage, user: Viewer | null | undefined): boolean =>
+  r.status === 'section' ? !!r.section && viewerSection(user) === r.section
+    : r.status === 'head' ? user?.role === 'executive' && designation(user) === 'Head of Schools'
+    : false;
+/** The teacher who wrote it, the head of that section, and everyone who leads the whole school. */
+export const maySeeClassMessage = (r: ClassMessage, user: Viewer | null | undefined): boolean =>
+  seesWholeSchool(user) || (!!r.section && viewerSection(user) === r.section) || (user?.role === 'teacher' && viewerStaffIds(user).includes(r.byId));
+export const isWaiting = (r: ClassMessage): boolean => r.status === 'section' || r.status === 'head';
 
 export const isReadBy = (m: Message, user: Viewer | null | undefined): boolean => !!user && (!!m.readBy?.[user.id] || m.senderId === user.id);
 

@@ -1,3 +1,5 @@
+import { can } from '../../shared/access';
+import { canOpen } from '../utils/permissions';
 import React, { useEffect, useMemo, useState } from 'react';
 import { isAwarder, isLeader } from '../utils/permissions';
 import { designedMix } from '../../shared/scoring';
@@ -35,6 +37,9 @@ import { SubjectsCard } from './SubjectRecord';
 import { PushInvite } from './NotificationSettings';
 import { PollInvite } from './VoiceView';
 import { WeekCard } from './WeekCard';
+
+/** The page behind a shortcut, so that it goes when the page is switched off */
+const HOLDS: Record<string, string> = { Certificates: 'certificates', Leaderboard: 'leaderboard', Corrections: 'corrections' };
 
 export const ParentPortal: React.FC<{ onGo: (tab: string) => void; onNavigateToCommunications: () => void; onOpenCalendar: () => void; onOpenVoice?: () => void }> = ({ onGo, onNavigateToCommunications, onOpenCalendar, onOpenVoice }) => {
   const { currentUser } = useAuth();
@@ -82,6 +87,7 @@ export const ParentPortal: React.FC<{ onGo: (tab: string) => void; onNavigateToC
 
   // Staff opening a family record is written to the audit log (once per record per 10 minutes)
   const staffViewing = role === 'teacher' || isLeader(currentUser);
+  const showPoints = can(currentUser, 'points');
   const ownFamily = role === 'parent' || role === 'student';
   useEffect(() => {
     if (staffViewing && currentFamily) logRecordView('family', currentFamily.id, currentFamily.displayTitle);
@@ -129,14 +135,14 @@ export const ParentPortal: React.FC<{ onGo: (tab: string) => void; onNavigateToC
     <div className="space-y-6 sm:space-y-8">
       {ownFamily && (
         <>
-          <FamilyWeekCard family={currentFamily} userId={currentUser?.id || ''} activities={familyActivities} rank={currentUserRank?.rank} pendingCount={pendingActionMessages.length} onOpenMessages={onNavigateToCommunications} />
+          {showPoints && <FamilyWeekCard family={currentFamily} userId={currentUser?.id || ''} activities={familyActivities} rank={currentUserRank?.rank} pendingCount={pendingActionMessages.length} onOpenMessages={onNavigateToCommunications} />}
           <QuickActions
             items={[
               { label: 'Certificates', icon: <Award />, onClick: () => onGo('certificates'), main: true },
               { label: 'Leaderboard', icon: <Trophy />, onClick: () => onGo('leaderboard') },
               { label: 'Corrections', icon: <PencilLine />, onClick: () => onGo('corrections') },
               { label: 'How points work', icon: <Scale />, onClick: () => onGo('fair-formula') }
-            ]}
+            ].filter((i) => !HOLDS[i.label] || canOpen(currentUser, HOLDS[i.label]))}
           />
           <PushInvite />
         </>
@@ -156,30 +162,30 @@ export const ParentPortal: React.FC<{ onGo: (tab: string) => void; onNavigateToC
               <h1 className="text-2xl sm:text-3xl font-extrabold text-slate-950">{currentFamily.displayTitle}</h1>
               <p className="mt-1 text-sm text-slate-600">Parents: {currentFamily.parentNames || 'not linked yet'}</p>
             </div>
-            <p className="flex items-baseline gap-2"><span className="text-5xl font-extrabold tracking-tight tabular-nums text-[#0040A0]">{currentFamily.termlyScore}</span><span className="text-sm font-semibold text-slate-600">Impact Score this term</span></p>
+            {showPoints && <p className="flex items-baseline gap-2"><span className="text-5xl font-extrabold tracking-tight tabular-nums text-[#0040A0]">{currentFamily.termlyScore}</span><span className="text-sm font-semibold text-slate-600">Impact Score this term</span></p>}
           </div>
         </section>
       )}
 
-      <ChildCards family={currentFamily} activities={familyActivities} termActivities={termActivities} canEditPhoto={role === 'parent' || isAwarder(currentUser)} />
+      <ChildCards family={currentFamily} activities={familyActivities} termActivities={termActivities} canEditPhoto={role === 'parent' || isAwarder(currentUser)} showPoints={showPoints} />
 
       {ownFamily && (
         <>
-          <DaySummaryCard key={currentFamily.id} family={currentFamily} />
-          <SubjectsCard key={`s-${currentFamily.id}`} family={currentFamily} />
-          <WeekCard onOpen={onOpenCalendar} />
-          {role === 'parent' && onOpenVoice && <PollInvite onOpen={onOpenVoice} />}
+          {showPoints && <DaySummaryCard key={currentFamily.id} family={currentFamily} />}
+          {showPoints && <SubjectsCard key={`s-${currentFamily.id}`} family={currentFamily} />}
+          {canOpen(currentUser, 'calendar') && <WeekCard onOpen={onOpenCalendar} />}
+          {role === 'parent' && onOpenVoice && can(currentUser, 'sendVoice') && <PollInvite onOpen={onOpenVoice} />}
         </>
       )}
 
-      <div className="grid gap-3 sm:gap-4 lg:grid-cols-[3fr_2fr]">
+      {showPoints && <div className="grid gap-3 sm:gap-4 lg:grid-cols-[3fr_2fr]">
         <WeekBars key={currentFamily.id} activities={familyActivities} title="Points your family earned" />
         <div className="grid grid-cols-2 gap-3 sm:gap-4">
           <StatTile label="Last 7 days" value={`+${currentFamily.weeklyScore}`} hint="Impact Score" icon={<TrendingUp />} />
           <StatTile label="Last 30 days" value={`+${currentFamily.monthlyScore}`} hint="Impact Score" icon={<CalendarRange />} tone="gold" />
           <div className="col-span-2"><StatTile label="Family rank" value={currentUserRank ? `#${currentUserRank.rank}` : '–'} hint="Only this family and the school can see it. Other families cannot." icon={<Trophy />} tone="red" /></div>
         </div>
-      </div>
+      </div>}
 
       {ownFamily && (
         <>
@@ -188,6 +194,7 @@ export const ParentPortal: React.FC<{ onGo: (tab: string) => void; onNavigateToC
         </>
       )}
 
+      {showPoints && <>
       <div className="rounded-2xl border border-slate-200 bg-white p-4 sm:p-5">
         <details className="group">
           <summary className="cursor-pointer min-h-[44px] text-sm font-bold text-slate-950 list-none flex items-center gap-1.5 select-none">
@@ -261,6 +268,7 @@ export const ParentPortal: React.FC<{ onGo: (tab: string) => void; onNavigateToC
         title="Family Recognition Badges"
         badges={badgesFor(FAMILY_BADGES, termActivities, currentUserRank)}
       />
+      </>}
 
       {/* ACTIONABLE MESSAGES / COMMUNICATION EARNING BANNER */}
       {pendingActionMessages.length > 0 && (
@@ -301,7 +309,7 @@ export const ParentPortal: React.FC<{ onGo: (tab: string) => void; onNavigateToC
       )}
 
       {/* ACTIVITY FEED & CORRECTION REQUESTS LEDGER */}
-      <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4">
+      {showPoints && <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-1">
           <div>
             <h3 className="text-sm sm:text-base font-bold text-slate-900">
@@ -371,7 +379,7 @@ export const ParentPortal: React.FC<{ onGo: (tab: string) => void; onNavigateToC
                     {effectivePoints(act) > 0 ? '+' : ''}{effectivePoints(act)} pts
                   </span>
 
-                  {act.status === 'approved' && role === 'parent' && (
+                  {act.status === 'approved' && role === 'parent' && can(currentUser, 'askCorrections') && (
                     <button
                       onClick={() => setSelectedActivityForCorrection(act)}
                       className="text-xs text-slate-500 hover:text-[#0040A0] font-medium underline-offset-2 hover:underline whitespace-nowrap"
@@ -387,7 +395,7 @@ export const ParentPortal: React.FC<{ onGo: (tab: string) => void; onNavigateToC
         {familyActivities.length > 5 && (
           <button onClick={() => setAllHistory(!allHistory)} aria-expanded={allHistory} className="min-h-[48px] w-full rounded-full bg-slate-100 text-sm font-bold text-slate-950 hover:bg-slate-200">{allHistory ? 'Show fewer' : `Show all ${familyActivities.length}`}</button>
         )}
-      </div>
+      </div>}
 
       {/* CORRECTION REQUEST MODAL */}
       {selectedActivityForCorrection && (

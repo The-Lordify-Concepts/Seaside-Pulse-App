@@ -16,6 +16,7 @@ import type {
   CategoryId,
   CategoryRule,
   Certificate,
+  ClassMessage,
   CorrectionRequest,
   Family,
   FamilyChild,
@@ -40,12 +41,13 @@ import type {
   TeachingJob,
   VoiceNote
 } from '../src/types/pulse';
-import { DEFAULT_SETTINGS, canSeeFamilyDetail, canSeeStudentDetail, designation, emptyCategoryScores, publicFamilyView, scopeActivities, scopeAuditLogs, scopeCorrections, scopeFamilies, scopeParents, scopeStudents, isClassStaff, seesWholeSchool, taughtClassNames, teacherInScope, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, withSectionClasses, type Viewer } from './privacy';
+import { FEATURES, GROUPS, groupOf, offFor, switchedOff, type AccessRules, type Feature, type Group } from './access';
+import { DEFAULT_SETTINGS, canSeeFamilyDetail, canSeeStudentDetail, designation, emptyCategoryScores, publicFamilyView, scopeActivities, scopeAuditLogs, scopeCorrections, scopeFamilies, scopeParents, scopeStudents, sectionHead, isClassStaff, seesWholeSchool, taughtClassNames, teacherInScope, viewerClassNames, viewerFamilyId, viewerSection, viewerStaffIds, withSectionClasses, type Viewer } from './privacy';
 import { DEPARTMENTS, HOMEWORK_EXTRA_POINTS, isSenior, ruleSays, extraHomeworkLeft, homeworkClass, homeworkWeek, mayCheckHomework, takesSubject, weekOf } from './homework';
 import { classTeam, type TeamMember } from './classbook';
 import { classTeacherClasses, classesOfSection, findSubject, postSubjects, isSubjectOnly, jobLines, jobsOf, splitClasses, subjectFromText, subjectsIn, unsortedClasses, withAllClasses, type Jobs } from './teaching';
 import { eventsForSections, isDay, viewerSections, type CalendarRow } from './calendar';
-import { isMessageVisibleTo, notificationCounts, redactMessage, visibleMessagesFor } from './messages';
+import { isMessageVisibleTo, isWaiting, mayApprove, maySeeClassMessage, notificationCounts, redactMessage, visibleMessagesFor } from './messages';
 import { effectivePoints, evaluateAwardFlags, rankFamilies } from './points';
 import { certificateLevel, certificateTerm, strongestArea, termAwards } from './certificates';
 import { VOICE_KINDS, VOICE_POINTS, VOICE_POINTS_DAYS, pollIsOpen, readAnswers, voiceLabel } from './voice';
@@ -67,6 +69,8 @@ export interface DbState {
   messages: Message[];
   corrections: CorrectionRequest[];
   categoryRules: CategoryRule[];
+  /** What the Super Admin switched off for whole groups */
+  access: AccessRules;
   auditLogs: AuditLogEntry[];
   terms: AcademicTerm[];
   settings: AppSettings;
@@ -77,6 +81,7 @@ export interface DbState {
   certificates: Certificate[];
   homework: HomeworkCheck[];
   registers: RegisterDay[];
+  classMessages: ClassMessage[];
 }
 
 export type Actor = Viewer & { name: string };
@@ -130,6 +135,8 @@ export const migrateDb = (db: Partial<DbState> & Record<string, unknown>): DbSta
   d.certificates ||= [];
   d.homework ||= [];
   d.registers ||= [];
+  d.classMessages ||= [];
+  d.access ||= {};
   d.settings = { ...DEFAULT_SETTINGS, ...(d.settings || {}) };
   if (!Array.isArray(d.terms) || d.terms.length === 0) {
     d.terms = [{ id: 'term-initial', name: 'Current Term', startedAt: new Date().toISOString(), status: 'active' }];
@@ -155,19 +162,22 @@ export const migrateDb = (db: Partial<DbState> & Record<string, unknown>): DbSta
 // ------------------------------------------------------------
 const activeTermOf = (db: DbState) => db.terms.find((t) => t.status === 'active');
 
+/** One line for the audit log. */
+export const auditEntry = (actor: Actor, action: string, details: string, related?: { familyId?: string; studentId?: string }): AuditLogEntry => ({
+  id: uid('aud'),
+  timestamp: new Date().toISOString(),
+  actorName: actor.name,
+  actor: actor.name,
+  actorId: actor.id,
+  actorRole: roleLabel(actor),
+  action,
+  details,
+  relatedFamilyId: related?.familyId,
+  relatedStudentId: related?.studentId
+});
+
 const audit = (db: DbState, actor: Actor, action: string, details: string, related?: { familyId?: string; studentId?: string }) => {
-  db.auditLogs.unshift({
-    id: uid('aud'),
-    timestamp: new Date().toISOString(),
-    actorName: actor.name,
-    actor: actor.name,
-    actorId: actor.id,
-    actorRole: roleLabel(actor),
-    action,
-    details,
-    relatedFamilyId: related?.familyId,
-    relatedStudentId: related?.studentId
-  });
+  db.auditLogs.unshift(auditEntry(actor, action, details, related));
   // keep the stored log bounded
   if (db.auditLogs.length > 5000) db.auditLogs.length = 5000;
 };
@@ -486,7 +496,7 @@ export interface SendArgs {
 }
 
 const sendMessage = (db: DbState, actor: Actor, a: SendArgs): ActionResult<{ message: Message }> => {
-  if (!isLeader(actor)) return denied(db, actor, `${actor.name} (${actor.role}) tried to send a message.`, actor.role === 'teacher' ? 'Teachers send daily assignments. Other messages to parents come from the section’s admin.' : 'Only the school office can send messages.') as ActionResult<{ message: Message }>;
+  if (!isLeader(actor)) return denied(db, actor, `${actor.name} (${actor.role}) tried to send a message.`, actor.role === 'teacher' ? 'Teachers send assignments. A class teacher can also write to the parents of the class, and the school approves it first.' : 'Only the school office can send messages.') as ActionResult<{ message: Message }>;
   const title = String(a.title || '').trim();
   const body = String(a.body || '').trim();
   if (!title || !body) return fail('Please add a headline and some message content.') as ActionResult<{ message: Message }>;
@@ -557,6 +567,89 @@ const sendMessage = (db: DbState, actor: Actor, a: SendArgs): ActionResult<{ mes
   db.messages.unshift(message);
   audit(db, actor, 'DISPATCH_MESSAGE', `Sent "${title}" to ${audience}${a.targetFilter ? ` (${a.targetFilter})` : ''}${needsAction ? ' – confirmation required' : ''}.`);
   return ok(needsAction ? 'Message sent. Families will be asked to confirm and earn points.' : 'Message delivered to the selected audience.', { message });
+};
+
+// ------------------------------------------------------------
+// Class teachers write to parents; the school approves it first
+// ------------------------------------------------------------
+const headOfSchools = (u: UserAccount) => u.role === 'executive' && designation(u) === 'Head of Schools';
+
+const writeToParents = (db: DbState, actor: Actor, a: { className: string; studentId?: string; title: string; body: string }): ActionResult<{ id: string }> => {
+  type R = ActionResult<{ id: string }>;
+  const className = String(a.className || '');
+  if (actor.role !== 'teacher' || !classTeacherClasses(jobsOf(actor)).includes(className)) {
+    return denied(db, actor, `${actor.name} (${actor.role}) tried to write to the parents of ${className || 'no class'}.`, 'Only the class teacher can write to the parents of a class. Please ask the class teacher to send it.') as R;
+  }
+  const cls = db.classes.find((c) => c.name === className && !c.isArchived);
+  if (!cls) return fail('Please choose a class.') as R;
+  const title = String(a.title || '').trim();
+  const body = String(a.body || '').trim();
+  if (!title || !body) return fail('Please write a title and a message.') as R;
+  if (title.length > 120 || body.length > 2000) return fail('A title can have 120 characters and a message 2,000.') as R;
+  const child = a.studentId ? db.students.find((s) => s.id === a.studentId && s.className === className && s.isActive !== false) : undefined;
+  if (a.studentId && !child) return fail('Please choose a student of your class.') as R;
+  const section = sectionOfClass(cls);
+  const active = db.users.filter((u) => u.isActive !== false && !u.viewOnly);
+  // without both of them it would wait for ever
+  const missing = !active.some((u) => u.role === 'section_admin' && !!section && u.linkedEntities?.section === section) ? sectionHead(section) : !active.some(headOfSchools) ? 'Head of Schools' : '';
+  if (missing || !section) return fail(`There is no ${missing} in PULSE yet to approve it. Please tell the school office.`) as R;
+  const r: ClassMessage = {
+    id: uid('cm'), className, section, studentId: child?.id, familyId: child?.familyId,
+    to: child ? `The parents of ${child.name}` : `All parents of ${className}`,
+    title, body, byId: actor.id, byName: actor.name, at: new Date().toISOString(), status: 'section', approvals: []
+  };
+  db.classMessages.unshift(r);
+  audit(db, actor, 'WRITE_TO_PARENTS', `Asked to send "${title}" to: ${r.to}.`, { familyId: r.familyId, studentId: r.studentId });
+  return ok(`Sent to the ${sectionHead(section)} for approval. Parents get it after the Head of Schools approves it too.`, { id: r.id });
+};
+
+const decideClassMessage = (db: DbState, actor: Actor, a: { id: string; approve: boolean; reason?: string }): ActionResult<{ id: string }> => {
+  type R = ActionResult<{ id: string }>;
+  const r = db.classMessages.find((x) => x.id === a.id);
+  if (!r || !maySeeClassMessage(r, actor)) return fail('That message could not be found.') as R;
+  if (!isWaiting(r)) return fail(r.status === 'sent' ? 'This message was already approved and sent.' : 'This message is no longer waiting for approval.') as R;
+  if (!mayApprove(r, actor)) return denied(db, actor, `${actor.name} (${roleLabel(actor)}) tried to decide on a class teacher's message.`, `This message is waiting for the ${r.status === 'section' ? sectionHead(r.section) : 'Head of Schools'}.`) as R;
+  const now = new Date().toISOString();
+  const step = { by: actor.name, byId: actor.id, position: roleLabel(actor), at: now };
+  const about = { familyId: r.familyId, studentId: r.studentId };
+  if (a.approve !== true) {
+    const reason = String(a.reason || '').trim().slice(0, 500);
+    if (!reason) return fail('Please tell the teacher why.') as R;
+    r.status = 'declined';
+    r.declined = { ...step, reason };
+    audit(db, actor, 'DECLINE_CLASS_MESSAGE', `Declined "${r.title}" by ${r.byName} to: ${r.to}.`, about);
+    return ok(`Declined. ${r.byName} sees your reason, and nothing was sent to parents.`, { id: r.id }) as R;
+  }
+  const child = r.studentId ? db.students.find((s) => s.id === r.studentId) : undefined;
+  if (r.studentId && (!child || child.isActive === false || child.className !== r.className)) return fail('This student is no longer in that class. Please decline the message.') as R;
+  r.approvals = [...r.approvals, step];
+  if (r.status === 'section') {
+    r.status = 'head';
+    audit(db, actor, 'APPROVE_CLASS_MESSAGE', `Approved "${r.title}" by ${r.byName} to: ${r.to}. It now waits for the Head of Schools.`, about);
+    return ok('Approved. It now waits for the Head of Schools.', { id: r.id }) as R;
+  }
+  const cls = db.classes.find((c) => c.name === r.className);
+  const message: Message = {
+    id: uid('msg'), sender: `${r.byName} (Class teacher, ${r.className})`, senderId: r.byId, senderRole: 'teacher', fromClassTeacher: r.className,
+    ...(child ? { targetAudience: 'family' as const, recipientFamilyId: child.familyId, recipientName: r.to, relatedStudentId: child.id, relatedChildName: child.name }
+      : { targetAudience: 'class' as const, targetFilter: r.className, targetClassId: cls?.id, recipientName: r.to }),
+    title: r.title, body: r.body, priority: child ? 'personal' : 'general', channels: ['app'], sentAt: now,
+    readBy: Object.fromEntries(r.approvals.map((x) => [x.byId, now])), isAutomated: false
+  };
+  db.messages.unshift(message);
+  r.status = 'sent';
+  r.messageId = message.id;
+  audit(db, actor, 'APPROVE_CLASS_MESSAGE', `Approved "${r.title}" by ${r.byName}. Sent to: ${r.to}.`, about);
+  return ok(`Approved and sent. ${r.to} can read it now.`, { id: r.id }) as R;
+};
+
+const withdrawClassMessage = (db: DbState, actor: Actor, a: { id: string }): ActionResult => {
+  const r = db.classMessages.find((x) => x.id === a.id && x.byId === actor.id);
+  if (!r) return fail('That message could not be found.');
+  if (!isWaiting(r)) return fail('This message is no longer waiting, so it cannot be taken back.');
+  r.status = 'withdrawn';
+  audit(db, actor, 'WITHDRAW_CLASS_MESSAGE', `Took back "${r.title}" before it was sent.`);
+  return ok('Taken back. Nothing was sent to parents.');
 };
 
 /** Homework for one class. Parents get it in the app and, if they agreed to alerts, on WhatsApp. */
@@ -837,6 +930,7 @@ const replyToMessage = (db: DbState, actor: Actor, a: { messageId: string; body:
     recipientStaffId: original.senderId,
     replyToId: original.id,
     recipientName: original.sender,
+    ...(original.fromClassTeacher ? { fromClassTeacher: original.fromClassTeacher } : {}),
     targetAudience: 'staff',
     title: `Re: ${original.title}`,
     body: text,
@@ -1543,11 +1637,13 @@ const setNotificationPrefs = (db: DbState, actor: Actor, a: { whatsapp?: boolean
   if (a.awardAlerts !== undefined) {
     if (user.role !== 'parent') return fail('This choice is for parents.');
     user.awardAlerts = a.awardAlerts === 'day_end' ? 'day_end' : 'now';
+    audit(db, actor, 'CHANGE_ALERTS', `Chose to hear about awards ${user.awardAlerts === 'now' ? 'straight away' : 'at the end of the day'}.`);
     return ok(user.awardAlerts === 'now' ? 'You will hear about each award straight away, and get the daily summary.' : 'You will get one summary at the end of the school day.');
   }
   if (!user.phone) return fail('There is no phone number on your account yet. Please ask the school office to add it.');
   user.whatsappOptIn = !!a.whatsapp;
   user.whatsappOptInSource = a.whatsapp ? 'self' : undefined;
+  audit(db, actor, 'CHANGE_ALERTS', `Turned WhatsApp alerts ${a.whatsapp ? 'on' : 'off'}.`);
   return ok(a.whatsapp ? 'WhatsApp alerts are on.' : 'WhatsApp alerts are off. You will still see everything in the app.');
 };
 
@@ -1751,6 +1847,29 @@ const setAccountActive = (db: DbState, actor: Actor, a: { userId: string; active
   u.isActive = !!a.active;
   audit(db, actor, a.active ? 'ACTIVATE_ACCOUNT' : 'DEACTIVATE_ACCOUNT', `${a.active ? 'Reactivated' : 'Deactivated'} the account for ${u.name}.`);
   return ok(`${u.name}’s account ${a.active ? 'reactivated' : 'deactivated'}.`);
+};
+
+/** Switches one thing on or off for a group or for one person, or limits a person to looking. */
+const setAccess = (db: DbState, actor: Actor, a: { group?: Group; userId?: string; feature?: Feature; allowed?: boolean; viewOnly?: boolean }): ActionResult => {
+  const d = requireAdmin(db, actor, 'change what people can see and do');
+  if (d) return d;
+  const u = a.userId ? db.users.find((x) => x.id === a.userId) : undefined;
+  if (a.userId && !u) return fail('Account not found.');
+  const g = u ? groupOf(u) : GROUPS.find((x) => x.id === a.group)?.id;
+  if (!g) return fail(u ? 'A Super Admin cannot be limited. You can deactivate the account instead.' : 'Please choose a group.');
+  const who = u ? u.name : GROUPS.find((x) => x.id === g)!.one;
+  if (u && typeof a.viewOnly === 'boolean') {
+    u.viewOnly = a.viewOnly;
+    audit(db, actor, a.viewOnly ? 'RESTRICT_ACCOUNT' : 'UNRESTRICT_ACCOUNT', a.viewOnly ? `${who} can only look at PULSE now.` : `${who} can use PULSE fully again.`);
+    return ok(a.viewOnly ? `${who} can now look, but not change or send anything.` : `${who} can use PULSE again.`);
+  }
+  const f = FEATURES.find((x) => x.id === a.feature && x.for.includes(g));
+  if (!f || typeof a.allowed !== 'boolean') return fail('That cannot be switched for this group.');
+  const list = (old: Feature[] = []) => (a.allowed ? old.filter((x) => x !== f.id) : [...new Set([...old, f.id])]);
+  if (u) u.switchedOff = list(u.switchedOff);
+  else db.access = { ...db.access, [g]: list(db.access[g]) };
+  audit(db, actor, 'CHANGE_ACCESS', `Switched "${f.label}" ${a.allowed ? 'on' : 'off'} for ${who}.`);
+  return ok(`“${f.label}” is ${a.allowed ? 'on' : 'off'} for ${who}.`);
 };
 
 const createClass = (db: DbState, actor: Actor, a: { name: string; yearGroup?: string; section?: string }): ActionResult => {
@@ -2241,14 +2360,17 @@ const clearSampleData = (db: DbState, actor: Actor, a: { confirm?: string }): Ac
   db.certificates = [];
   db.homework = [];
   db.registers = [];
+  db.classMessages = [];
   db.polls = db.polls.filter((p) => !p.id.startsWith('poll-sample'));
   db.classes = db.classes.filter((c) => !!c.section).map((c) => ({ ...c, teacherIds: [], studentIds: [] }));
-  const dbx = db as DbState & { sessions?: { userId: string }[]; avatars?: Record<string, number>; outbox?: unknown[]; otps?: unknown[]; pushQueue?: unknown[]; devices?: { userId: string }[] };
+  const dbx = db as DbState & { sessions?: { userId: string }[]; avatars?: Record<string, number>; outbox?: unknown[]; otps?: unknown[]; pushQueue?: unknown[]; devices?: { userId: string }[]; signIns?: { userId: string }[]; pushLog?: { userId: string }[] };
   const keepIds = new Set(keepUsers.map((u) => u.id));
   if (dbx.sessions) dbx.sessions = dbx.sessions.filter((x) => keepIds.has(x.userId));
   dbx.avatars = Object.fromEntries(Object.entries(dbx.avatars || {}).filter(([k]) => k.startsWith('admin:') && keepIds.has(k.slice(6))));
   dbx.outbox = [];
   dbx.pushQueue = [];
+  if (dbx.signIns) dbx.signIns = dbx.signIns.filter((x) => keepIds.has(x.userId));
+  if (dbx.pushLog) dbx.pushLog = dbx.pushLog.filter((x) => keepIds.has(x.userId));
   if (dbx.devices) dbx.devices = dbx.devices.filter((x) => keepIds.has(x.userId));
   dbx.otps = [];
   audit(db, actor, 'CLEAR_SCHOOL_DATA', `Cleared the school data: ${counts.families} families, ${counts.students} students, ${counts.parents} parents, ${counts.teachers} teachers and ${counts.accounts} accounts removed. Administrators kept.`);
@@ -2272,6 +2394,7 @@ const triggerAlert = (db: DbState, actor: Actor, a: { type: 'late_arrival' | 'as
   else if (a.type === 'milestone_congratulations' && fam) msg = { ...base, sender: 'PULSE Milestone Recognition', senderId: 'sys-milestones', recipientFamilyId: fam.id, recipientName: fam.displayTitle, targetAudience: 'family', title: `Congratulations, ${fam.displayTitle}!`, body: 'Splendid achievement! Your family has reached a new milestone. Thank you for your partnership.', priority: 'personal', automatedType: 'milestone_congratulations' };
   if (!msg) return fail('Choose a family first for this kind of notice.');
   db.messages.unshift(msg);
+  audit(db, actor, 'SEND_NOTICE', `Sent the automated notice "${msg.title}".`);
   return ok(`Sent: ${msg.title}`, undefined, 'info');
 };
 
@@ -2287,6 +2410,9 @@ export const ACTIONS = {
   reviewFlag,
   sendMessage,
   sendAssignment,
+  writeToParents,
+  decideClassMessage,
+  withdrawClassMessage,
   replyToMessage,
   markRead,
   acknowledgeMessage: acknowledge,
@@ -2328,6 +2454,7 @@ export const ACTIONS = {
   setSubjectRule,
   editSubjects,
   setAccountActive,
+  setAccess,
   createClass,
   setupSchoolClasses,
   confirmFamily,
@@ -2358,6 +2485,8 @@ export const isEverydayAction = (n: ActionName): boolean => EVERYDAY.has(n);
 /** Runs one action against the db (mutates it). Always returns a result; never throws for bad input. */
 export const runAction = (db: DbState, actor: Actor, name: ActionName, args: unknown): ActionResult => {
   try {
+    const stopped = switchedOff(db.access, actor as Actor & Partial<UserAccount>, name);
+    if (stopped) return denied(db, actor, `${actor.name} (${roleLabel(actor)}) tried something that is switched off for them (${name}).`, stopped);
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
     const result = (ACTIONS[name] as any)(db, withSectionClasses(db.classes, actor), (args || {}) as any) as ActionResult;
     db.families = scoreFamilies(db);
@@ -2474,6 +2603,8 @@ export interface ClientState {
   homework: HomeworkCheck[];
   /** The last weeks' registers, for the staff of those classes */
   registers: RegisterDay[];
+  /** What class teachers ask to send to parents: their own, or those this leader looks after */
+  classMessages: ClassMessage[];
   /** Who teaches the classes this person sees: names and subjects only */
   classTeam: TeamMember[];
   /** The term certificates can be requested for now */
@@ -2481,7 +2612,9 @@ export interface ClientState {
   leaderboards: Record<string, LeaderboardResult>;
   notifications: ReturnType<typeof notificationCounts>;
   /** Super admin: everyone. Section admin: the teachers, parents and students of the section. */
-  accounts?: { id: string; title?: string; name: string; email: string; username?: string; role: string; isActive: boolean; linkedEntities: UserAccount['linkedEntities']; phone?: string; phoneVerified?: boolean; whatsappOptIn?: boolean; whatsappOptInSource?: string }[];
+  accounts?: { id: string; title?: string; name: string; email: string; username?: string; role: string; isActive: boolean; linkedEntities: UserAccount['linkedEntities']; phone?: string; phoneVerified?: boolean; whatsappOptIn?: boolean; whatsappOptInSource?: string; /** For the super admin only */ lastLoginAt?: string; switchedOff?: Feature[]; viewOnly?: boolean }[];
+  /** The Super Admin only: what is switched off for each group */
+  access?: AccessRules;
 }
 
 const recentHomework = (db: DbState) => {
@@ -2526,8 +2659,18 @@ const voiceState = (db: DbState, user: Viewer): Pick<ClientState, 'polls' | 'pol
 /** Builds the full payload for one viewer. Nothing outside it ever reaches that viewer's browser. */
 export const buildClientState = (stored: DbState, account: Actor & Partial<UserAccount>): ClientState => {
   const user = withSectionClasses(stored.classes, account);
+  const off = offFor(stored.access, account);
+  const hides = (f: Feature) => off.includes(f);
+  const home = user.role === 'parent' || user.role === 'student';
   // worked out at the moment of viewing, so "this week" is right even when nothing was saved since
-  const db: DbState = { ...stored, families: scoredFamilies(stored) };
+  const db: DbState = {
+    ...stored,
+    families: scoredFamilies(stored),
+    // what is switched off is never sent
+    ...(hides('messages') ? { messages: [], classMessages: [] } : home && hides('points') ? { messages: stored.messages.filter((m) => m.automatedType !== 'points_awarded') } : {}),
+    ...(hides('calendar') ? { calendar: [] } : {}),
+    ...(hides('corrections') ? { corrections: [] } : {})
+  };
   const ctx = visCtx(db);
   const families = scopeFamilies(user, db.families);
   const students = scopeStudents(user, db.students);
@@ -2536,6 +2679,8 @@ export const buildClientState = (stored: DbState, account: Actor & Partial<UserA
   const activities = scopeActivities(user, db.activities, db.students, db.families).filter((a) => a.awardedByTeacherId !== 'sys-voice' || !isClassStaff(user));
   const corrections = scopeCorrections(user, db.corrections, new Set(activities.map((a) => a.id)));
   const messages = visibleMessagesFor(db.messages, user, ctx).map((m) => redactMessage(m, user));
+  const counts = notificationCounts(db.messages, user, ctx);
+  const theirs = db.classMessages.filter((r) => maySeeClassMessage(r, user));
 
   let classes: SchoolClass[];
   let teachers: Teacher[];
@@ -2560,7 +2705,7 @@ export const buildClientState = (stored: DbState, account: Actor & Partial<UserA
   const terms = user.role === 'admin' ? db.terms : db.terms.map(({ standings: _s, ...t }) => t as AcademicTerm).filter((t) => t.id === term?.id);
 
   const state: ClientState = {
-    user: (({ passwordHash: _p, ...u }) => u)(user as Actor & { passwordHash?: string }),
+    user: (({ passwordHash: _p, switchedOff: _s, ...u }) => ({ ...u, off }))(user as Actor & Partial<UserAccount> & { passwordHash?: string }),
     families,
     students,
     parents,
@@ -2579,10 +2724,32 @@ export const buildClientState = (stored: DbState, account: Actor & Partial<UserA
     registers: isClassStaff(user) || seesWholeSchool(user) ? recentRegisters(db).filter((r) => seesWholeSchool(user) || [...viewerClassNames(user), ...taughtClassNames(user)].includes(r.className)) : [],
     classTeam: classTeam(db.teachers, classes.map((c) => c.name)),
     leaderboards,
-    notifications: notificationCounts(db.messages, user, ctx)
+    classMessages: theirs.filter((r, i) => i < 500 || isWaiting(r)),
+    // the bell also counts what waits for this person's approval
+    notifications: { ...counts, total: counts.total + theirs.filter((r) => mayApprove(r, user)).length }
   };
   if (user.role === 'admin' || user.role === 'section_admin') {
-    state.accounts = db.users.filter((u) => user.role === 'admin' || accountInSection(db, user, u)).map((u) => ({ id: u.id, title: u.title, name: u.name, email: u.email, username: u.username, role: u.role, isActive: u.isActive !== false, linkedEntities: u.linkedEntities, phone: u.phone, phoneVerified: !!u.phoneVerifiedAt, whatsappOptIn: u.whatsappOptIn, whatsappOptInSource: u.whatsappOptInSource }));
+    state.accounts = db.users.filter((u) => user.role === 'admin' || accountInSection(db, user, u)).map((u) => ({ id: u.id, title: u.title, name: u.name, email: u.email, username: u.username, role: u.role, isActive: u.isActive !== false, linkedEntities: u.linkedEntities, phone: u.phone, phoneVerified: !!u.phoneVerifiedAt, whatsappOptIn: u.whatsappOptIn, whatsappOptInSource: u.whatsappOptInSource, ...(user.role === 'admin' ? { lastLoginAt: u.lastLoginAt, switchedOff: u.switchedOff, viewOnly: u.viewOnly } : {}) }));
   }
+  if (user.role === 'admin') state.access = db.access;
+  if (hides('leaderboard')) for (const k of Object.keys(leaderboards)) leaderboards[k] = { rankedFamilies: [], topThree: [], publicEnabled: false, scoresHidden: true, rankByFamily: {} };
+  if (hides('points') && user.role !== 'teacher') {
+    // a leader who also teaches keeps the classes they teach, and what a correction is about
+    const own = new Set(home ? [] : taughtClassNames(user));
+    const kids = new Set(students.filter((s) => own.has(s.className)).map((s) => s.id));
+    const asked = new Set(home ? [] : corrections.map((c) => c.activityId));
+    state.activities = activities.filter((a) => (!!a.studentId && kids.has(a.studentId)) || asked.has(a.id));
+    state.homework = state.homework.filter((h) => own.has(h.className));
+    state.registers = state.registers.filter((r) => own.has(r.className));
+    state.families = state.families.map((f) => ({ ...f, weeklyScore: 0, monthlyScore: 0, termlyScore: 0, categoryScores: emptyCategoryScores(), children: f.children.map((c) => ({ ...c, impact: 0 })) }));
+  }
+  if (hides('families')) {
+    state.parents = [];
+    state.families = state.families.map((f) => ({ ...f, parentNames: '' }));
+    state.accounts = state.accounts?.filter((a) => a.role !== 'parent');
+  }
+  if (hides('people')) state.accounts = undefined;
+  if (hides('voice')) Object.assign(state, { polls: [], pollAnswers: [], voices: [] });
+  if (hides('certificates')) Object.assign(state, { certificates: [], certificateTerm: undefined });
   return state;
 };

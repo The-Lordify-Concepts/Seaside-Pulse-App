@@ -2,7 +2,10 @@ import { Router, type NextFunction, type Request, type Response } from 'express'
 import { readDb, updateDb } from '../db.js';
 import { issueSession, requireAuth, revokeSession, type AuthedRequest } from '../middleware/auth.js';
 import { removeDevice } from '../lib/push.js';
+import { noteSignIn } from '../lib/record.js';
 import { hashPasswordAsync, passwordMatches, isPasswordRequired } from '../lib/password.js';
+import { auditEntry, type Actor } from '../../shared/engine.js';
+import { offFor } from '../../shared/access.js';
 import { withSectionClasses, type Viewer } from '../../shared/privacy.js';
 import { ipAllowed, phoneLoginAvailable, requestCode, verifyCode } from '../lib/otp.js';
 
@@ -21,8 +24,9 @@ const guarded = (route: (req: Request, res: Response) => Promise<void>) => (req:
 const userNow = (id: string) => readDb().users.find((u) => u.id === id);
 
 function publicUser(user: Record<string, unknown>) {
-  const { passwordHash: _ph, ...safe } = user;
-  return withSectionClasses(readDb().classes, safe as unknown as Viewer);
+  const { passwordHash: _ph, switchedOff: _s, ...safe } = user;
+  const db = readDb();
+  return withSectionClasses(db.classes, { ...safe, off: offFor(db.access, user as never) } as unknown as Viewer);
 }
 
 /** POST /api/auth/login  { identifier (username or email; "email" still accepted), password } */
@@ -56,6 +60,7 @@ router.post('/login', guarded(async (req, res) => {
     // the account may have been changed by someone else during the check
     const now = userNow(user.id);
     if (!good || !now || now.isActive === false || now.passwordHash !== user.passwordHash) {
+      updateDb((d) => { const signIns = noteSignIn(d, user, 'password', false); return signIns === d.signIns ? d : { ...d, signIns }; });
       res.status(401).json({
         error: 'Invalid username, email or password. Please try again or contact the school office.'
       });
@@ -63,7 +68,7 @@ router.post('/login', guarded(async (req, res) => {
     }
   }
 
-  const token = issueSession(user.id);
+  const token = issueSession(user.id, 'password');
   res.json({ token, user: publicUser(userNow(user.id) as unknown as Record<string, unknown>) });
 }));
 
@@ -89,7 +94,7 @@ router.post('/phone/verify', (req, res) => {
   if (!r.ok) { res.status(401).json({ error: 'That code is not right or has expired. Please request a new one.' }); return; }
   const db = readDb();
   const user = db.users.find((u) => u.id === r.userId)!;
-  const token = issueSession(user.id);
+  const token = issueSession(user.id, 'code');
   res.json({ token, user: publicUser(readDb().users.find((u) => u.id === user.id) as unknown as Record<string, unknown>) });
 });
 
@@ -107,7 +112,7 @@ router.post('/demo', (req, res) => {
     res.status(404).json({ error: 'Demo user not found' });
     return;
   }
-  const token = issueSession(user.id);
+  const token = issueSession(user.id, 'demo');
   res.json({ token, user: publicUser(userNow(user.id) as unknown as Record<string, unknown>) });
 });
 
@@ -169,7 +174,7 @@ router.post('/change-password', requireAuth, guarded(async (req: AuthedRequest, 
     res.status(401).json({ error: 'Current password is incorrect' });
     return;
   }
-  updateDb((d) => ({ ...d, users: d.users.map((u) => (u.id === user.id ? { ...u, passwordHash, mustChangePassword: false } : u)) }));
+  updateDb((d) => ({ ...d, users: d.users.map((u) => (u.id === user.id ? { ...u, passwordHash, mustChangePassword: false } : u)), auditLogs: [auditEntry(user as unknown as Actor, 'CHANGE_PASSWORD', `${user.name} changed their password.`), ...d.auditLogs] }));
 
   res.json({ success: true });
 }));

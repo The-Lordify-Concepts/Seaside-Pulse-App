@@ -1,3 +1,5 @@
+import { can } from '../../shared/access';
+import { useAuth } from '../context/AuthContext';
 import React, { useState } from 'react';
 import { CheckCircle2, ChevronRight, MessageSquareHeart, Send, Vote } from 'lucide-react';
 import { usePulse } from '../context/PulseContext';
@@ -60,6 +62,8 @@ const WriteForm: React.FC = () => {
 
 /** Have Your Say: only parents see this page, and only while the school has it switched on. */
 export const VoiceView: React.FC = () => {
+  const { currentUser } = useAuth();
+  const maySend = can(currentUser, 'sendVoice');
   const { polls, voices, settings, run, busy } = usePulse();
   const [openId, setOpenId] = useState<string | null>(null);
   if (!settings.pollsOpen) return <Card title="Have Your Say"><EmptyState icon={<MessageSquareHeart className="w-6 h-6" />} title="Closed at the moment" description="The school will tell you when this section opens again." /></Card>;
@@ -79,7 +83,7 @@ export const VoiceView: React.FC = () => {
                     <div className="text-sm font-semibold text-slate-900 break-words">{p.title}</div>
                     <div>{p.questions.length} {p.questions.length === 1 ? 'question' : 'questions'} · {p.points} {p.points === 1 ? 'point' : 'points'} for your family{p.closesOn ? ` · until ${shortDate(p.closesOn)}` : ''}</div>
                   </div>
-                  {p.answered ? <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800"><CheckCircle2 className="w-4 h-4" /> You have answered</span> : openId !== p.id && <Btn onClick={() => setOpenId(p.id)}>Answer</Btn>}
+                  {p.answered ? <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-emerald-800"><CheckCircle2 className="w-4 h-4" /> You have answered</span> : maySend && openId !== p.id && <Btn onClick={() => setOpenId(p.id)}>Answer</Btn>}
                 </div>
                 {openId === p.id && !p.answered && (
                   <div className="mt-4 rounded-xl border border-slate-200 p-3 sm:p-4">
@@ -92,7 +96,7 @@ export const VoiceView: React.FC = () => {
           </ul>
         )}
       </Card>
-      <Card title="Write to the school" subtitle={`Send a suggestion, report, recommendation or complaint. The first one in ${VOICE_POINTS_DAYS} days earns your family ${VOICE_POINTS} points.`}><WriteForm /></Card>
+      {maySend && <Card title="Write to the school" subtitle={`Send a suggestion, report, recommendation or complaint. The first one in ${VOICE_POINTS_DAYS} days earns your family ${VOICE_POINTS} points.`}><WriteForm /></Card>}
       {voices.length > 0 && (
         <Card title="What you have sent">
           <ul className="divide-y divide-slate-100">

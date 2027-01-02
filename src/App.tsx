@@ -21,7 +21,7 @@ import { CalendarView } from './components/CalendarView';
 import { OnboardingBanner } from './components/OnboardingBanner';
 import { ChangePasswordModal } from './components/ChangePasswordModal';
 import { ErrorScreen, LoadingScreen } from './components/ui/AppStates';
-import { alsoTeaches, isAwarder, isClassTeacher, isLeader, roleTitle } from './utils/permissions';
+import { alsoTeaches, isAwarder, isClassTeacher, isLeader, roleTitle, canOpen } from './utils/permissions';
 import { AwardReminder } from './components/AwardReminder';
 import { PushInvite } from './components/NotificationSettings';
 import { WeekCard } from './components/WeekCard';
@@ -50,6 +50,7 @@ const AuthenticatedApp: React.FC = () => {
 
   // Check if currentTab is authorized for this role
   const isTabAllowed = (tab: string, userRole: string): boolean => {
+    if (!canOpen(currentUser, tab)) return false;
     if (tab === 'my-classes' && alsoTeaches(currentUser)) return true;
     if (tab === 'class-record') return isClassTeacher(currentUser);
     if (userRole === 'admin') return tab !== 'my-classes';
@@ -107,6 +108,9 @@ const AuthenticatedApp: React.FC = () => {
     return () => navigator.serviceWorker?.removeEventListener('message', onMessage);
   }, [currentUser?.id, currentUser?.role]);
 
+  // a page that is switched off while it is open closes
+  useEffect(() => { if (currentUser && !canOpen(currentUser, currentTab)) setCurrentTab(getDefaultTab()); }, [currentUser, currentTab]);
+
   if (!isAuthenticated || !currentUser) {
     return <LoginPage />;
   }
@@ -115,8 +119,8 @@ const AuthenticatedApp: React.FC = () => {
   const homeExtras = currentTab === getDefaultTab() && role !== 'parent' ? (
     <>
       <PushInvite />
-      {(role === 'teacher' || alsoTeaches(currentUser)) && <AwardReminder onAward={() => { setSelectedStudentForModal(undefined); setIsRecordModalOpen(true); }} />}
-      <WeekCard onOpen={() => setCurrentTab('calendar')} />
+      {(role === 'teacher' || alsoTeaches(currentUser)) && isAwarder(currentUser) && <AwardReminder onAward={() => { setSelectedStudentForModal(undefined); setIsRecordModalOpen(true); }} />}
+      {canOpen(currentUser, 'calendar') && <WeekCard onOpen={() => setCurrentTab('calendar')} />}
       <QuoteCard />
     </>
   ) : null;
@@ -167,6 +171,7 @@ const AuthenticatedApp: React.FC = () => {
         ) : (
           <>
             <TodayLine />
+            {currentUser.viewOnly && <p role="status" className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900">Your account can only look at PULSE for now. To send or change something, please ask the school office.</p>}
             {currentTab === getDefaultTab() && <WelcomeLine />}
             <OnboardingBanner onGo={setCurrentTab} />
             {currentTab === 'student-portal' && (

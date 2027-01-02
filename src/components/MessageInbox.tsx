@@ -1,3 +1,4 @@
+import { can } from '../../shared/access';
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, Bell, CheckCircle2, Info, Inbox, MailOpen, MessageSquareReply, Send, User } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -180,7 +181,7 @@ export const MessageInbox: React.FC<{ priorityFilter: string }> = ({ priorityFil
                   </div>
                 ) : null}
 
-                {role === 'parent' && kind !== 'reply' && kind !== 'automated' && m.senderRole !== 'parent' && (
+                {role === 'parent' && can(currentUser, 'reply') && kind !== 'reply' && kind !== 'automated' && m.senderRole !== 'parent' && (
                   replyFor === m.id ? (
                     <form
                       onClick={(e) => e.stopPropagation()}

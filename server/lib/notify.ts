@@ -5,10 +5,11 @@
  */
 import crypto from 'crypto';
 import type { Message } from '../../src/types/pulse.js';
-import { isMessageVisibleTo } from '../../shared/messages.js';
+import { isMessageVisibleTo, isWaiting, mayApprove } from '../../shared/messages.js';
 import { viewerStaffIds, withSectionClasses } from '../../shared/privacy.js';
+import { wantsAlert } from '../../shared/access.js';
 import { voiceReaders } from '../../shared/engine.js';
-import { awardPush, messagePush, voicePush } from '../../shared/wording.js';
+import { awardPush, classMessagePush, messagePush, voicePush } from '../../shared/wording.js';
 import { commitDb, readDb, refreshDb, type DbShape } from '../db.js';
 import { connected, processPushes, queuePush } from './push.js';
 import { dailyTick } from './daily.js';
@@ -64,6 +65,7 @@ const reachable = (db: Db): Recipient[] =>
   db.users.filter((u) => u.role === 'parent' && u.isActive !== false && !!u.phone && u.whatsappOptIn === true);
 
 function push(db: Db, item: Omit<OutboxItem, 'id' | 'status' | 'attempts' | 'nextAttemptAt' | 'createdAt'>) {
+  if (!wantsAlert(db.access, db.users.find((u) => u.id === item.userId), item.kind === 'points' || item.kind === 'summary' ? 'home' : 'communications')) return;
   const now = new Date().toISOString();
   db.outbox = [...(db.outbox || []), { ...item, id: newId(), status: 'queued' as const, attempts: 0, nextAttemptAt: now, createdAt: now }];
 }
@@ -115,6 +117,14 @@ export function queueVoice(db: Db, id: string | undefined): void {
   if (!note) return;
   const readers = new Set(voiceReaders(db, note).map((u) => u.id));
   queuePush(db, connected(db).filter((u) => readers.has(u.id)).map((u) => ({ userId: u.id, open: 'voice', ...voicePush(note.kind, note.section) })));
+}
+
+/** A class teacher's message moved on: tells whoever must approve it next, or the teacher how it ended. */
+export function queueClassMessage(db: Db, id: string | undefined): void {
+  const r = db.classMessages.find((x) => x.id === id);
+  if (!r) return;
+  const to = connected(db).filter((u) => (isWaiting(r) ? mayApprove(r, u as never) : u.id === r.byId));
+  queuePush(db, to.map((u) => ({ userId: u.id, open: 'communications', ...classMessagePush(r) })));
 }
 
 /** Leaders can read everything; their phone only tells them what is written to them. */

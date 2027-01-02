@@ -14,6 +14,7 @@ import authRoutes from './routes/auth.js';
 import pulseRoutes from './routes/pulse.js';
 import avatarRoutes from './routes/avatars.js';
 import notificationRoutes from './routes/notifications.js';
+import recordRoutes from './routes/record.js';
 import { applyAdminRecovery } from './lib/adminRecovery.js';
 import { savedAnswers } from './middleware/saved.js';
 import { startOutboxWorker, stopOutboxWorker } from './lib/notify.js';
@@ -123,6 +124,7 @@ app.use('/api/auth', authRoutes);
 app.use('/api/pulse', pulseRoutes);
 app.use('/api/avatars', avatarRoutes);
 app.use('/api/notifications', notificationRoutes);
+app.use('/api/record', recordRoutes);
 
 app.use((err: Error & { status?: number; type?: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   if (err.type === 'entity.too.large') {

@@ -1,3 +1,5 @@
+import { can } from '../../shared/access';
+import { useAuth } from '../context/AuthContext';
 import React, { useRef, useState } from 'react';
 import { Camera, Trash2 } from 'lucide-react';
 import { FormDialog } from './ui/Form';
@@ -17,11 +19,12 @@ export const EditableAvatar: React.FC<{
   className?: string;
 }> = ({ avatarKey, name, role, size = 'md', rounded = 'xl', editable = false, className = '' }) => {
   const [open, setOpen] = useState(false);
+  const { currentUser } = useAuth();
   return (
     <>
       <span className="relative inline-block shrink-0">
         <PersonAvatar name={name} avatarKey={avatarKey} size={size} role={role} rounded={rounded} className={className} />
-        {editable && avatarKey && (
+        {editable && avatarKey && can(currentUser, 'changePhotos') && (
           <button
             type="button"
             onClick={(e) => { e.stopPropagation(); setOpen(true); }}

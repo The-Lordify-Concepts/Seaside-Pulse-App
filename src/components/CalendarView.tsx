@@ -1,3 +1,4 @@
+import { can } from '../../shared/access';
 import React, { useMemo, useState } from 'react';
 import { CalendarPlus, Download, FileUp, Pencil, Trash2 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -141,8 +142,8 @@ export const CalendarView: React.FC = () => {
   const [past, setPast] = useState(false);
   const role = currentUser?.role;
   const mySection = role === 'section_admin' ? currentUser?.linkedEntities.section : undefined;
-  const canAdd = role === 'admin' || !!mySection;
-  const canEdit = (e: SchoolEvent) => role === 'admin' || (!!mySection && e.section === mySection);
+  const canAdd = role === 'admin' || (!!mySection && can(currentUser, 'editCalendar'));
+  const canEdit = (e: SchoolEvent) => role === 'admin' || (canAdd && !!mySection && e.section === mySection);
   const today = schoolDay();
   const week = schoolWeek(today);
   const { months, before } = useMemo(() => {

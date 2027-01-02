@@ -1,6 +1,8 @@
+import { can, type Feature } from '../../shared/access';
+import { AccessTab } from './admin/AccessTab';
 import React, { useState } from 'react';
 import { Curves, PulseLine } from './ui/Kit';
-import { Award, BarChart3, CalendarDays, FileUp, ListChecks, MessageCircle, MessageSquareHeart, Scale, Settings, ShieldAlert, Users, History } from 'lucide-react';
+import { Award, BarChart3, CalendarDays, FileUp, ListChecks, MessageCircle, MessageSquareHeart, Scale, Settings, ShieldAlert, Users, History, SlidersHorizontal } from 'lucide-react';
 import { usePulse, type RunResult } from '../context/PulseContext';
 import type { TempCredential } from '../lib/api';
 import { useAuth } from '../context/AuthContext';
@@ -17,15 +19,18 @@ import { NotificationsTab } from './admin/NotificationsTab';
 import { useMessagingAvailable } from '../lib/capabilities';
 import { CredentialsDialog } from './admin/ui';
 import { RulesAndWeightsModal } from './RulesAndWeightsModal';
-import { AuditLogModal } from './AuditLogModal';
+import { RecordTab } from './admin/RecordTab';
 
-type Section = 'overview' | 'review' | 'people' | 'classes' | 'points' | 'voice' | 'certificates' | 'rules' | 'settings' | 'import' | 'whatsapp' | 'audit';
+type Section = 'overview' | 'review' | 'people' | 'classes' | 'points' | 'voice' | 'certificates' | 'rules' | 'settings' | 'import' | 'whatsapp' | 'access' | 'audit';
 
 /** Which tools each kind of administrator gets. The server enforces the same rules. */
 const TOOLS: Record<string, Section[]> = {
   section_admin: ['overview', 'review', 'people', 'points', 'voice', 'certificates'],
   executive: ['overview', 'points', 'voice', 'certificates']
 };
+
+/** The switch behind each of the leaders' tools */
+const SWITCH: Partial<Record<Section, Feature>> = { overview: 'points', review: 'points', points: 'points', people: 'people', voice: 'voice', certificates: 'certificates' };
 
 const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: 'overview', label: 'Sections at a glance', icon: <BarChart3 className="w-4 h-4" /> },
@@ -39,7 +44,8 @@ const SECTIONS: { id: Section; label: string; icon: React.ReactNode }[] = [
   { id: 'settings', label: 'Settings', icon: <Settings className="w-4 h-4" /> },
   { id: 'import', label: 'Set up from files', icon: <FileUp className="w-4 h-4" /> },
   { id: 'whatsapp', label: 'WhatsApp alerts', icon: <MessageCircle className="w-4 h-4" /> },
-  { id: 'audit', label: 'Audit log', icon: <History className="w-4 h-4" /> }
+  { id: 'access', label: 'Who can see and do what', icon: <SlidersHorizontal className="w-4 h-4" /> },
+  { id: 'audit', label: 'Everything in PULSE', icon: <History className="w-4 h-4" /> }
 ];
 
 export const AdminHub: React.FC<{ initial?: Section; extras?: React.ReactNode }> = ({ initial, extras }) => {
@@ -48,7 +54,9 @@ export const AdminHub: React.FC<{ initial?: Section; extras?: React.ReactNode }>
   const mySection = role === 'section_admin' ? currentUser?.linkedEntities.section : undefined;
   const { activities, activeTerm, voices } = usePulse();
   const messagingOn = useMessagingAvailable();
-  const [section, setSection] = useState<Section>(initial || (role === 'admin' ? 'review' : 'overview'));
+  const tools = SECTIONS.filter((s) => (!TOOLS[role] || TOOLS[role].includes(s.id)) && (!SWITCH[s.id] || can(currentUser, SWITCH[s.id]!)) && (s.id !== 'whatsapp' || messagingOn));
+  const [chosen, setSection] = useState<Section>(initial || (role === 'admin' ? 'review' : 'overview'));
+  const section = tools.some((s) => s.id === chosen) ? chosen : tools[0]?.id;
   const [focusId, setFocusId] = useState<string | null>(null);
   const [creds, setCreds] = useState<TempCredential[] | null>(null);
 
@@ -67,7 +75,7 @@ export const AdminHub: React.FC<{ initial?: Section; extras?: React.ReactNode }>
 
       <div className="grid lg:grid-cols-[220px_1fr] gap-5 items-start">
         <nav aria-label="Administration sections" className="no-scrollbar flex lg:flex-col gap-2 lg:gap-1 overflow-x-auto lg:overflow-visible -mx-4 px-4 lg:mx-0 lg:p-2 lg:rounded-2xl lg:border lg:border-slate-200 lg:bg-white lg:sticky lg:top-24 min-w-0">
-          {SECTIONS.filter((s) => !TOOLS[role] || TOOLS[role].includes(s.id)).filter((s) => s.id !== 'whatsapp' || messagingOn).map((s) => (
+          {tools.map((s) => (
             <button
               key={s.id}
               onClick={() => setSection(s.id)}
@@ -83,6 +91,8 @@ export const AdminHub: React.FC<{ initial?: Section; extras?: React.ReactNode }>
         </nav>
 
         <div className="min-w-0">
+          {!section && <p className="rounded-2xl border border-slate-200 bg-white p-6 text-sm text-slate-700">The school has switched these pages off for your account.</p>}
+          {section === 'access' && <AccessTab />}
           {section === 'overview' && <OverviewTab section={mySection} />}
           {section === 'review' && <ReviewTab onOpenPoints={(id) => { setFocusId(id); setSection('points'); }} />}
           {section === 'people' && <PeopleTab onCredentials={(r: RunResult) => r.credentials && setCreds(r.credentials)} />}
@@ -94,7 +104,7 @@ export const AdminHub: React.FC<{ initial?: Section; extras?: React.ReactNode }>
           {section === 'settings' && <SettingsTab />}
           {section === 'import' && <SetupTab onCredentials={(r: RunResult) => r.credentials && setCreds(r.credentials)} />}
           {section === 'whatsapp' && <NotificationsTab />}
-          {section === 'audit' && <AuditLogModal />}
+          {section === 'audit' && <RecordTab />}
         </div>
       </div>
 

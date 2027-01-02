@@ -1,3 +1,4 @@
+import { can } from '../../shared/access';
 import React, { useState } from 'react';
 import { SECTIONS, sortYearGroups } from '../../shared/school';
 import { useAuth } from '../context/AuthContext';
@@ -20,14 +21,17 @@ import {
   Filter,
   Lock,
   ShieldCheck,
+  Users,
   BookOpen
 } from 'lucide-react';
 import { MessageInbox } from './MessageInbox';
 import { AssignmentForm } from './AssignmentForm';
+import { ClassMessageForm, ClassMessagesPanel, type Draft } from './ClassMessages';
 import { Btn, Field, inputCls } from './admin/ui';
 import { FormCard } from './ui/Form';
 import { isLeader, myClassNames } from '../utils/permissions';
-import { jobsOf, postSubjects } from '../../shared/teaching';
+import { mayApprove } from '../../shared/messages';
+import { classTeacherClasses, jobsOf, postSubjects } from '../../shared/teaching';
 import { useMessagingAvailable } from '../lib/capabilities';
 
 export const CommunicationCenter: React.FC = () => {
@@ -35,6 +39,7 @@ export const CommunicationCenter: React.FC = () => {
   const messagingOn = useMessagingAvailable();
   const { 
     messages, 
+    classMessages,
     currentFamily, 
     families, 
     classes,
@@ -53,13 +58,20 @@ export const CommunicationCenter: React.FC = () => {
 
   const mySection = role === 'section_admin' ? currentUser?.linkedEntities.section : undefined;
   const sections: string[] = mySection ? [mySection] : [...SECTIONS];
-  const canCompose = isLeader(currentUser);
+  const leads = isLeader(currentUser);
+  const canCompose = leads && can(currentUser, 'sendMessages');
   const jobs = jobsOf(currentUser);
-  const homeworkClasses = myClassNames(currentUser).filter((c) => postSubjects(jobs, c).length > 0);
-  const teaches = role === 'teacher' || homeworkClasses.length > 0;
+  const homeworkClasses = (can(currentUser, 'assignments') ? myClassNames(currentUser) : []).filter((c) => postSubjects(jobs, c).length > 0);
+  const teaches = can(currentUser, 'assignments') && (role === 'teacher' || homeworkClasses.length > 0);
 
   const [filterPriority, setFilterPriority] = useState<string>('all');
-  const [composing, setComposing] = useState<'message' | 'assignment' | null>(null);
+  // a class teacher can write to the parents of the class; the school approves it first
+  const ownClasses = role === 'teacher' ? classTeacherClasses(jobs).filter((c) => classes.some((x) => x.name === c)) : [];
+  const mayWrite = ownClasses.length > 0 && can(currentUser, 'writeParents');
+  const [draft, setDraft] = useState<Draft>({});
+  const writeToParents = (d: Draft) => { setDraft(d); setComposing('parents'); window.scrollTo({ top: 0, behavior: 'smooth' }); };
+
+  const [composing, setComposing] = useState<'message' | 'assignment' | 'parents' | null>(null);
   const showCompose = composing !== null;
   const setShowCompose = (open: boolean) => setComposing(open ? (canCompose ? 'message' : 'assignment') : null);
 
@@ -168,8 +180,12 @@ export const CommunicationCenter: React.FC = () => {
     }
   };
 
+  const classMail = (ownClasses.length > 0 || leads) && <ClassMessagesPanel onWrite={mayWrite ? writeToParents : undefined} />;
+  const approvalsFirst = classMessages.some((r) => mayApprove(r, currentUser)); // at the top, where it is seen at once
+
   return (
     <div className="space-y-6 sm:space-y-8">
+      {approvalsFirst && classMail}
       {/* Header and Controls */}
       <div className="bg-white rounded-2xl border border-slate-200 p-4 sm:p-6 md:p-8">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-5 sm:gap-6">
@@ -183,10 +199,13 @@ export const CommunicationCenter: React.FC = () => {
           </div>
 
           <div className="flex flex-wrap items-center gap-3">
-            {canCompose && teaches && !showCompose && (
+            {leads && teaches && !showCompose && (
               <button onClick={() => setComposing('assignment')} className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 min-h-[44px] text-xs font-bold rounded-full border border-slate-200 bg-white text-slate-800 whitespace-nowrap"><BookOpen className="w-3.5 h-3.5" /> Send assignment</button>
             )}
-            {(canCompose || role === 'teacher') && (
+            {mayWrite && !showCompose && (
+              <button onClick={() => writeToParents({})} className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 min-h-[44px] text-xs font-bold rounded-full border border-slate-200 bg-white text-slate-800 whitespace-nowrap"><Users className="w-3.5 h-3.5" /> Write to parents</button>
+            )}
+            {(canCompose || (role === 'teacher' && (teaches || showCompose)) || (leads && showCompose)) && (
               <button
                 onClick={() => setShowCompose(!showCompose)}
                 className="w-full sm:w-auto flex items-center justify-center gap-2 px-5 min-h-[44px] text-xs font-bold text-white bg-indigo-600 rounded-full hover:bg-indigo-700 transition-colors  whitespace-nowrap"
@@ -303,6 +322,7 @@ export const CommunicationCenter: React.FC = () => {
 
       {/* DISPATCH / COMPOSE COMPONENT */}
       {composing === 'assignment' && <AssignmentForm classNames={homeworkClasses} onDone={() => setShowCompose(false)} />}
+      {composing === 'parents' && <ClassMessageForm key={JSON.stringify(draft)} classNames={ownClasses} draft={draft} onDone={() => setShowCompose(false)} />}
       {composing === 'message' && canCompose && (
         <FormCard title="New message" subtitle="Choose who gets it, then write" icon={Send} onClose={() => setShowCompose(false)}>
           <form onSubmit={handleSendMessage} className="space-y-4 sm:space-y-6">
@@ -533,6 +553,8 @@ export const CommunicationCenter: React.FC = () => {
           </form>
         </FormCard>
       )}
+
+      {!approvalsFirst && classMail}
 
       {/* MESSAGES: the server already limits this to what the signed-in person may see */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">

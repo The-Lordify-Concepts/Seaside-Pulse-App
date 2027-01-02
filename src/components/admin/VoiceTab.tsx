@@ -1,3 +1,4 @@
+import { can } from '../../../shared/access';
 import React, { useState } from 'react';
 import { ArrowLeft, Download, Pencil, Plus, Trash2, Vote } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -127,7 +128,7 @@ export const VoiceTab: React.FC = () => {
   const [status, setStatus] = useState('new');
   const role = currentUser?.role;
   const mySection = role === 'section_admin' ? currentUser?.linkedEntities.section : undefined;
-  const readOnly = role === 'executive';
+  const readOnly = role === 'executive' || !can(currentUser, 'polls');
   const count = (id: string) => pollAnswers.filter((a) => a.pollId === id).length;
   const result = polls.find((p) => p.id === shown);
   const notes = voices.filter((v) => (!kind || v.kind === kind) && (!status || v.status === status));

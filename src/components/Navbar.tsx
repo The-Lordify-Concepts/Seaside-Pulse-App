@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from 'react';
-import { alsoTeaches, isClassTeacher, isAwarder, isLeader, roleTitle } from '../utils/permissions';
+import { can } from '../../shared/access';
+import { canOpen, alsoTeaches, isClassTeacher, isAwarder, isLeader, roleTitle } from '../utils/permissions';
 import { jobLines, jobsOf } from '../../shared/teaching';
 import { useAuth } from '../context/AuthContext';
 import { usePulse } from '../context/PulseContext';
@@ -123,7 +124,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
   }).length;
 
   // Role-specific navigation items
-  const navItems: NavItem[] = (() => {
+  const navItems: NavItem[] = ((): NavItem[] => {
     switch (role) {
       case 'student':
         return [
@@ -204,7 +205,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
           { id: 'fair-formula', label: 'How Points Work' }
         ];
     }
-  })();
+  })().filter((i) => canOpen(currentUser, i.id));
 
   const closeMenus = () => {
     setUserDropdownOpen(false);
@@ -347,7 +348,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                       <KeyRound className="w-3.5 h-3.5 text-[#0040A0]" />
                       <span>Change password</span>
                     </button>
-                    <button
+                    {can(currentUser, 'changeUsername') && <button
                       type="button"
                       onClick={() => {
                         closeMenus();
@@ -357,7 +358,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                     >
                       <AtSign className="w-3.5 h-3.5 text-[#0040A0]" />
                       <span>Change username</span>
-                    </button>
+                    </button>}
                     <button
                       type="button"
                       onClick={() => { closeMenus(); setNotificationsOpen(true); }}
@@ -366,7 +367,7 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
                       <Bell className="w-3.5 h-3.5 text-[#0040A0]" />
                       <span>Notifications</span>
                     </button>
-                    {myPhotoKey && (
+                    {myPhotoKey && can(currentUser, 'changePhotos') && (
                       <button
                         type="button"
                         onClick={() => { closeMenus(); setPhotoOpen(true); }}
@@ -471,10 +472,10 @@ export const Navbar: React.FC<NavbarProps> = ({ currentTab, setCurrentTab, onOpe
               </button>
             )}
             <img src={seasideLogo} alt="The Seaside Schools" className="xl:hidden h-11 w-auto object-contain" />
-            <button onClick={() => handleNavSelect('communications')} title="Open Messages" aria-label={unreadMessagesCount > 0 ? `Messages: ${unreadMessagesCount} waiting` : 'Messages'} className="relative flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-900 hover:bg-slate-100">
+            {canOpen(currentUser, 'communications') && <button onClick={() => handleNavSelect('communications')} title="Open Messages" aria-label={unreadMessagesCount > 0 ? `Messages: ${unreadMessagesCount} waiting` : 'Messages'} className="relative flex h-11 w-11 items-center justify-center rounded-full border border-slate-200 bg-white text-slate-900 hover:bg-slate-100">
               <Bell className="w-5 h-5" />
               <Count n={unreadMessagesCount || undefined} className="absolute -top-1 -right-1 ring-2 ring-white" />
-            </button>
+            </button>}
             <div className="relative hidden xl:block" ref={dropdownRef}>
               <button onClick={() => setUserDropdownOpen(!userDropdownOpen)} aria-expanded={userDropdownOpen} aria-label="User account menu" className="flex items-center gap-2.5 rounded-full border border-slate-200 p-1 pr-3 hover:bg-slate-50 text-left">
                 <PersonAvatar name={currentUser?.name || 'User'} photoUrl={currentUser?.photoUrl} avatarKey={myPhotoKey} size="sm" role={avatarRole} />

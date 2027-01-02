@@ -1,3 +1,4 @@
+import { can } from '../../shared/access';
 import React, { useState } from 'react';
 import { NotebookPen, PencilLine, Zap } from 'lucide-react';
 import { StatTile, ToneCard } from './ui/Kit';
@@ -117,6 +118,7 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
     (c) => c.status === 'pending' && assignedStudents.some((s) => s.id === c.activityId || s.name === c.studentName)
   );
 
+  const mayAward = can(currentUser, 'award');
   const handleQuickAward = (student: typeof assignedStudents[0], categoryId: CategoryId, title: string, points: number) => {
     awardPoints({
       familyId: student.family.id,
@@ -150,8 +152,8 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
         <h1 className="text-3xl sm:text-4xl font-extrabold">My classes</h1>
         <p className="mt-1.5 text-sm font-medium text-blue-50">{lines.length ? lines.map((l) => <span key={l} className="block">{l}</span>) : <span className="block">No class yet</span>}{assignedStudents.length} {assignedStudents.length === 1 ? 'student' : 'students'}{activeTerm ? ` · ${activeTerm.name}` : ''}</p>
         <div className="mt-6 flex flex-wrap gap-2.5">
-          <button onClick={() => onOpenRecordModal()} className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-slate-950 hover:bg-blue-50"><PlusCircle className="w-4 h-4" /> Award a student</button>
-          <button onClick={openBatch} className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800"><Users className="w-4 h-4" /> Award a whole class</button>
+          {mayAward && <button onClick={() => onOpenRecordModal()} className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-white px-6 text-sm font-bold text-slate-950 hover:bg-blue-50"><PlusCircle className="w-4 h-4" /> Award a student</button>}
+          {mayAward && <button onClick={openBatch} className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-slate-950 px-6 text-sm font-bold text-white hover:bg-slate-800"><Users className="w-4 h-4" /> Award a whole class</button>}
           {onOpenClassRecord && <button onClick={onOpenClassRecord} className="inline-flex min-h-[52px] items-center gap-2 rounded-full bg-white/15 px-6 text-sm font-bold text-white hover:bg-white/25"><NotebookPen className="w-4 h-4" aria-hidden="true" /> Class record</button>}
         </div>
       </ToneCard>
@@ -160,14 +162,14 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
         <StatTile label="Points earned this term" value={assignedStudents.reduce((acc, s) => acc + s.totalPoints, 0)} icon={<TrendingUp />} />
         <StatTile label="Points earned this week" value={assignedStudents.reduce((acc, s) => acc + s.weeklyPoints, 0)} icon={<Zap />} tone="gold" />
         <StatTile label="Good habits recorded" value={assignedStudents.reduce((acc, s) => acc + s.habitCount, 0)} icon={<CheckCircle2 />} tone="ink" />
-        <StatTile label="Corrections waiting" value={pendingClassCorrections.length} hint="Tap to open" icon={<PencilLine />} tone="red" onClick={onNavigateToCorrections} />
+        {can(currentUser, 'corrections') && <StatTile label="Corrections waiting" value={pendingClassCorrections.length} hint="Tap to open" icon={<PencilLine />} tone="red" onClick={onNavigateToCorrections} />}
       </div>
 
       {extras}
 
-      <RegisterPanel className={selectedClass === 'all' ? undefined : selectedClass} />
+      {can(currentUser, 'register') && <RegisterPanel className={selectedClass === 'all' ? undefined : selectedClass} />}
 
-      <HomeworkPanel className={selectedClass === 'all' ? undefined : selectedClass} />
+      {can(currentUser, 'homework') && <HomeworkPanel className={selectedClass === 'all' ? undefined : selectedClass} />}
 
       {/* Class Selector & Roster Toolbar */}
       <div className="bg-white rounded-xl border border-slate-200 shadow-xs p-4 sm:p-6 space-y-4">
@@ -262,17 +264,17 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
                       <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                       <span>{student.habitCount} logged habits</span>
                     </span>
-                    <button
+                    {mayAward && <button
                       onClick={() => { logRecordView('student', student.id, student.name); onOpenRecordModal(student.id); }}
                       className="text-xs font-semibold text-indigo-600 hover:text-indigo-800"
                     >
                       Record custom →
-                    </button>
+                    </button>}
                   </div>
                 </div>
 
                 {/* Quick Points Award Actions */}
-                <div className="pt-2 border-t border-slate-100">
+                {mayAward && <div className="pt-2 border-t border-slate-100">
                   <div className="text-[11px] font-semibold text-slate-600 mb-1.5">
                     Quick Award
                   </div>
@@ -292,14 +294,14 @@ export const TeacherClassView: React.FC<TeacherClassViewProps> = ({
                       +10 Character
                     </button>
                   </div>
-                </div>
+                </div>}
               </div>
             ))
           )}
         </div>
       </div>
 
-      <DepartmentsCard classNames={classTeacherClasses(jobs)} />
+      {!currentUser?.viewOnly && <DepartmentsCard classNames={classTeacherClasses(jobs)} />}
 
       {/* Batch Award Modal for Class Teachers */}
       {batchModalOpen && (

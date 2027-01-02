@@ -1,6 +1,6 @@
 // What a phone notification says. The same news is worded differently for a parent, a pupil, a
 // teacher and the school's leaders. Nothing private goes in: it can be read on a locked phone.
-import type { Message, SchoolEvent, UserRole } from '../src/types/pulse';
+import type { ClassMessage, Message, SchoolEvent, UserRole } from '../src/types/pulse';
 import { eventTime, eventWhen, shortDate } from './calendar';
 
 export interface PushText { title: string; body: string }
@@ -62,6 +62,12 @@ export const messagePush = (role: UserRole, m: Message): PushText => {
 
 /** For the leaders. The text itself stays in the app, as it can be private. */
 export const voicePush = (kind: string, section?: string): PushText => ({ title: `A parent sent a ${kind}`, body: `${section ? `About a child in the ${section}. ` : ''}Tap to read it.` });
+
+/** For whoever approves next, or for the teacher once it is decided. What it says stays in the app. */
+export const classMessagePush = (r: ClassMessage): PushText =>
+  r.status === 'sent' ? { title: 'Your message was approved', body: 'The parents can read it now.' }
+    : r.status === 'declined' ? { title: 'Your message was not approved', body: 'Tap to read the reason. Nothing was sent to parents.' }
+    : { title: 'A message needs your approval', body: `The class teacher of ${r.className} wants to write to parents. Tap to read it.` };
 
 export const teacherReminder = (classes: string[]): PushText => ({
   title: 'Have you awarded points today?',

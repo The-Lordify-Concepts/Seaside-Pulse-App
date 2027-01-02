@@ -47,6 +47,9 @@ export type DbShape = DbState & {
   /** Phones and computers that receive notifications, what is waiting to be sent to them, and the server's keys */
   devices?: import('./lib/push.js').Device[];
   pushQueue?: import('./lib/push.js').PushItem[];
+  /** Every sign-in and every phone alert, newest first, for the Super Admin (see lib/record) */
+  signIns?: import('./lib/record.js').SignIn[];
+  pushLog?: import('./lib/record.js').SentAlert[];
   pushKeys?: { publicKey: string; privateKey: string };
   /** The last days on which the daily reminders and summaries were done (see lib/daily) */
   daily?: import('./lib/daily.js').DailyMarks;

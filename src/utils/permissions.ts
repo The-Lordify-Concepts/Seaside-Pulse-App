@@ -2,6 +2,7 @@
 // PULSE – Role-based Permission Helpers
 // ============================================================
 
+import { can, type Feature } from '../../shared/access';
 import {
   UserAccount,
   UserRole,
@@ -50,7 +51,7 @@ export const isClassTeacher = (user: UserAccount | null | undefined): boolean =>
 
 /** Anyone who may give points: teachers, section admins, the super admin, and leaders who also teach. */
 export const isAwarder = (user: UserAccount | null | undefined): boolean =>
-  isAdmin(user) || isSectionAdmin(user) || isTeacher(user) || alsoTeaches(user);
+  can(user, 'award') && (isAdmin(user) || isSectionAdmin(user) || isTeacher(user) || alsoTeaches(user));
 
 /** What to call this person on screen. */
 export const roleTitle = designation;
@@ -60,6 +61,13 @@ export const isParent = (user: UserAccount | null | undefined): boolean =>
 
 export const isStudent = (user: UserAccount | null | undefined): boolean =>
   roleOf(user) === 'student';
+
+/** The switch behind each page. Pages without one (home, how points work) are always there. */
+const PAGE: Record<string, Feature> = { communications: 'messages', calendar: 'calendar', leaderboard: 'leaderboard', 'point-records': 'points', reports: 'points', 'student-profile': 'points', corrections: 'corrections', certificates: 'certificates', voice: 'voice' };
+export const canOpen = (user: UserAccount | null | undefined, page: string): boolean => {
+  const f = page === 'parent-portal' && isLeader(user) ? 'families' : PAGE[page];
+  return !f || can(user, f);
+};
 
 // ------------------------------------------------------------
 // User / account management
@@ -79,8 +87,8 @@ export const canAwardPoints = (
   student?: Student | null
 ): boolean => {
   if (!user) return false;
-  if (isAdmin(user) || isSectionAdmin(user)) return true;
   if (!isAwarder(user)) return false;
+  if (isAdmin(user) || isSectionAdmin(user)) return true;
   if (!student) return true; // parent-participation style awards allowed for teachers in general UI
 
   return myClassNames(user).includes(student.className);
@@ -108,7 +116,7 @@ export const canRequestCorrection = (
   user: UserAccount | null | undefined,
   activityFamilyId: string
 ): boolean => {
-  if (!user || !isParent(user)) return false;
+  if (!user || !isParent(user) || !can(user, 'askCorrections')) return false;
   const familyId = user.linkedEntities.familyId;
   return familyId === activityFamilyId;
 };
@@ -122,7 +130,7 @@ export const canResolveCorrection = (
   _correction: CorrectionRequest,
   activity?: PointEntry | null
 ): boolean => {
-  if (!user) return false;
+  if (!user || !can(user, 'fixCorrections')) return false;
   if (isAdmin(user) || (isSectionAdmin(user) && !!activity)) return true;
   if (!isTeacher(user) && !alsoTeaches(user)) return false;
   if (!activity) return false;

@@ -112,6 +112,9 @@ export interface OutboxReport {
   items: { id: string; kind: string; to: string; person: string; status: string; attempts: number; createdAt: string; sentAt?: string; error?: string; test?: boolean }[];
 }
 
+/** One line of the Super Admin's record */
+export interface RecordLine { id: string; at: string; name: string; role: string; title: string; text: string; status?: string; tone: 'green' | 'rose' | 'slate' }
+
 export type ActionResponse = ActionResult & { credentials?: TempCredential[]; state?: ClientState };
 
 export const api = {
@@ -144,6 +147,7 @@ export const api = {
     request<{ ok: boolean; devCode?: string }>('/api/auth/phone/request', { method: 'POST', body: JSON.stringify({ phone }) }),
   phoneVerify: (phone: string, code: string) =>
     request<{ token: string; user: Record<string, unknown> }>('/api/auth/phone/verify', { method: 'POST', body: JSON.stringify({ phone, code }) }),
+  record: (kind: string, q = '', skip = 0) => request<{ total: number; items: RecordLine[] }>(`/api/record?${new URLSearchParams({ kind, q, skip: String(skip) })}`),
   outbox: () => request<OutboxReport>('/api/notifications/outbox'),
 
   demoAccounts: () =>

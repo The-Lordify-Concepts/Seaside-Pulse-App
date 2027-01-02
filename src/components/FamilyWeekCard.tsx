@@ -47,7 +47,7 @@ export const FamilyWeekCard: React.FC<{
 const CHILD_TONES: Tone[] = ['ink', 'red', 'gold', 'blue'];
 
 /** One colour card for each child, side by side. Swipe on a phone. */
-export const ChildCards: React.FC<{ family: Family; activities: PointActivity[]; termActivities: PointActivity[]; canEditPhoto: boolean }> = ({ family, activities, termActivities, canEditPhoto }) => {
+export const ChildCards: React.FC<{ family: Family; activities: PointActivity[]; termActivities: PointActivity[]; canEditPhoto: boolean; showPoints?: boolean }> = ({ family, activities, termActivities, canEditPhoto, showPoints = true }) => {
   if (!family.children.length) return null;
   const since = Date.now() - WEEK_MS;
   const alone = family.children.length === 1;
@@ -71,13 +71,13 @@ export const ChildCards: React.FC<{ family: Family; activities: PointActivity[];
                   <p className="truncate text-xs font-medium opacity-90">{child.yearGroup}{child.className && child.className !== child.yearGroup ? ` · ${child.className}` : ''}</p>
                 </div>
               </div>
-              <div className="relative">
+              {showPoints && <div className="relative">
                 <p className="flex items-baseline gap-1.5"><span className="text-4xl font-extrabold tracking-tight tabular-nums">{total}</span><span className="text-xs font-semibold">points this term</span></p>
                 <p className="mt-2 flex items-center justify-between gap-3 text-xs font-medium">
                   <span className="truncate">{latest ? `Latest: ${latest.title}` : 'No awards yet this term'}</span>
                   <span className="shrink-0 font-bold">{week > 0 ? `+${week} in 7 days` : ''}</span>
                 </p>
-              </div>
+              </div>}
             </li>
           );
         })}

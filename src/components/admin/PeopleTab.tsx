@@ -1,3 +1,4 @@
+import { can } from '../../../shared/access';
 import React, { useState } from 'react';
 import { Link2, Plus, UserCog, Users, UserPlus } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -20,6 +21,7 @@ type Sub = 'families' | 'students' | 'parents' | 'staff' | 'accounts';
 
 export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({ onCredentials }) => {
   const { currentUser } = useAuth();
+  const mayEdit = can(currentUser, 'editPeople');
   const full = currentUser?.role === 'admin'; // section admins look after their own students and teachers
   const { families, students, parents, classes, accounts, run, busy } = usePulse();
   const messagingOn = useMessagingAvailable();
@@ -59,6 +61,8 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
         <input aria-label="Search people" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search…" className={`${inputCls} ml-auto mr-2 max-w-[200px]`} />
       </div>
 
+      {!mayEdit && <p className="rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-700">You can look at the lists, but not change them.</p>}
+      <fieldset disabled={!mayEdit} className="min-w-0 space-y-5">
       {sub === 'families' && (
         <>
           <FamilyReview />
@@ -154,13 +158,14 @@ export const PeopleTab: React.FC<{ onCredentials: (r: RunResult) => void }> = ({
       {sub === 'accounts' && (
         <Card title={`Sign-in accounts (${accounts.length})`} subtitle={full ? "Deactivating an account signs the person out straight away and stops them signing back in. Their history is kept." : "The teachers, parents and students of your section."}>
           {accounts.length === 0 ? <EmptyState icon={<UserCog className="w-6 h-6" />} title="No accounts" /> : (
-            <div className="relative overflow-x-auto"><table className="w-full text-xs min-w-[680px]"><thead><tr className="text-left text-slate-500 border-b border-slate-100"><th className="py-2 pr-3 font-medium">Name</th><th className="py-2 pr-3 font-medium">Username</th><th className="py-2 pr-3 font-medium">Email</th><th className="py-2 pr-3 font-medium">Role</th><th className="py-2 pr-3 font-medium">Status</th><th /></tr></thead>
+            <div className="relative overflow-x-auto"><table className="w-full text-xs min-w-[680px]"><thead><tr className="text-left text-slate-500 border-b border-slate-100"><th className="py-2 pr-3 font-medium">Name</th><th className="py-2 pr-3 font-medium">Username</th><th className="py-2 pr-3 font-medium">Email</th><th className="py-2 pr-3 font-medium">Role</th><th className="py-2 pr-3 font-medium">Status</th>{full && <th className="py-2 pr-3 font-medium">Last signed in</th>}<th /></tr></thead>
               <tbody>{accounts.filter((a) => match(a.name, a.email, a.role, a.username)).map((a) => (
-                <tr key={a.id} className="border-b border-slate-50"><td className="py-2 pr-3 font-medium text-slate-800">{a.name}</td><td className="py-2 pr-3 font-mono text-slate-800">{a.username || '—'}</td><td className="py-2 pr-3 text-slate-600">{isPlaceholderEmail(a.email) ? (a.phone || '—') : a.email}</td><td className="py-2 pr-3">{roleTitle(a as UserAccount)}</td><td className="py-2 pr-3">{a.isActive ? <Pill tone="green">Active</Pill> : <Pill tone="rose">Deactivated</Pill>}</td>
+                <tr key={a.id} className="border-b border-slate-50"><td className="py-2 pr-3 font-medium text-slate-800">{a.name}</td><td className="py-2 pr-3 font-mono text-slate-800">{a.username || '—'}</td><td className="py-2 pr-3 text-slate-600">{isPlaceholderEmail(a.email) ? (a.phone || '—') : a.email}</td><td className="py-2 pr-3">{roleTitle(a as UserAccount)}</td><td className="py-2 pr-3">{a.isActive ? <Pill tone="green">Active</Pill> : <Pill tone="rose">Deactivated</Pill>}</td>{full && <td className="py-2 pr-3 whitespace-nowrap text-slate-700">{a.lastLoginAt ? new Date(a.lastLoginAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'Not yet'}</td>}
                   <td className="py-2 text-right whitespace-nowrap">{a.isActive && <Btn tone="quiet" className="min-h-[34px] mr-1.5" disabled={busy} onClick={async () => { if (window.confirm(`Reset the password for ${a.name}? Their old password stops working and they will be signed out.`)) { await wrap('resetPassword', { userId: a.id }); } }}>Reset password</Btn>}{full && a.isActive && <Btn tone="quiet" className="min-h-[34px] mr-1.5" disabled={busy} onClick={async () => { if (window.confirm(`Reset the username for ${a.name} to an automatic one? They will need the new username to sign in.`)) { await run('resetUsername', { userId: a.id }); } }}>Reset username</Btn>}{full && <Btn tone={a.isActive ? 'danger' : 'quiet'} className="min-h-[34px]" onClick={() => { if (!a.isActive || window.confirm(`Deactivate ${a.name}? They will be signed out immediately.`)) void run('setAccountActive', { userId: a.id, active: !a.isActive }); }}>{a.isActive ? 'Deactivate' : 'Reactivate'}</Btn>}</td></tr>))}</tbody></table></div>
           )}
         </Card>
       )}
+      </fieldset>
     </div>
   );
 };

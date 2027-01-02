@@ -1,3 +1,4 @@
+import { can } from '../../../shared/access';
 import React, { useMemo, useState } from 'react';
 import { Search } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -34,7 +35,7 @@ export const CertificatesTab: React.FC = () => {
           <p>{CERTIFICATE_LEVELS.excellence} points or more in the best area: Excellence. From {CERTIFICATE_LEVELS.achievement}: Achievement. Below that: Participation, so that every child who asks receives one.</p>
         </div>
       </Card>
-      {role !== 'executive' && term && (
+      {role !== 'executive' && can(currentUser, 'getCertificates') && term && (
         <Card title="Print one for a family" subtitle="For parents who do not use the app.">
           <Field label="Name of the student or family"><span className="relative block"><Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" /><input type="search" value={q} onChange={(e) => setQ(e.target.value)} className={`${inputCls} pl-9`} /></span></Field>
           {q.trim().length > 1 && (found.length ? <ul className="mt-2 divide-y divide-slate-100">{found.map((p) => <li key={p.id} className="py-2 flex items-center justify-between gap-3 text-xs text-slate-600"><span className="min-w-0"><span className="block text-sm font-semibold text-slate-900 break-words">{p.name}</span>{p.about}</span><Btn tone="quiet" disabled={busy} onClick={async () => { const r = await run('requestCertificate', { for: p.for, id: p.id }, { quiet: true }); if (r.ok) setOpenId((r.data as { id: string }).id); }}>Make certificate</Btn></li>)}</ul> : <p className="mt-3 text-xs text-slate-600">Nobody with that name.</p>)}

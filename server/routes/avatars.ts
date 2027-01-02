@@ -2,6 +2,8 @@ import express, { Router } from 'express';
 import { AVATAR_MAX_BYTES, isAvatarKey, sniffImage } from '../../shared/avatars.js';
 import { readDb, withDb, type DbShape } from '../db.js';
 import { withSectionClasses, type Viewer as SharedViewer } from '../../shared/privacy.js';
+import { offFor } from '../../shared/access.js';
+import { auditEntry, type Actor } from '../../shared/engine.js';
 import { deleteAvatar, getAvatar, putAvatar } from '../avatarStore.js';
 import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
 
@@ -34,6 +36,14 @@ function describe(db: DbShape, key: string): { kind: string; id: string; familyI
   return null;
 }
 
+/** For the audit log: whose photo was changed, and by whom. */
+const photoEntry = (db: DbShape, req: AuthedRequest, key: string, action: 'CHANGE_PHOTO' | 'REMOVE_PHOTO') => {
+  const d = describe(db, key);
+  const list: { id: string; name: string }[] = d?.kind === 'student' ? db.students : d?.kind === 'parent' ? db.parents : d?.kind === 'teacher' ? db.teachers : db.users;
+  const name = list.find((x) => x.id === d?.id)?.name || 'someone';
+  return auditEntry(req.user as unknown as Actor, action, `${action === 'CHANGE_PHOTO' ? 'Changed' : 'Removed'} the photo of ${name}.`, { familyId: d?.familyId, studentId: d?.kind === 'student' ? d.id : undefined });
+};
+
 /**
  * Staff photos are visible to everyone signed in. Children's and parents' photos are visible only
  * to the family itself, the teachers of the child's class, and administrators.
@@ -56,6 +66,7 @@ export function canEditAvatar(db: DbShape, v: Viewer, key: string): boolean {
   const d = describe(db, key);
   if (!d) return false;
   if (v.role === 'admin') return true;
+  if (offFor(db.access, v as never).includes('changePhotos')) return false;
   if (d.kind === 'admin') return v.id === d.id;
   if (d.kind === 'teacher') return v.role === 'teacher' && v.linkedEntities?.teacherId === d.id;
   if (d.kind === 'parent') return v.role === 'parent' && v.linkedEntities?.parentId === d.id;
@@ -110,7 +121,7 @@ router.put('/:key', requireAuth, express.raw({ type: ['image/jpeg', 'image/png',
     if (!mime) { res.status(400).json({ error: 'That file is not a JPEG, PNG or WebP image.' }); return; }
     await putAvatar(key, mime, body);
     const version = Date.now();
-    withDb((d) => { d.avatars = { ...(d.avatars || {}), [key]: version }; });
+    withDb((d) => { d.avatars = { ...(d.avatars || {}), [key]: version }; d.auditLogs.unshift(photoEntry(d, req, key, 'CHANGE_PHOTO')); });
     res.json({ ok: true, version });
   } catch (e) { next(e); }
 });
@@ -124,7 +135,7 @@ router.delete('/:key', requireAuth, async (req: AuthedRequest, res, next) => {
       return;
     }
     await deleteAvatar(key);
-    withDb((d) => { const next = { ...(d.avatars || {}) }; delete next[key]; d.avatars = next; });
+    withDb((d) => { const next = { ...(d.avatars || {}) }; delete next[key]; d.avatars = next; d.auditLogs.unshift(photoEntry(d, req, key, 'REMOVE_PHOTO')); });
     res.json({ ok: true });
   } catch (e) { next(e); }
 });

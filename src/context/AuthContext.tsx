@@ -16,7 +16,7 @@ interface AuthContextType {
   logout: () => void;
   /** Demo mode only: keeps the sign-in list in step with accounts created by the admin tools. */
   syncUsers: (users: UserAccount[]) => void;
-  refreshLinks: (linked: UserAccount['linkedEntities']) => void;
+  refreshLinks: (linked: UserAccount['linkedEntities'], now?: Pick<UserAccount, 'off' | 'viewOnly'>) => void;
   /** True when sign-in is handled by the real school server */
   serverMode: boolean;
   requestPasswordReset: (email: string) => { success: boolean; message: string };
@@ -142,8 +142,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   /** The school changed this person's classes or subjects: show them without a new sign-in. */
-  const refreshLinks = useCallback((linked: UserAccount['linkedEntities']) => {
-    setCurrentUser((cur) => (cur && JSON.stringify(cur.linkedEntities) !== JSON.stringify(linked) ? { ...cur, linkedEntities: linked } : cur));
+  const refreshLinks = useCallback((linked: UserAccount['linkedEntities'], now?: Pick<UserAccount, 'off' | 'viewOnly'>) => {
+    setCurrentUser((cur) => {
+      if (!cur) return cur;
+      const next = { ...cur, linkedEntities: linked, ...(now ? { off: now.off, viewOnly: now.viewOnly } : {}) };
+      return JSON.stringify([cur.linkedEntities, cur.off, cur.viewOnly]) !== JSON.stringify([next.linkedEntities, next.off, next.viewOnly]) ? next : cur;
+    });
   }, []);
 
   const syncUsers = (next: UserAccount[]) => {

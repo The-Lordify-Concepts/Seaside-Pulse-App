@@ -25,7 +25,7 @@ if (command === 'restore' && /^\d{4}-\d{2}-\d{2}$/.test(day || '')) {
     await client.query(`INSERT INTO pulse_backups (day, data) SELECT CURRENT_DATE + 1, data FROM pulse_state WHERE id = 1
       ON CONFLICT (day) DO UPDATE SET data = EXCLUDED.data, taken_at = now()`);
     // What was already sent stays known, so no summary or alert goes out a second time
-    await client.query(`UPDATE pulse_state SET data = $1::jsonb || jsonb_strip_nulls(jsonb_build_object('daily', data->'daily', 'outbox', data->'outbox', 'devices', data->'devices', 'pushKeys', data->'pushKeys')) || '{"pushQueue": []}', updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond') WHERE id = 1`, [JSON.stringify(copy.rows[0].data)]);
+    await client.query(`UPDATE pulse_state SET data = $1::jsonb || jsonb_strip_nulls(jsonb_build_object('daily', data->'daily', 'outbox', data->'outbox', 'signIns', data->'signIns', 'pushLog', data->'pushLog', 'devices', data->'devices', 'pushKeys', data->'pushKeys')) || '{"pushQueue": []}', updated_at = GREATEST(clock_timestamp(), updated_at + interval '1 microsecond') WHERE id = 1`, [JSON.stringify(copy.rows[0].data)]);
     await client.query('COMMIT');
     console.log(`Restored the copy of ${day}. The data from before the restore is kept under tomorrow's date.`);
   } catch (e) {

@@ -5,7 +5,7 @@ import { buildClientState, isActionName, isEverydayAction, runAction, type Actor
 import { everydayCopy, readDb, withDb } from '../db.js';
 import { hashPassword } from '../lib/password.js';
 import { requireAuth, type AuthedRequest } from '../middleware/auth.js';
-import { queueAlerts, queueVoice } from '../lib/notify.js';
+import { queueAlerts, queueClassMessage, queueVoice } from '../lib/notify.js';
 import { deleteAvatar } from '../avatarStore.js';
 
 const router = Router();
@@ -51,6 +51,7 @@ router.post('/action', requireAuth, (req: AuthedRequest, res) => {
     const result = runAction(db, actor, action, req.body?.args);
     if (result.ok) queueAlerts(db, before);
     if (result.ok && action === 'sendVoice') queueVoice(db, (result.data as { id?: string } | undefined)?.id);
+    if (result.ok && (action === 'writeToParents' || action === 'decideClassMessage')) queueClassMessage(db, (result.data as { id?: string } | undefined)?.id);
     if (result.ok && action === 'clearSampleData') {
       const kept = new Set(Object.keys((db as { avatars?: Record<string, number> }).avatars || {}));
       void Promise.all(avatarKeysBefore.filter((k) => !kept.has(k)).map((k) => deleteAvatar(k).catch(() => undefined)));

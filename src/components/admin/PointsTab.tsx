@@ -1,3 +1,4 @@
+import { can } from '../../../shared/access';
 import React, { useEffect, useMemo, useState } from 'react';
 import { History, Search, PencilLine } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
@@ -10,6 +11,7 @@ import { FormDialog } from '../ui/Form';
 
 export const PointsTab: React.FC<{ focusId?: string | null }> = ({ focusId }) => {
   const { currentUser } = useAuth();
+  const mayChange = can(currentUser, 'changePoints');
   const rejectOnly = currentUser?.role === 'executive'; // leaders may turn an award down, nothing else
   const { activities, families, run, busy, addToast } = usePulse();
   const [q, setQ] = useState('');
@@ -94,13 +96,13 @@ export const PointsTab: React.FC<{ focusId?: string | null }> = ({ focusId }) =>
               <tbody>
                 {rows.slice(0, limit).map((a) => (
                   <tr key={a.id} className={`border-b border-slate-50 ${a.status === 'voided' ? 'opacity-60' : ''}`}>
-                    <td className="py-2 pr-2"><input type="checkbox" aria-label={`Select ${a.title}`} disabled={a.status === 'voided'} checked={selected.has(a.id)} onChange={(e) => setSelected((prev) => { const n = new Set(prev); if (e.target.checked) n.add(a.id); else n.delete(a.id); return n; })} /></td>
+                    <td className="py-2 pr-2"><input type="checkbox" aria-label={`Select ${a.title}`} disabled={!mayChange || a.status === 'voided'} checked={selected.has(a.id)} onChange={(e) => setSelected((prev) => { const n = new Set(prev); if (e.target.checked) n.add(a.id); else n.delete(a.id); return n; })} /></td>
                     <td className="py-2 pr-3 whitespace-nowrap text-slate-500">{new Date(a.timestamp).toLocaleDateString()}</td>
                     <td className="py-2 pr-3"><div className="font-medium text-slate-800">{famName.get(a.familyId) || a.familyId}</div><div className="text-slate-500">{a.studentName || 'Parent participation'}</div></td>
                     <td className="py-2 pr-3 text-slate-700">{a.title} {a.flagged && <Pill tone="amber">flagged</Pill>} {a.status === 'voided' && <Pill tone="slate">removed</Pill>} {!!a.overrideHistory?.length && <Pill tone="blue">changed</Pill>}</td>
                     <td className="py-2 pr-3 text-slate-600">{a.recordedByTeacher}</td>
                     <td className="py-2 pr-3 text-right font-mono tabular-nums">{effectivePoints(a)}{a.status === 'voided' && <span className="text-slate-500"> ({a.rawPoints})</span>}</td>
-                    <td className="py-2 text-right">{(!rejectOnly || a.status !== 'voided') && <Btn tone={rejectOnly ? 'danger' : 'quiet'} className="min-h-[34px]" onClick={() => openOverride(a)}>{rejectOnly ? 'Reject' : 'Change'}</Btn>}</td>
+                    <td className="py-2 text-right">{mayChange && (!rejectOnly || a.status !== 'voided') && <Btn tone={rejectOnly ? 'danger' : 'quiet'} className="min-h-[34px]" onClick={() => openOverride(a)}>{rejectOnly ? 'Reject' : 'Change'}</Btn>}</td>
                   </tr>
                 ))}
               </tbody>

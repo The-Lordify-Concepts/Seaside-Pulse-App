@@ -1,3 +1,4 @@
+import { can } from '../../shared/access';
 import React, { useState } from 'react';
 import { AlertCircle, PartyPopper, X } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
@@ -61,7 +62,7 @@ export const OnboardingBanner: React.FC<{ onGo: (tab: string) => void }> = ({ on
         </p>
         <div className="mt-3 flex flex-wrap gap-2">
           <button onClick={() => { onGo('fair-formula'); dismiss(); }} className="px-3.5 min-h-[40px] rounded-lg bg-[#0040A0] text-white text-xs font-semibold">See how points work</button>
-          <button onClick={() => { onGo('communications'); dismiss(); }} className="px-3.5 min-h-[40px] rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700">Open my messages</button>
+          {can(currentUser, 'messages') && <button onClick={() => { onGo('communications'); dismiss(); }} className="px-3.5 min-h-[40px] rounded-lg border border-slate-200 bg-white text-xs font-semibold text-slate-700">Open my messages</button>}
         </div>
       </div>
       <button onClick={dismiss} aria-label="Dismiss welcome" className="p-1 text-slate-500 hover:text-slate-700"><X className="w-4 h-4" /></button>

@@ -87,6 +87,11 @@ export interface UserAccount {
   whatsappOptInSource?: 'self' | 'office';
   /** Parents: hear about each award at once, or only in the summary at the end of the school day */
   awardAlerts?: 'now' | 'day_end';
+  /** The Super Admin's limits for this one person (see shared/access) */
+  switchedOff?: import('../../shared/access').Feature[];
+  viewOnly?: boolean;
+  /** Everything switched off for this person, worked out by the server when they sign in */
+  off?: import('../../shared/access').Feature[];
   avatarInitials?: string;
   title?: string;
   /** Optional profile photo URL; UI shows placeholder when missing */
@@ -339,6 +344,33 @@ export interface Message {
   automatedType?: string;
   /** Set when a teacher sends homework: shown to the class and forwarded to the parents */
   assignment?: { subject: string; className: string; dueOn?: string; /** Students who do not take the subject */ notFor?: string[] };
+  /** Written by the class teacher of this class and approved by the school. For parents only, never the students. */
+  fromClassTeacher?: string;
+}
+
+/** section: waiting for the head of the section. head: waiting for the Head of Schools. */
+export type ClassMessageStatus = 'section' | 'head' | 'sent' | 'declined' | 'withdrawn';
+export interface ClassMessageStep { by: string; byId: string; position: string; at: string }
+/** What a class teacher wants to tell parents. It becomes a message only after both approvals. */
+export interface ClassMessage {
+  id: string;
+  className: string;
+  section: string;
+  /** Only the parents of this child; without it, all parents of the class */
+  studentId?: string;
+  familyId?: string;
+  /** "All parents of Year 10 Alpha", "The parents of Chidera Okoro" */
+  to: string;
+  title: string;
+  body: string;
+  byId: string;
+  byName: string;
+  at: string;
+  status: ClassMessageStatus;
+  approvals: ClassMessageStep[];
+  declined?: ClassMessageStep & { reason: string };
+  /** The message the parents received */
+  messageId?: string;
 }
 
 export interface MessageAcknowledgement {

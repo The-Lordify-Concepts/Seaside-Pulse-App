@@ -1,3 +1,4 @@
+import { can } from '../../shared/access';
 import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Award, Download, Printer, RefreshCw, Share2, X } from 'lucide-react';
@@ -96,8 +97,8 @@ export const CertificatesView: React.FC = () => {
                     </div>
                   </div>
                   <div className="flex flex-wrap gap-2">
-                    {c && term.running && <Btn tone="quiet" disabled={busy} onClick={() => ask(p, false)} aria-label={`Update the certificate of ${p.name}`}><RefreshCw className="w-4 h-4" /> Update</Btn>}
-                    {c ? <Btn onClick={() => setOpenId(c.id)}>View certificate</Btn> : <Btn disabled={busy} onClick={() => ask(p, true)}>Request certificate</Btn>}
+                    {c && term.running && can(currentUser, 'getCertificates') && <Btn tone="quiet" disabled={busy} onClick={() => ask(p, false)} aria-label={`Update the certificate of ${p.name}`}><RefreshCw className="w-4 h-4" /> Update</Btn>}
+                    {c ? <Btn onClick={() => setOpenId(c.id)}>View certificate</Btn> : can(currentUser, 'getCertificates') && <Btn disabled={busy} onClick={() => ask(p, true)}>Request certificate</Btn>}
                   </div>
                 </li>
               );

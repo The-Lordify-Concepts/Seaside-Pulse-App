@@ -9,7 +9,9 @@ import crypto from 'crypto';
 import { createRequire } from 'module';
 import type { PushText } from '../../shared/wording.js';
 import { commitDb, readDb, updateDb, type DbShape } from '../db.js';
+import { wantsAlert } from '../../shared/access.js';
 import { appLink, inQuietHours } from './notify.js';
+import { noteAlerts, type AlertResult } from './record.js';
 
 // This package has no module form that both the server and the tests can import directly
 const webpush = createRequire(import.meta.url)('web-push') as typeof import('web-push');
@@ -79,6 +81,9 @@ export const connected = (db: DbShape): DbShape['users'] => {
 
 /** Adds notifications to the waiting list; the worker sends them within seconds. */
 export function queuePush(db: DbShape, list: ({ userId: string; open?: string; urgent?: boolean; hours?: number } & PushText)[], now = Date.now()): void {
+  // nobody is alerted about something the Super Admin switched off for them
+  const people = new Map(db.users.map((u) => [u.id, u]));
+  list = list.filter((x) => wantsAlert(db.access, people.get(x.userId), x.open));
   if (!list.length) return;
   db.pushQueue = [
     ...(db.pushQueue || []),
@@ -148,8 +153,13 @@ export async function processPushes(limit = 200): Promise<number> {
     if (refused) console.warn(`${refused} phone notifications were refused by the delivery service.`);
     // try again only for people none of whose devices got it, a few times at most
     const retry = [...again.values()].filter((i) => !reached.has(i.id) && (i.attempts || 0) < 3).map((i) => ({ ...i, attempts: (i.attempts || 0) + 1 }));
-    if (gone.size || retry.length) {
+    const later = new Set(retry.map((i) => i.id));
+    const tried = new Set(jobs.filter((j) => !gone.has(j.device.id)).map((j) => j.item.id));
+    const result = (i: PushItem): AlertResult => (reached.has(i.id) ? 'sent' : Date.parse(i.expiresAt) <= Date.now() ? 'expired' : tried.has(i.id) ? 'failed' : 'off');
+    const done = batch.filter((i) => !later.has(i.id)).map((item) => ({ item, result: result(item) }));
+    if (batch.length) {
       await commitDb((d) => {
+        if (done.length) d.pushLog = noteAlerts(d, done);
         if (gone.size) d.devices = (d.devices || []).filter((x) => !gone.has(x.id));
         if (retry.length) d.pushQueue = [...(d.pushQueue || []), ...retry];
       });
